@@ -2,13 +2,13 @@
 
 **Ideas in Motion**
 
-Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas e permite filtrar por período. O catálogo pode ser filtrado por nome e canal. O catálogo guarda o preço, o custo e as taxas calculadas para cada lote. Para registrar uma venda a partir do catálogo, revise os valores preenchidos para o lote antes de salvar.
+Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas e permite filtrar por período. O catálogo pode ser filtrado por nome e canal. Cada consulta salva automaticamente o preço, o custo e as taxas no catálogo. Recalcular com o mesmo nome, canal e quantidade atualiza a cotação anterior e conserva a foto. Para registrar uma venda a partir do catálogo, revise os valores preenchidos para o lote antes de salvar.
 
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
 2. Copie `.env.example` para `.env.local` e preencha `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `NEXT_PUBLIC_SUPABASE_URL` para informar a URL do projeto.
-3. Aplique a migração em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. A migração também atualiza a tabela inicial `buzzy_data` do projeto Buzzy Cost, acrescentando a revisão e mantendo os registros existentes. Em outras instalações com uma tabela homônima, confira o esquema e as políticas antes de aplicar.
+3. Aplique a migração em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. A primeira migração atualiza a tabela inicial `buzzy_data` do projeto Buzzy Cost, acrescentando a revisão e mantendo os registros existentes. A segunda cria uma tabela separada para as fotos. Em outras instalações com uma tabela homônima, confira o esquema e as políticas antes de aplicar.
 4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
 5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
 
@@ -22,13 +22,15 @@ A tabela armazena um documento JSON por usuário. As políticas de RLS restringe
 
 Abra o endereço privado no Safari, toque em Compartilhar e selecione Adicionar à Tela de Início. Ative Abrir como App da Web se a opção aparecer. A versão instalada usa a mesma conta e os mesmos dados. O app precisa de internet para autenticar e acessar a base. No modo instalado, os arquivos exportados podem ser enviados para Arquivos por meio do compartilhamento do iOS.
 
-## Estoque
+## Fotos do catálogo e filamento
 
-Registre o peso comprado em entradas e o consumo real em saídas, incluindo a purga e os suportes quando forem consumidos. O sistema ordena os movimentos pela data e usa a ordem de lançamento para movimentos do mesmo dia. Se uma saída produzir saldo negativo em qualquer data, ela será recusada. Correções são registradas como um movimento de ajuste. A calculadora simula os custos e a venda registra o resultado comercial. Use o estoque para dar baixa no consumo efetivo. Os backups anteriores continuam válidos e começam com estoque vazio.
+O botão **Foto** abre a imagem sob demanda. É possível escolher, trocar ou remover uma foto por cotação. As fotos são compactadas no aparelho e salvas na tabela privada `buzzy_product_photos`. O backup JSON guarda os identificadores. Ao restaurar na mesma conta, a cotação recupera a foto já salva nesse identificador. O arquivo JSON não carrega as imagens.
+
+O material é cotado a R$ 130/kg para todas as cores. Informe o peso usado em peças, suportes e purga. Os cadastros de filamento e os movimentos antigos continuam no backup para preservar os registros históricos.
 
 ## Premissas e cálculo
 
-- Creality Hi a R$ 3.000, PLA a R$ 130/kg, energia a R$ 1/kWh, margem padrão de 50% e perfil Pessoa física.
+- Creality Hi a R$ 3.000, PLA a R$ 130/kg, energia a R$ 1/kWh, margem padrão ajustável de 55% e perfil Pessoa física.
 - A potência média inicial de 150 W e a vida útil de 5.000 h são estimativas editáveis. Substitua pelos parâmetros da sua operação.
 - O canal Venda direta começa com taxas de R$ 0 e 0% **não confirmadas**. A taxa fixa é aplicada uma vez por lote vendido, e a taxa percentual incide sobre a receita com desconto. Confirme as regras de cada canal antes de salvar uma cotação comercial. O perfil Pessoa física ou jurídica é cadastral. Encargos conhecidos podem ser incluídos na taxa ou nos custos do lote.
 - Material soma peças, suportes e purga de cada cor, em gramas. Energia usa potência média em kW × horas × tarifa. Depreciação usa valor de aquisição ÷ vida útil × horas. A reserva incide sobre material, energia e depreciação. Mão de obra e outros custos são lançados por lote, e a embalagem, por unidade.

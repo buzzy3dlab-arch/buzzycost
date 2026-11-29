@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Box, Calculator, LayoutDashboard, Layers, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Warehouse } from 'lucide-react';
+import { Box, Calculator, LayoutDashboard, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Product } from '../data';
 import { text } from '../format';
 import { useWorkspace } from '../use-workspace';
@@ -12,19 +12,17 @@ import { Tag } from './ui/display';
 import { Field, Submit, submitData } from './ui/form';
 
 const sectionLoading = () => <p className="panel" role="status">Carregando seção…</p>;
+const ProductPhoto = dynamic(() => import('./product-photo').then(module => module.ProductPhoto));
 const Catalog = dynamic(() => import('./catalog').then(module => module.Catalog), { loading: sectionLoading });
 const Pricing = dynamic(() => import('./pricing').then(module => module.Pricing), { loading: sectionLoading });
 const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
-const Stock = dynamic(() => import('./stock').then(module => module.Stock), { loading: sectionLoading });
 
 const navigation = [
   { key: 'dashboard', icon: LayoutDashboard, name: 'Visão geral' },
   { key: 'pricing', icon: Calculator, name: 'Calculadora' },
   { key: 'products', icon: Package, name: 'Catálogo' },
-  { key: 'stock', icon: Warehouse, name: 'Estoque' },
   { key: 'printers', icon: Printer, name: 'Impressoras' },
-  { key: 'filaments', icon: Layers, name: 'Filamentos' },
   { key: 'channels', icon: Percent, name: 'Canais de venda' },
   { key: 'settings', icon: SettingsIcon, name: 'Configurações' }
 ] as const;
@@ -32,7 +30,7 @@ const navigation = [
 type Page = typeof navigation[number]['key'];
 
 const quickNavigation = navigation.filter(item =>
-  item.key === 'dashboard' || item.key === 'pricing' || item.key === 'products' || item.key === 'stock');
+  item.key === 'dashboard' || item.key === 'pricing' || item.key === 'products');
 
 function Brand() {
   return <div className="brand"><span className="brand-icon"><Box aria-hidden="true" /></span>
@@ -74,6 +72,7 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
   const [page, setPage] = useState<Page>('dashboard');
   const [menu, setMenu] = useState(false);
   const [product, setProduct] = useState<Product | null>(null);
+  const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const data = model.data!;
 
   function navigate(next: Page) {
@@ -113,16 +112,17 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
         <Status model={model} />
         {model.conflict && <Button onClick={model.reload} className="reload-button">Recarregar dados</Button>}
         {page === 'dashboard' && <Dashboard {...context} initialProduct={product} newPrice={newPrice} />}
-        {page === 'pricing' && <Pricing {...context} showCatalog={() => { setPage('products'); window.scrollTo({ top: 0 }); }} />}
-        {page === 'products' && <Catalog {...context} newPrice={newPrice} sell={item => {
+        {page === 'pricing' && <Pricing {...context} openPhoto={setPhotoProduct} showCatalog={() => { setPage('products'); window.scrollTo({ top: 0 }); }} />}
+        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} sell={item => {
           setProduct(item);
           setPage('dashboard');
           window.scrollTo({ top: 0 });
         }} />}
-        {page === 'stock' && <Stock {...context} />}
-        {(page === 'printers' || page === 'filaments' || page === 'channels') &&
+        {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} />}
+        {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
+          read={model.readPhoto} write={model.writePhoto} onClose={() => setPhotoProduct(null)} />}
       </main>
     </div>
     <nav className="mobile-tabs" aria-label="Atalhos">

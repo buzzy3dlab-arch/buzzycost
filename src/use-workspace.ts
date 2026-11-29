@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { initial, parseData, type Data } from './data';
+import { isProductPhoto, type Photos } from './photos';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -22,10 +23,12 @@ export function useWorkspace() {
   const generation = useRef(0);
   const user = useRef<string | null | undefined>(undefined);
   const inFlight = useRef(false);
+  const demoPhotos = useRef(new Map<string, string>());
 
   const load = useCallback(async (userId: string | null) => {
     const current = ++generation.current;
     user.current = userId;
+    if (!userId) demoPhotos.current.clear();
     setAccount({ ...baseAccount, userId, loading: Boolean(userId) });
     setStatus({ message: '' });
     if (!userId || !client.current) return;
@@ -108,6 +111,34 @@ export function useWorkspace() {
     });
   }
 
+  const readPhoto = useCallback<Photos['read']>(async productId => {
+    if (!configured) return demoPhotos.current.get(productId) ?? null;
+    const userId = user.current;
+    const instance = client.current;
+    if (!userId || !instance) throw new Error('Entre na sua conta para acessar a foto.');
+    const { data, error } = await instance.from('buzzy_product_photos').select('image')
+      .eq('user_id', userId).eq('product_id', productId).maybeSingle();
+    if (user.current !== userId || error) throw new Error('Não foi possível carregar a foto.');
+    return isProductPhoto(data?.image) ? data.image : null;
+  }, []);
+
+  const writePhoto = useCallback<Photos['write']>(async (productId, image) => {
+    if (image !== null && !isProductPhoto(image)) throw new Error('O arquivo de foto é inválido.');
+    if (!configured) {
+      if (image === null) demoPhotos.current.delete(productId);
+      else demoPhotos.current.set(productId, image);
+      return;
+    }
+    const userId = user.current;
+    const instance = client.current;
+    if (!userId || !instance) throw new Error('Entre na sua conta para alterar a foto.');
+    const photos = instance.from('buzzy_product_photos');
+    const { error } = image === null
+      ? await photos.delete().eq('user_id', userId).eq('product_id', productId)
+      : await photos.upsert({ user_id: userId, product_id: productId, image }, { onConflict: 'user_id,product_id' });
+    if (user.current !== userId || error) throw new Error('Não foi possível salvar a alteração da foto. Tente novamente.');
+  }, []);
+
   const login = (email: string, password: string) => run(async () => {
     if (!client.current) return;
     const { error } = await client.current.auth.signInWithPassword({ email, password });
@@ -125,7 +156,7 @@ export function useWorkspace() {
 
   return {
     data: account.snapshot?.data, userId: account.userId, loading: account.loading, conflict: account.conflict,
-    busy, configured, status, setStatus, login, logout, save,
+    busy, configured, status, setStatus, login, logout, save, readPhoto, writePhoto,
     reload: () => void load(account.userId),
     startDemo: () => {
       if (!configured) setAccount({ ...baseAccount, snapshot: { data: initial(), revision: null } });

@@ -49,7 +49,7 @@ export function Settings({ data, busy, save, notify }: {
     <div className="dashboard-grid">
       <section className="panel"><h2>Padrões de precificação</h2>
         <form key={JSON.stringify(data.settings)} onSubmit={submitData(async values => {
-          await save({ ...data, settings: { energy: number(values, 'energy'), target: number(values, 'target'),
+          await save({ ...data, settings: { ...data.settings, energy: number(values, 'energy'), target: number(values, 'target'),
             profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
         })}>
           <Numeric label="Energia (R$/kWh)" name="energy" value={data.settings.energy} />
@@ -68,7 +68,7 @@ export function Settings({ data, busy, save, notify }: {
         </div>
         <form className="section" onSubmit={submitData(restore)}>
           <Field label="Restaurar backup" type="file" name="backup" accept=".json,application/json" required />
-          <p>A restauração substitui os cadastros, as configurações, o estoque e as vendas atuais.</p>
+          <p>A restauração substitui os cadastros, as configurações e as vendas. As fotos ficam salvas na conta e são associadas ao produto pelo seu identificador.</p>
           <Submit busy={busy}>Restaurar dados</Submit>
         </form>
       </section>

@@ -56,7 +56,7 @@ test('valida backups e conserva as premissas iniciais', () => {
   assert.equal(parseData(JSON.parse(JSON.stringify(data))).printers[0].name, 'Creality Hi');
   assert.equal(data.printers[0].price, 3000);
   assert.equal(data.filaments[0].price, 130);
-  assert.deepEqual(data.settings, { energy: 1, target: 50, profile: 'Pessoa física' });
+  assert.deepEqual(data.settings, { energy: 1, target: 55, profile: 'Pessoa física', marginVersion: 1 });
   assert.equal(data.channels[0].confirmed, false);
   assert.throws(() => parseData({ ...data, version: 2 }));
   assert.throws(() => parseData({ ...data, printers: [data.printers[0], data.printers[0]] }));

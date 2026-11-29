@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG } from './catalog';
 
 const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
 const amount = z.number().check(z.gte(0), z.lte(1e12));
@@ -22,7 +23,7 @@ function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
 
 const schema = z.object({
   version: z.literal(1),
-  settings: z.object({ energy: amount, target: amount.check(z.lt(100)), profile }),
+  settings: z.object({ energy: amount, target: amount.check(z.lt(100)), profile, marginVersion: z.optional(z.literal(1)) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale), stock: z._default(records(movement), [])
 });
@@ -38,9 +39,9 @@ export type Profile = z.infer<typeof profile>;
 
 export const initial = (): Data => ({
   version: 1,
-  settings: { energy: 1, target: 50, profile: 'Pessoa física' },
+  settings: { energy: 1, target: DEFAULT_MARGIN, profile: 'Pessoa física', marginVersion: 1 },
   printers: [{ id: 'creality-hi', name: 'Creality Hi', price: 3000, watts: 150, life: 5000, estimated: true }],
-  filaments: [{ id: 'pla', name: 'PLA · Amarelo', price: 130, color: '#facc15' }],
+  filaments: [{ id: 'pla', name: 'PLA · Amarelo', price: FILAMENT_PRICE_PER_KG, color: '#facc15' }],
   channels: [{ id: 'direct', name: 'Venda direta', fee: 0, fixed: 0, confirmed: false }],
   products: [],
   sales: [],
@@ -67,7 +68,11 @@ export function parseData(value: unknown): Data {
   const parsed = z.safeParse(schema, value);
   if (!parsed.success) throw new Error('Dados inválidos ou incompatíveis. Confira os campos preenchidos.');
   stockBalances(parsed.data.stock);
-  return parsed.data;
+  const data = parsed.data;
+  if (!data.settings.marginVersion) {
+    data.settings = { ...data.settings, target: Math.max(data.settings.target, DEFAULT_MARGIN), marginVersion: 1 };
+  }
+  return data;
 }
 
 export function csv(rows: (string | number)[][]) {
