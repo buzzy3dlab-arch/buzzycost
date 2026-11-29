@@ -25,10 +25,10 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
   const totals = useMemo(() => summarizeSales(sales), [sales]);
   const series = useMemo(() => monthlySales(sales), [sales]);
   const cards = [
+    { Icon: ArrowUpRight, label: 'Lucro das vendas', value: totals.profit, note: `${decimal(totals.margin)}% de margem` },
     { Icon: Wallet, label: 'Receita registrada', value: totals.revenue, note: 'Vendas no período' },
     { Icon: Box, label: 'Custos de produção', value: totals.cost, note: 'Custos dos lotes vendidos' },
-    { Icon: Percent, label: 'Taxas de venda', value: totals.fees, note: 'Taxas dos canais' },
-    { Icon: ArrowUpRight, label: 'Lucro registrado', value: totals.profit, note: `${decimal(totals.margin)}% de margem` }
+    { Icon: Percent, label: 'Taxas de venda', value: totals.fees, note: 'Taxas dos canais' }
   ];
 
   async function addSale(sale: Sale) {

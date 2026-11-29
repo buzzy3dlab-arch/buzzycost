@@ -76,59 +76,75 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
   }
 
   return <>
-    <PageTitle title="Calculadora" description="Calcule custos e preços por lote ou por unidade, com consumo por cor." />
+    <PageTitle title="Calculadora" description="Informe os dados da impressão e veja quanto cobrar e quanto sobra." />
     {!data.printers.length || !data.channels.length
       ? <section className="panel"><p>Cadastre pelo menos uma impressora e um canal para calcular.</p></section>
       : <div className="pricing-grid"><form className="panel" ref={formPanel} tabIndex={-1} onSubmit={submitData(compute)} onChange={resetResult}>
-        <h2>Dados do lote</h2><div className="fields">
-          <Field label="Nome do produto" name="name" required maxLength={160} />
-          <Numeric label="Unidades por lote" name="units" value={1} min={1} max={1e6} step={1} />
-          <Select label="Impressora" name="printer" options={data.printers.map(p => ({
-            id: p.id, name: p.name + (p.estimated ? ' (estimativa)' : '')
-          }))} />
-          <Numeric label="Tempo total de impressão (h)" name="hours" value={1} />
+        <div className="fields quote-inputs">
+          <Field label="Produto" name="name" required maxLength={160} />
+          <Numeric label="Quantidade de peças" name="units" value={1} min={1} max={1e6} step={1} />
+          <Numeric label="Tempo do lote (h)" name="hours" value={1} />
+          <Numeric label="Filamento do lote (g)" name="grams-initial" />
+          {data.channels.length > 1
+            ? <Select label="Onde vai vender?" name="channel" options={data.channels.map(c => ({ id: c.id, name: c.name }))} />
+            : <input type="hidden" name="channel" value={data.channels[0].id} />}
+          {data.printers.length > 1
+            ? <Select label="Impressora" name="printer" options={data.printers} />
+            : <input type="hidden" name="printer" value={data.printers[0].id} />}
         </div>
-        <div className="section"><div className="panel-head"><h2>Consumo por cor</h2>
-          <Button disabled={rows.length >= 32} onClick={() => {
-            resetResult();
-            setRows([...rows, crypto.randomUUID()]);
-          }}><Plus /> Adicionar cor</Button>
-        </div><p>Custo fixo de {money(FILAMENT_PRICE_PER_KG)}/kg. Informe os pesos totais e conte a purga uma vez por cor.</p>
-        {rows.map((row, i) => <fieldset className="material-color" key={row}>
-          <legend>Cor {i + 1}</legend>
+        <p>Use o peso total do fatiador, com suportes e purga. Filamento a {money(FILAMENT_PRICE_PER_KG)}/kg.</p>
+        <details className="quote-options">
+          <summary>Mão de obra, embalagem e outros custos</summary>
           <div className="fields">
-            <Numeric label="Peças e suportes (g)" name={`grams-${row}`} />
-            <Numeric label="Purga (g)" name={`purge-${row}`} />
+            <Numeric label="Mão de obra do lote (R$)" name="labor" />
+            <Numeric label="Embalagem por unidade (R$)" name="packaging" />
+            <Numeric label="Outros custos do lote (R$)" name="extras" />
+            <Numeric label="Reserva sobre custo de impressão (%)" name="waste" max={100} />
           </div>
-          {rows.length > 1 && <div className="row"><Button size="small" aria-label={`Remover cor ${i + 1}`} onClick={() => {
-            setRows(rows.filter(key => key !== row));
-            resetResult();
-          }}><X /> Remover cor</Button></div>}
-        </fieldset>)}
-        </div>
-        <div className="section"><h2>Custos adicionais</h2><div className="fields">
-          <Numeric label="Mão de obra do lote (R$)" name="labor" />
-          <Numeric label="Embalagem por unidade (R$)" name="packaging" />
-          <Numeric label="Outros custos do lote (R$)" name="extras" />
-          <Numeric label="Reserva sobre custo de impressão (%)" name="waste" max={100} />
-        </div></div>
-        <div className="section"><h2>Estratégia de preço</h2><div className="fields">
-          <Select label="Canal" name="channel" options={data.channels.map(c => ({
-            id: c.id, name: c.name + (c.confirmed ? '' : ' (taxas não confirmadas)')
-          }))} />
-          <Select label="Método" name="mode" options={[{ id: 'margin', name: 'Margem sobre a receita' }, { id: 'markup', name: 'Markup sobre o custo' }]} />
-          <Numeric label="Meta (%)" name="target" value={data.settings.target} max={10000} step={0.01} />
-          <Numeric label="Desconto previsto (%)" name="discount" max={99.99} step={0.01} />
-        </div><p>O preço de tabela incorpora o desconto previsto. O preço final é arredondado para cima por unidade.</p></div>
+        </details>
+        <details className="quote-options">
+          <summary>Margem, desconto e cores</summary>
+          <div className="fields">
+            <Select label="Método" name="mode" options={[{ id: 'margin', name: 'Margem sobre a venda' }, { id: 'markup', name: 'Markup sobre o custo' }]} />
+            <Numeric label="Meta (%)" name="target" value={data.settings.target} max={10000} step={0.01} />
+            <Numeric label="Desconto previsto (%)" name="discount" max={99.99} step={0.01} />
+          </div>
+          <div className="panel-head"><h2>Filamento adicional</h2>
+            <Button disabled={rows.length >= 32} onClick={() => {
+              resetResult();
+              setRows([...rows, crypto.randomUUID()]);
+            }}><Plus /> Adicionar cor</Button>
+          </div>
+          <p>Acrescente apenas o peso que ainda falta contabilizar no total do lote.</p>
+          <Numeric label="Purga extra (g)" name="purge-initial" />
+          {rows.slice(1).map((row, i) => <fieldset className="material-color" key={row}>
+            <legend>Cor extra {i + 1}</legend>
+            <div className="fields">
+              <Numeric label="Peças e suportes (g)" name={`grams-${row}`} />
+              <Numeric label="Purga (g)" name={`purge-${row}`} />
+            </div>
+            <div className="row"><Button size="small" aria-label={`Remover cor extra ${i + 1}`} onClick={() => {
+              setRows(rows.filter(key => key !== row));
+              resetResult();
+            }}><X /> Remover cor</Button></div>
+          </fieldset>)}
+        </details>
         {error && <p className="status error" role="alert">{error}</p>}
-        <Submit busy={busy}>Calcular e salvar</Submit>
+        <Submit busy={busy}>Ver preço e salvar</Submit>
       </form>
-      <section className="panel quote" ref={resultPanel} tabIndex={-1} aria-label="Resultado da simulação"><h2>Resultado da simulação</h2>
+      <section className="panel quote" ref={resultPanel} tabIndex={-1} aria-label="Resultado da cotação"><h2>Resultado da cotação</h2>
         {quote ? <>
-          <p>{quote.product.name} · {quote.product.units} un.</p>
-          <div className="row">{quote.product.estimated && <Tag>Usa estimativas</Tag>}{quote.product.taxPending && <Tag>Taxas não confirmadas</Tag>}</div>
-          <div className="quote-price"><span>Preço final por unidade</span><strong>{money(quote.result.unitSale)}</strong></div>
-          <QuoteDetails result={quote.result} />
+          <p>{quote.product.name} · {quote.product.units} un. · {quote.product.channel}</p>
+          <div className="quote-price"><span>Preço sugerido por peça</span><strong>{money(quote.result.unitSale)}</strong></div>
+          <dl className="quote-key-values">
+            <div><dt>Sobra estimada por peça</dt><dd>{money(quote.result.unitProfit)}</dd></div>
+            {quote.product.units > 1 && <div><dt>Sobra estimada no lote</dt><dd>{money(quote.result.profit)}</dd></div>}
+            <div><dt>Mínimo para cobrir os custos por peça</dt><dd>{money(quote.result.breakEvenUnit)}</dd></div>
+          </dl>
+          {quote.result.unitList > quote.result.unitSale &&
+            <p>Preço antes do desconto: <strong>{money(quote.result.unitList)}</strong> por peça.</p>}
+          <div className="row">{quote.product.estimated && <Tag>Custo estimado</Tag>}{quote.product.taxPending && <Tag>Taxas não confirmadas</Tag>}</div>
+          <details className="quote-options"><summary>Ver composição do preço</summary><QuoteDetails result={quote.result} /></details>
           <p aria-live="polite">{quote.status === 'saved' ? 'Cotação salva no catálogo.'
             : quote.status === 'saving' ? 'Salvando no catálogo…' : 'A cotação ainda não foi salva.'}</p>
           <div className="row">

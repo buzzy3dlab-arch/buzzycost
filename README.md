@@ -28,6 +28,10 @@ O botão **Foto** abre a imagem sob demanda. É possível escolher, trocar ou re
 
 O material é cotado a R$ 130/kg para todas as cores. Informe o peso usado em peças, suportes e purga. Os cadastros de filamento e os movimentos antigos continuam no backup para preservar os registros históricos.
 
+## Cotação rápida
+
+Preencha o nome, a quantidade, o tempo e o peso total do lote. Abra as opções para incluir mão de obra, embalagem, outras despesas, desconto ou material extra. O resultado mostra o preço sugerido, a sobra estimada e o menor preço por peça que cobre os custos e as taxas do lote. A descrição dos custos pode ser expandida.
+
 ## Premissas e cálculo
 
 - Creality Hi a R$ 3.000, PLA a R$ 130/kg, energia a R$ 1/kWh, margem padrão ajustável de 55% e perfil Pessoa física.

@@ -22,6 +22,8 @@ test('agrega cores, purga, tempo de máquina e embalagem do lote', () => {
   assert.equal(result.unitSale, 22.51);
   assert.equal(result.revenue, 90.04);
   assert.equal(result.fees, 11);
+  assert.equal(result.breakEvenUnit, 10);
+  assert.equal(result.unitProfit.toFixed(2), '11.26');
   assert.ok(result.margin >= 50);
 });
 
@@ -41,6 +43,7 @@ test('usa reserva apenas sobre custos de impressão', () => {
 test('compensa o arredondamento da taxa em vendas de poucos centavos', () => {
   const result = calculate({ ...base, units: 1, hours: 0, materials: [], labor: 0, packaging: 0,
     extras: 0.011, fixed: 0, fee: 50, target: 40, discount: 0 });
+  assert.equal(result.breakEvenUnit, 0.04);
   assert.ok(result.margin >= 40);
 });
 

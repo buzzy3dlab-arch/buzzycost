@@ -42,10 +42,11 @@ export function calculate(input: PricingInput) {
   const minimum = (cost * (1 + markup) + fixed) / (1 - channelRate - margin);
   // Discount is anticipated in the list price. Round the unit price up and charge per lot.
   const discountFactor = 1 - discount / 100;
+  const feesAt = (amount: number) => round(amount * channelRate) + fixed;
   let unitList = ceil(minimum / units / discountFactor);
   let unitSale = ceil(unitList * discountFactor);
   let revenue = round(unitSale * units);
-  let fees = round(revenue * channelRate) + fixed;
+  let fees = feesAt(revenue);
   const goal = mode === 'margin' ? revenue * margin : cost * markup;
   if (revenue - fees - cost + 1e-9 < goal) {
     // A percentage fee rounded to cents can exceed its exact value by half a cent.
@@ -53,7 +54,7 @@ export function calculate(input: PricingInput) {
     unitList = ceil((minimum + feeRoundingReserve) / units / discountFactor);
     unitSale = ceil(unitList * discountFactor);
     revenue = round(unitSale * units);
-    fees = round(revenue * channelRate) + fixed;
+    fees = feesAt(revenue);
   }
   const profit = revenue - fees - cost;
   const result = { material, electricity, depreciation, reserve, cost, unitCost: cost / units,
@@ -62,5 +63,14 @@ export function calculate(input: PricingInput) {
   if (Object.values(result).some(value => !Number.isFinite(value) || Math.abs(value) > 1e12)) {
     throw new Error('O resultado excede o limite de valores suportado.');
   }
-  return result;
+  // Net receipts after the rounded fee are monotonic for increasing cent prices.
+  let low = 0;
+  let high = Math.round(unitSale * 100);
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    const receipts = round(mid / 100 * units);
+    if (receipts - feesAt(receipts) + 1e-9 >= cost) high = mid;
+    else low = mid + 1;
+  }
+  return { ...result, breakEvenUnit: low / 100, unitProfit: profit / units };
 }
