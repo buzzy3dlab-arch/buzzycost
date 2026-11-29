@@ -1,0 +1,32 @@
+import { useId, type ComponentProps, type FormEvent, type ReactNode } from 'react';
+import { Button } from './button';
+
+export function Field({ label, ...props }: ComponentProps<'input'> & { label: string }) {
+  return <label>{label}<input {...props} /></label>;
+}
+
+export function Numeric({ label, name, value = 0, min = 0, max = 1e9, step = 'any' }: {
+  label: string; name: string; value?: number | string; min?: number; max?: number; step?: number | 'any';
+}) {
+  return <Field label={label} name={name} defaultValue={value} type="number" required min={min} max={max} step={step} />;
+}
+
+export function Select({ label, options, ...props }: ComponentProps<'select'> & {
+  label: string; options: { id: string; name: string }[];
+}) {
+  const labelId = useId();
+  return <label><span id={labelId}>{label}</span><select aria-labelledby={labelId} {...props}>
+    {options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+  </select></label>;
+}
+
+export function Submit({ children, busy }: { children: ReactNode; busy?: boolean }) {
+  return <Button type="submit" variant="primary" disabled={busy}>{children}</Button>;
+}
+
+export function submitData(handler: (data: FormData, form: HTMLFormElement) => void | Promise<void>) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void handler(new FormData(event.currentTarget), event.currentTarget);
+  };
+}

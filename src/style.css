@@ -1,10 +1,12 @@
+@import "tailwindcss";
+
 :root {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   color: #f4f4f4;
-  background: #141414;
+  background: #151515;
   color-scheme: dark;
-  --canvas: #141414;
-  --panel: #1b1b1b;
+  --canvas: #151515;
+  --panel: #222;
   --line: #343434;
   --muted: #aeaeae;
   --accent: #ffd12f;
@@ -91,7 +93,7 @@ input[type="color"] { padding: .25rem; }
 .quote-price strong { font-size: 1.8rem; }
 .status:not(:empty) { margin-bottom: .85rem; padding: .75rem; border: 1px solid #655313; border-radius: .5rem; color: #ffe081; }
 .status.error:not(:empty) { color: #ffb6a9; border-color: #734439; }
-.auth { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; background: radial-gradient(ellipse at 50% 0%, #332a13, #141414 65%); }
+.auth { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; background: radial-gradient(ellipse at 50% 0%, #332a13, #151515 65%); }
 .auth-card { width: min(26rem, 100%); padding: clamp(1rem, 5vw, 2rem); }
 .auth-card h1 { margin-top: 1.8rem; font-size: 1.7rem; }
 .auth-card form { margin-top: 1rem; }
@@ -114,4 +116,20 @@ input[type="color"] { padding: .25rem; }
 @media (max-width: 365px) {
   .fields { grid-template-columns: 1fr; }
   .metric small { font-size: .7rem; }
+}
+
+.period-filter { align-items: end; margin-bottom: 1rem; }
+.period-filter > label { min-width: min(10rem, 100%); }
+.dashboard-overview { margin-bottom: 1rem; }
+.chart { margin-top: 1rem; min-width: 0; }
+.chart .recharts-default-tooltip { color: #f5f5f5; }
+.catalog-name { display: grid; gap: .35rem; }
+.inventory-balance > strong { display: block; margin: .75rem 0; font-size: 1.6rem; color: var(--accent); }
+.swatch { width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 50%; flex: none; }
+.reload-button { margin-bottom: .85rem; }
+.brand-slogan { color: var(--accent); }
+.skip-link { position: fixed; z-index: 2; left: 1rem; top: .5rem; transform: translateY(-150%); background: var(--accent); color: var(--ink); border-radius: .4rem; padding: .65rem; }
+.skip-link:focus { transform: translateY(0); }
+@media (max-width: 470px) {
+  .period-filter > label { flex: 1 1 8rem; }
 }

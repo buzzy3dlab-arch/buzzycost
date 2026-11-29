@@ -1,20 +1,26 @@
-# Buzzy Cost V2.0
+# Buzzy Cost | Buzzy 3D Lab
 
-Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas. O catálogo guarda o preço, o custo e as taxas calculadas para cada lote. Para registrar uma venda a partir do catálogo, revise os valores preenchidos para o lote antes de salvar.
+**Ideas in Motion**
+
+Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas e permite filtrar por período. O catálogo pode ser filtrado por nome e canal. O catálogo guarda o preço, o custo e as taxas calculadas para cada lote. Para registrar uma venda a partir do catálogo, revise os valores preenchidos para o lote antes de salvar.
 
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
-2. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `VITE_SUPABASE_URL` para informar a URL do projeto.
+2. Copie `.env.example` para `.env.local` e preencha `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `NEXT_PUBLIC_SUPABASE_URL` para informar a URL do projeto.
 3. Aplique a migração em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. A migração também atualiza a tabela inicial `buzzy_data` do projeto Buzzy Cost, acrescentando a revisão e mantendo os registros existentes. Em outras instalações com uma tabela homônima, confira o esquema e as políticas antes de aplicar.
 4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
 5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
 
 ## Vercel
 
-Importe o repositório como projeto Vite, configure as duas variáveis públicas nos ambientes aplicáveis e gere um novo build. O comando é `npm run build` e a saída é `dist`. Use exclusivamente a chave publicável no frontend. Nunca coloque chaves `sb_secret_…` ou `service_role` em variáveis `VITE_*`.
+Importe o repositório como projeto Next.js e configure as duas variáveis públicas nos ambientes aplicáveis antes de iniciar o build. `npm run build` gera a exportação estática em `out`. Para prévias sem acesso aos dados de produção, use um projeto Supabase separado ou mantenha as duas variáveis vazias. Use exclusivamente a chave publicável no frontend. Nunca coloque chaves `sb_secret_…` ou `service_role` em variáveis `NEXT_PUBLIC_*`.
 
 A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente e a tela permite recarregar antes de tentar salvar novamente. O JSON exportado contém os dados comerciais da conta e deve ser guardado em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
+
+## Estoque
+
+Registre o peso comprado em entradas e o consumo real em saídas, incluindo a purga e os suportes quando forem consumidos. O sistema ordena os movimentos pela data e usa a ordem de lançamento para movimentos do mesmo dia. Se uma saída produzir saldo negativo em qualquer data, ela será recusada. Correções são registradas como um movimento de ajuste. A calculadora simula os custos e a venda registra o resultado comercial. Use o estoque para dar baixa no consumo efetivo. Os backups anteriores continuam válidos e começam com estoque vazio.
 
 ## Premissas e cálculo
 
@@ -26,4 +32,4 @@ A tabela armazena um documento JSON por usuário. As políticas de RLS restringe
 
 ## Verificação
 
-`npm test` cobre custos, margem, markup, purga, desconto, arredondamento, entradas inválidas, formato do backup e exportação CSV. Use `npm run build` para validar a versão de produção.
+`npm test` cobre custos, margem, markup, purga, desconto, arredondamento, entradas inválidas, formato do backup, exportação CSV, saldo de estoque e consolidação financeira. Use `npm run typecheck` para verificar os tipos e `npm run build` para validar a versão de produção.

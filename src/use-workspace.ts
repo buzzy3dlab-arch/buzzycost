@@ -1,0 +1,137 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { initial, parseData, type Data } from './data';
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const configured = Boolean(url && key);
+
+type Status = { message: string; error?: boolean };
+type Snapshot = { data: Data; revision: number | null };
+type Account = { userId: string | null; loading: boolean; snapshot: Snapshot | null; conflict: boolean };
+
+const baseAccount: Account = { userId: null, loading: configured, snapshot: null, conflict: false };
+
+export function useWorkspace() {
+  const [account, setAccount] = useState(baseAccount);
+  const [status, setStatus] = useState<Status>({ message: '' });
+  const [busy, setBusy] = useState(false);
+  const client = useRef<SupabaseClient | null>(null);
+  const generation = useRef(0);
+  const user = useRef<string | null | undefined>(undefined);
+  const inFlight = useRef(false);
+
+  const load = useCallback(async (userId: string | null) => {
+    const current = ++generation.current;
+    user.current = userId;
+    setAccount({ ...baseAccount, userId, loading: Boolean(userId) });
+    setStatus({ message: '' });
+    if (!userId || !client.current) return;
+    try {
+      const { data: row, error } = await client.current.from('buzzy_data').select('data,revision')
+        .eq('user_id', userId).maybeSingle();
+      if (current !== generation.current) return;
+      if (error) throw error;
+      const snapshot = row ? { data: parseData(row.data), revision: Number(row.revision) } : { data: initial(), revision: null };
+      setAccount({ userId, loading: false, snapshot, conflict: false });
+    } catch {
+      if (current !== generation.current) return;
+      setAccount({ userId, loading: false, snapshot: null, conflict: false });
+      setStatus({ message: 'Não foi possível carregar os dados da conta. Tente novamente.', error: true });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!url || !key) return;
+    const instance = createClient(url, key);
+    client.current = instance;
+    let timeout: ReturnType<typeof setTimeout>;
+    const { data: { subscription } } = instance.auth.onAuthStateChange((_event, session) => {
+      const userId = session?.user.id ?? null;
+      // Handle only account changes and leave the auth callback before querying Supabase.
+      clearTimeout(timeout);
+      timeout = setTimeout(() => { if (user.current !== userId) void load(userId); }, 0);
+    });
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(timeout);
+      generation.current++;
+      user.current = undefined;
+      client.current = null;
+    };
+  }, [load]);
+
+  async function run(operation: () => Promise<void>) {
+    if (inFlight.current) return false;
+    inFlight.current = true;
+    setBusy(true);
+    const current = generation.current;
+    setStatus({ message: '' });
+    try {
+      await operation();
+      return true;
+    } catch (err) {
+      if (generation.current === current) setStatus({ message: err instanceof Error ? err.message : 'Não foi possível concluir a operação.', error: true });
+      return false;
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  function save(value: Data, message: string) {
+    return run(async () => {
+      const data = parseData(value);
+      const { snapshot, userId, conflict } = account;
+      if (!snapshot || conflict) throw new Error('Recarregue os dados da conta antes de continuar.');
+      if (new TextEncoder().encode(JSON.stringify(data)).length > 1_800_000) throw new Error('A base excede o limite de armazenamento.');
+      const current = generation.current;
+      let revision = snapshot.revision;
+      if (userId && client.current) {
+        const query = client.current.from('buzzy_data');
+        const result = revision === null
+          ? await query.insert({ user_id: userId, data }).select('revision').single()
+          : await query.update({ data, revision: revision + 1 })
+            .eq('user_id', userId).eq('revision', revision).select('revision').maybeSingle();
+        if (current !== generation.current) throw new Error('A sessão foi alterada durante a operação.');
+        if (result.error?.code === '23505' || (!result.error && !result.data)) {
+          setAccount(previous => ({ ...previous, conflict: true }));
+          throw new Error('Os dados mudaram em outra sessão. Recarregue os dados antes de salvar.');
+        }
+        if (result.error || !result.data) throw new Error('Não foi possível gravar os dados. Tente novamente.');
+        revision = Number(result.data.revision);
+      }
+      setAccount(previous => ({ ...previous, snapshot: { data, revision } }));
+      setStatus({ message: userId ? message : message + ' Dados temporários nesta sessão.' });
+    });
+  }
+
+  const login = (email: string, password: string) => run(async () => {
+    if (!client.current) return;
+    const { error } = await client.current.auth.signInWithPassword({ email, password });
+    if (error) throw new Error('Falha no login. Confira o e-mail e a senha e tente novamente.');
+  });
+
+  const logout = () => run(async () => {
+    if (!client.current) {
+      await load(null);
+      return;
+    }
+    const { error } = await client.current.auth.signOut({ scope: 'local' });
+    if (error) throw new Error('Não foi possível encerrar a sessão.');
+  });
+
+  return {
+    data: account.snapshot?.data, userId: account.userId, loading: account.loading, conflict: account.conflict,
+    busy, configured, status, setStatus, login, logout, save,
+    reload: () => void load(account.userId),
+    startDemo: () => {
+      if (!configured) setAccount({ ...baseAccount, snapshot: { data: initial(), revision: null } });
+    }
+  };
+}
+
+export type Save = ReturnType<typeof useWorkspace>['save'];
+export type Notify = ReturnType<typeof useWorkspace>['setStatus'];

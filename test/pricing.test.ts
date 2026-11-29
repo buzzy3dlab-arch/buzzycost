@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate } from '../src/pricing.js';
-import { csv, initial, parseData } from '../src/data.js';
+import { calculate, type PricingInput } from '../src/pricing.ts';
+import { csv, initial, parseData } from '../src/data.ts';
 
 const printer = { price: 3000, watts: 150, life: 5000 };
-const base = {
+const base: PricingInput = {
   units: 4, hours: 2, printer, energy: 1,
   materials: [{ grams: 98, purge: 2, price: 130 }, { grams: 45, purge: 5, price: 200 }],
   labor: 5, packaging: 1, extras: 0.5, waste: 0,

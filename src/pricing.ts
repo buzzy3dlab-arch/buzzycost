@@ -1,7 +1,26 @@
-const round = value => Math.round(value * 100 + 1e-9) / 100;
-const ceil = value => Math.ceil(value * 100 - 1e-9) / 100;
+export type PricingInput = {
+  units: number;
+  hours: number;
+  materials: { grams: number; purge: number; price: number }[];
+  printer: { price: number; watts: number; life: number };
+  energy: number;
+  labor: number;
+  packaging: number;
+  extras: number;
+  waste: number;
+  fee: number;
+  fixed: number;
+  target: number;
+  mode: 'margin' | 'markup';
+  discount: number;
+};
 
-export function calculate(input) {
+export type PricingResult = ReturnType<typeof calculate>;
+
+const round = (value: number) => Math.round(value * 100 + 1e-9) / 100;
+const ceil = (value: number) => Math.ceil(value * 100 - 1e-9) / 100;
+
+export function calculate(input: PricingInput) {
   const { units, hours, materials, printer, energy, labor, packaging, extras, waste,
     fee, fixed, target, mode, discount } = input;
   const numbers = [hours, printer.price, printer.watts, energy, labor, packaging, extras,

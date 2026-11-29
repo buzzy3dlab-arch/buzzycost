@@ -2,3 +2,8 @@ node_modules/
 dist/
 .env*
 !.env.example
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel/
