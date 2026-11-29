@@ -1,3 +1,29 @@
-# Buzzy Cost
+# Buzzy Cost V2.0
 
-Gestão e precificação de produtos de impressão 3D.
+Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas. O catálogo guarda o preço, o custo e as taxas calculadas para cada lote. Para registrar uma venda a partir do catálogo, revise os valores preenchidos para o lote antes de salvar.
+
+## Configuração local
+
+1. Instale Node.js 22.12+ e execute `npm ci`.
+2. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `VITE_SUPABASE_URL` para informar a URL do projeto.
+3. Aplique a migração em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Caso a tabela `buzzy_data` já exista, revise suas colunas, permissões e políticas com o administrador antes de aplicar a migração.
+4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
+5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
+
+## Vercel
+
+Importe o repositório como projeto Vite, configure as duas variáveis públicas nos ambientes aplicáveis e gere um novo build. O comando é `npm run build` e a saída é `dist`. Use exclusivamente a chave publicável no frontend. Nunca coloque chaves `sb_secret_…` ou `service_role` em variáveis `VITE_*`.
+
+A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente e a tela permite recarregar antes de tentar salvar novamente. O JSON exportado contém os dados comerciais da conta e deve ser guardado em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
+
+## Premissas e cálculo
+
+- Creality Hi a R$ 3.000, PLA a R$ 130/kg, energia a R$ 1/kWh, margem padrão de 50% e perfil Pessoa física.
+- A potência média inicial de 150 W e a vida útil de 5.000 h são estimativas editáveis. Substitua pelos parâmetros da sua operação.
+- O canal Venda direta começa com taxas de R$ 0 e 0% **não confirmadas**. A taxa fixa é aplicada uma vez por lote vendido, e a taxa percentual incide sobre a receita com desconto. Confirme as regras de cada canal antes de salvar uma cotação comercial. O perfil Pessoa física ou jurídica é cadastral. Encargos conhecidos podem ser incluídos na taxa ou nos custos do lote.
+- Material soma peças, suportes e purga de cada cor, em gramas. Energia usa potência média em kW × horas × tarifa. Depreciação usa valor de aquisição ÷ vida útil × horas. A reserva incide sobre material, energia e depreciação. Mão de obra e outros custos são lançados por lote, e a embalagem, por unidade.
+- Para margem, o preço-base do lote é `(custo + tarifa fixa) / (1 − taxa percentual − margem)`. Para markup, é `(custo × (1 + markup) + tarifa fixa) / (1 − taxa percentual)`. O preço de tabela antecipa o desconto. O valor final é arredondado para cima por unidade, com ajuste quando o arredondamento da taxa reduzir a meta. Markup e margem efetivos são calculados após o desconto e as taxas.
+
+## Verificação
+
+`npm test` cobre custos, margem, markup, purga, desconto, arredondamento, entradas inválidas, formato do backup e exportação CSV. Use `npm run build` para validar a versão de produção.

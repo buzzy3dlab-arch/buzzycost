@@ -1,0 +1,47 @@
+const round = value => Math.round(value * 100 + 1e-9) / 100;
+const ceil = value => Math.ceil(value * 100 - 1e-9) / 100;
+
+export function calculate(input) {
+  const { units, hours, materials, printer, energy, labor, packaging, extras, waste,
+    fee, fixed, target, mode, discount } = input;
+  const numbers = [hours, printer.price, printer.watts, energy, labor, packaging, extras,
+    waste, fee, fixed, target, discount, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
+  if (!Number.isSafeInteger(units) || units < 1 || !Number.isFinite(printer.life) || printer.life <= 0 ||
+      numbers.some(value => !Number.isFinite(value) || value < 0) ||
+      fee >= 100 || discount >= 100 || waste > 100 || !['margin', 'markup'].includes(mode)) {
+    throw new Error('Confira os valores informados e os limites dos percentuais.');
+  }
+  const material = materials.reduce((sum, m) => sum + (m.grams + m.purge) * m.price / 1000, 0);
+  const electricity = hours * printer.watts / 1000 * energy;
+  const depreciation = hours * printer.price / printer.life;
+  const reserve = (material + electricity + depreciation) * waste / 100;
+  const cost = material + electricity + depreciation + reserve + labor + packaging * units + extras;
+  const channelRate = fee / 100;
+  const margin = mode === 'margin' ? target / 100 : 0;
+  if (channelRate + margin >= 1) throw new Error('A soma da taxa e da margem deve ser menor que 100%.');
+  const markup = mode === 'markup' ? target / 100 : 0;
+  const minimum = (cost * (1 + markup) + fixed) / (1 - channelRate - margin);
+  // Discount is anticipated in the list price. Round the unit price up and charge per lot.
+  const discountFactor = 1 - discount / 100;
+  let unitList = ceil(minimum / units / discountFactor);
+  let unitSale = ceil(unitList * discountFactor);
+  let revenue = round(unitSale * units);
+  let fees = round(revenue * channelRate) + fixed;
+  const goal = mode === 'margin' ? revenue * margin : cost * markup;
+  if (revenue - fees - cost + 1e-9 < goal) {
+    // A percentage fee rounded to cents can exceed its exact value by half a cent.
+    const feeRoundingReserve = 0.005 / (1 - channelRate - margin);
+    unitList = ceil((minimum + feeRoundingReserve) / units / discountFactor);
+    unitSale = ceil(unitList * discountFactor);
+    revenue = round(unitSale * units);
+    fees = round(revenue * channelRate) + fixed;
+  }
+  const profit = revenue - fees - cost;
+  const result = { material, electricity, depreciation, reserve, cost, unitCost: cost / units,
+    unitList, unitSale, list: round(unitList * units), revenue, fees, profit,
+    margin: revenue ? profit / revenue * 100 : 0, markup: cost ? profit / cost * 100 : 0 };
+  if (Object.values(result).some(value => !Number.isFinite(value) || Math.abs(value) > 1e12)) {
+    throw new Error('O resultado excede o limite de valores suportado.');
+  }
+  return result;
+}
