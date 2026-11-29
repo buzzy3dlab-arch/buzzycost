@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Box, Calculator, LayoutDashboard, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
+import { Calculator, LayoutDashboard, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Product } from '../data';
 import { text } from '../format';
 import { useWorkspace } from '../use-workspace';
@@ -32,9 +32,13 @@ type Page = typeof navigation[number]['key'];
 const quickNavigation = navigation.filter(item =>
   item.key === 'dashboard' || item.key === 'pricing' || item.key === 'products');
 
-function Brand() {
-  return <div className="brand"><span className="brand-icon"><Box aria-hidden="true" /></span>
-    <span>Buzzy<strong>Cost</strong><small>BUZZY 3D LAB</small></span>
+function Brand({ compact = false }: { compact?: boolean }) {
+  return <div className={compact ? 'brand brand--compact' : 'brand'}>
+    <img className="brand-icon" src="/brand/buzzy-symbol.png" width={52} height={52} alt="" />
+    <div className="brand-type">
+      <span className="brand-product">Buzzy <strong>Cost</strong></span>
+      <span className="brand-company">Buzzy 3D Lab</span>
+    </div>
   </div>;
 }
 
@@ -42,26 +46,31 @@ export function Workspace() {
   const model = useWorkspace();
   return model.data
     ? <Shell key={model.userId ?? 'demo'} model={model} />
-    : <main className="auth"><section className="panel auth-card">
-      <Brand />
-      <h1>{model.loading ? 'Carregando…' : 'Acesse seu espaço'}</h1>
-      <p className="brand-slogan">Ideas in Motion</p>
-      <p>Gestão e precificação de impressão 3D.</p>
-      <Status model={model} />
-      {!model.loading && (model.userId ? <div className="row">
-        <Button onClick={model.reload}>Tentar novamente</Button>
-        <Button onClick={() => void model.logout()} disabled={model.busy}>Sair</Button>
-      </div> : model.configured ? <form onSubmit={submitData(async values => {
-        await model.login(text(values, 'email'), String(values.get('password') ?? ''));
-      })}>
-        <Field label="E-mail" name="email" type="email" autoComplete="email" required />
-        <Field label="Senha" name="password" type="password" autoComplete="current-password" required />
-        <Submit busy={model.busy}>Entrar</Submit>
-      </form> : <>
-        <p>Configure o Supabase para persistir os dados. A demonstração usa dados temporários.</p>
-        <Button variant="primary" onClick={model.startDemo}>Abrir demonstração</Button>
-      </>)}
-    </section></main>;
+    : <main className="auth"><div className="auth-layout">
+      <aside className="auth-brand">
+        <Brand />
+        <p className="brand-slogan">Ideas in Motion</p>
+        <div className="brand-layers" aria-hidden="true" />
+      </aside>
+      <section className="panel auth-card">
+        <h1>{model.loading ? 'Carregando…' : 'Acesse sua conta'}</h1>
+        <p>Precificação e vendas em impressão 3D.</p>
+        <Status model={model} />
+        {!model.loading && (model.userId ? <div className="row">
+          <Button onClick={model.reload}>Tentar novamente</Button>
+          <Button onClick={() => void model.logout()} disabled={model.busy}>Sair</Button>
+        </div> : model.configured ? <form onSubmit={submitData(async values => {
+          await model.login(text(values, 'email'), String(values.get('password') ?? ''));
+        })}>
+          <Field label="E-mail" name="email" type="email" autoComplete="email" required />
+          <Field label="Senha" name="password" type="password" autoComplete="current-password" required />
+          <Submit busy={model.busy}>Entrar</Submit>
+        </form> : <>
+          <p>Configure o Supabase para persistir os dados. A demonstração usa dados temporários.</p>
+          <Button variant="primary" onClick={model.startDemo}>Abrir demonstração</Button>
+        </>)}
+      </section>
+    </div></main>;
 }
 
 function Status({ model }: { model: ReturnType<typeof useWorkspace> }) {
@@ -97,12 +106,12 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
       <Brand />
       <nav aria-label="Menu principal">{navigation.map(({ key, icon: Icon, name }) => <Button key={key}
         onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}</nav>
-      <div className="sidebar-bottom"><strong>Ideas in Motion</strong><span>Buzzy 3D Lab</span></div>
+      <div className="sidebar-bottom"><span>Ideas in Motion</span></div>
     </aside>
     <div className="workspace">
       <header className="topbar">
         <Button className="mobile" aria-expanded={menu} aria-controls="sidebar" onClick={toggleMenu}><Menu /> Menu</Button>
-        <span>Buzzy 3D Lab</span>
+        <Brand compact />
         <div className="row">
           <Tag neutral>{model.userId ? 'Conta conectada' : 'Sessão temporária'}</Tag>
           <Button onClick={() => void model.logout()} disabled={model.busy}><LogOut /> Sair</Button>

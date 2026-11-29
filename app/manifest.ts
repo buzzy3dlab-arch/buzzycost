@@ -12,12 +12,12 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#151515',
-    theme_color: '#151515',
+    background_color: '#171717',
+    theme_color: '#171717',
     icons: [
-      { src: '/icons/buzzy-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/buzzy-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/buzzy-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      { src: '/icons/buzzy-cost-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/buzzy-cost-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/buzzy-cost-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
     ]
   };
 }
