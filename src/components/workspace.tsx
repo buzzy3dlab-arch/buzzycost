@@ -1,19 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Box, Calculator, LayoutDashboard, Layers, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Warehouse } from 'lucide-react';
 import type { Product } from '../data';
 import { text } from '../format';
 import { useWorkspace } from '../use-workspace';
-import { Catalog } from './catalog';
 import { Dashboard } from './dashboard';
-import { Pricing } from './pricing';
-import { Registry } from './registry';
-import { Settings } from './settings';
-import { Stock } from './stock';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
 import { Field, Submit, submitData } from './ui/form';
+
+const sectionLoading = () => <p className="panel" role="status">Carregando seção…</p>;
+const Catalog = dynamic(() => import('./catalog').then(module => module.Catalog), { loading: sectionLoading });
+const Pricing = dynamic(() => import('./pricing').then(module => module.Pricing), { loading: sectionLoading });
+const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
+const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
+const Stock = dynamic(() => import('./stock').then(module => module.Stock), { loading: sectionLoading });
 
 const navigation = [
   { key: 'dashboard', icon: LayoutDashboard, name: 'Visão geral' },
@@ -27,6 +30,9 @@ const navigation = [
 ] as const;
 
 type Page = typeof navigation[number]['key'];
+
+const quickNavigation = navigation.filter(item =>
+  item.key === 'dashboard' || item.key === 'pricing' || item.key === 'products' || item.key === 'stock');
 
 function Brand() {
   return <div className="brand"><span className="brand-icon"><Box aria-hidden="true" /></span>
@@ -70,13 +76,17 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
   const [product, setProduct] = useState<Product | null>(null);
   const data = model.data!;
 
-  useEffect(() => { document.querySelector<HTMLElement>('#main h1')?.focus(); }, [page]);
-
   function navigate(next: Page) {
     model.setStatus({ message: '' });
     setProduct(null);
     setPage(next);
     setMenu(false);
+    window.scrollTo({ top: 0 });
+  }
+
+  function toggleMenu() {
+    setMenu(!menu);
+    if (!menu) window.scrollTo({ top: 0 });
   }
 
   const newPrice = () => navigate('pricing');
@@ -92,7 +102,7 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <Button className="mobile" aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}><Menu /> Menu</Button>
+        <Button className="mobile" aria-expanded={menu} aria-controls="sidebar" onClick={toggleMenu}><Menu /> Menu</Button>
         <span>Buzzy 3D Lab</span>
         <div className="row">
           <Tag neutral>{model.userId ? 'Conta conectada' : 'Sessão temporária'}</Tag>
@@ -103,10 +113,11 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
         <Status model={model} />
         {model.conflict && <Button onClick={model.reload} className="reload-button">Recarregar dados</Button>}
         {page === 'dashboard' && <Dashboard {...context} initialProduct={product} newPrice={newPrice} />}
-        {page === 'pricing' && <Pricing {...context} showCatalog={() => setPage('products')} />}
+        {page === 'pricing' && <Pricing {...context} showCatalog={() => { setPage('products'); window.scrollTo({ top: 0 }); }} />}
         {page === 'products' && <Catalog {...context} newPrice={newPrice} sell={item => {
           setProduct(item);
           setPage('dashboard');
+          window.scrollTo({ top: 0 });
         }} />}
         {page === 'stock' && <Stock {...context} />}
         {(page === 'printers' || page === 'filaments' || page === 'channels') &&
@@ -114,5 +125,10 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
         {page === 'settings' && <Settings {...context} />}
       </main>
     </div>
+    <nav className="mobile-tabs" aria-label="Atalhos">
+      {quickNavigation.map(({ key, icon: Icon, name }) => <Button key={key}
+        onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}
+      <Button aria-expanded={menu} aria-controls="sidebar" onClick={toggleMenu}><Menu aria-hidden="true" />Mais</Button>
+    </nav>
   </div>;
 }

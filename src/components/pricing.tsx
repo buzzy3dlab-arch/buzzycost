@@ -1,26 +1,33 @@
 'use client';
 
-import { useState } from 'react';
-import { Package, Plus, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Pencil, Package, Plus, X } from 'lucide-react';
 import type { Data } from '../data';
 import { decimal, money, number, text, today } from '../format';
 import { calculate, type PricingResult } from '../pricing';
-import type { Notify, Save } from '../use-workspace';
+import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
 type Quote = { name: string; units: number; channel: string; taxPending: boolean; estimated: boolean; result: PricingResult };
 
-export function Pricing({ data, busy, save, notify, showCatalog }: {
-  data: Data; busy: boolean; save: Save; notify: Notify; showCatalog: () => void;
+export function Pricing({ data, busy, save, showCatalog }: {
+  data: Data; busy: boolean; save: Save; showCatalog: () => void;
 }) {
   const [rows, setRows] = useState(['initial']);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [error, setError] = useState('');
+  const resultPanel = useRef<HTMLElement>(null);
+  const formPanel = useRef<HTMLFormElement>(null);
+
+  function resetResult() {
+    setQuote(null);
+    setError('');
+  }
 
   function compute(form: FormData) {
-    notify({ message: '' });
-    setQuote(null);
+    resetResult();
     try {
       const name = text(form, 'name');
       const printer = data.printers.find(x => x.id === text(form, 'printer'));
@@ -40,8 +47,12 @@ export function Pricing({ data, busy, save, notify, showCatalog }: {
         discount: number(form, 'discount')
       });
       setQuote({ name, units, channel: channel.name, estimated: printer.estimated, taxPending: !channel.confirmed, result });
+      requestAnimationFrame(() => {
+        resultPanel.current?.scrollIntoView({ block: 'start' });
+        resultPanel.current?.focus({ preventScroll: true });
+      });
     } catch (error) {
-      notify({ message: error instanceof Error ? error.message : 'Confira os dados do lote.', error: true });
+      setError(error instanceof Error ? error.message : 'Confira os dados do lote.');
     }
   }
 
@@ -57,7 +68,7 @@ export function Pricing({ data, busy, save, notify, showCatalog }: {
     <PageTitle title="Calculadora" description="Calcule custos e preços por lote ou por unidade, com consumo por cor." />
     {!data.printers.length || !data.filaments.length || !data.channels.length
       ? <section className="panel"><p>Cadastre pelo menos uma impressora, um filamento e um canal para calcular.</p></section>
-      : <div className="pricing-grid"><form className="panel" onSubmit={submitData(compute)} onChange={() => setQuote(null)}>
+      : <div className="pricing-grid"><form className="panel" ref={formPanel} tabIndex={-1} onSubmit={submitData(compute)} onChange={resetResult}>
         <h2>Dados do lote</h2><div className="fields">
           <Field label="Nome do produto" name="name" required maxLength={160} />
           <Numeric label="Unidades por lote" name="units" value={1} min={1} max={1e6} step={1} />
@@ -68,7 +79,7 @@ export function Pricing({ data, busy, save, notify, showCatalog }: {
         </div>
         <div className="section"><div className="panel-head"><h2>Consumo por cor</h2>
           <Button disabled={rows.length >= 32} onClick={() => {
-            setQuote(null);
+            resetResult();
             setRows([...rows, crypto.randomUUID()]);
           }}><Plus /> Adicionar cor</Button>
         </div><p>Informe os pesos totais do lote. Conte a purga uma vez por cor.</p>
@@ -78,7 +89,7 @@ export function Pricing({ data, busy, save, notify, showCatalog }: {
           <Numeric label="Purga (g)" name={`purge-${row}`} />
           {rows.length > 1 && <Button size="small" aria-label={`Remover cor ${i + 1}`} onClick={() => {
             setRows(rows.filter(key => key !== row));
-            setQuote(null);
+            resetResult();
           }}><X /> Remover cor</Button>}
         </div>)}
         </div>
@@ -96,15 +107,22 @@ export function Pricing({ data, busy, save, notify, showCatalog }: {
           <Numeric label="Meta (%)" name="target" value={data.settings.target} max={10000} step={0.01} />
           <Numeric label="Desconto previsto (%)" name="discount" max={99.99} step={0.01} />
         </div><p>O preço de tabela incorpora o desconto previsto. O preço final é arredondado para cima por unidade.</p></div>
+        {error && <p className="status error" role="alert">{error}</p>}
         <Submit>Calcular preço</Submit>
       </form>
-      <section className="panel quote" aria-live="polite"><h2>Resultado da simulação</h2>
+      <section className="panel quote" ref={resultPanel} tabIndex={-1} aria-label="Resultado da simulação"><h2>Resultado da simulação</h2>
         {quote ? <>
           <p>{quote.name} · {quote.units} un.</p>
           <div className="row">{quote.estimated && <Tag>Usa estimativas</Tag>}{quote.taxPending && <Tag>Taxas não confirmadas</Tag>}</div>
           <div className="quote-price"><span>Preço final por unidade</span><strong>{money(quote.result.unitSale)}</strong></div>
           <QuoteDetails result={quote.result} />
-          <Button variant="primary" disabled={busy} onClick={() => void saveProduct()}><Package /> Salvar no catálogo</Button>
+          <div className="row">
+            <Button variant="primary" disabled={busy} onClick={() => void saveProduct()}><Package /> Salvar no catálogo</Button>
+            <Button onClick={() => {
+              formPanel.current?.scrollIntoView({ block: 'start' });
+              formPanel.current?.focus({ preventScroll: true });
+            }}><Pencil /> Editar lote</Button>
+          </div>
         </> : <p className="empty">Preencha o lote e calcule para ver os custos e o preço sugerido.</p>}
       </section></div>}
   </>;

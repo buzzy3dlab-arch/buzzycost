@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Download, Plus } from 'lucide-react';
 import { csv, stockBalances, type Data, type Movement } from '../data';
 import { decimal, displayDate, download, number, text, today } from '../format';
@@ -12,10 +12,14 @@ import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 export function Stock({ data, busy, save, notify }: { data: Data; busy: boolean; save: Save; notify: Notify }) {
   const [form, setForm] = useState(false);
   const [filamentId, setFilamentId] = useState('');
-  const balances = stockBalances(data.stock);
-  const records = data.stock.filter(item => !filamentId || item.filamentId === filamentId);
-  const historyOptions = new Map(data.stock.map(item => [item.filamentId, item.filamentName]));
-  for (const filament of data.filaments) historyOptions.set(filament.id, filament.name);
+  const balances = useMemo(() => stockBalances(data.stock), [data.stock]);
+  const records = useMemo(() => data.stock.filter(item => !filamentId || item.filamentId === filamentId).reverse()
+    .sort((a, b) => b.date.localeCompare(a.date)), [data.stock, filamentId]);
+  const historyOptions = useMemo(() => {
+    const options = new Map(data.stock.map(item => [item.filamentId, item.filamentName]));
+    for (const filament of data.filaments) options.set(filament.id, filament.name);
+    return [...options].map(([id, name]) => ({ id, name }));
+  }, [data.stock, data.filaments]);
   const selected = data.filaments.filter(x => !filamentId || x.id === filamentId);
   const total = selected.reduce((sum, item) => sum + (balances.get(item.id) ?? 0), 0);
 
@@ -44,9 +48,9 @@ export function Stock({ data, busy, save, notify }: { data: Data; busy: boolean;
     <div className="dashboard-grid">
       <section className="panel inventory-balance"><h2>Saldo de filamento</h2><strong>{decimal(total)} g</strong>
         <Select label="Filtrar por filamento" value={filamentId} onChange={event => setFilamentId(event.target.value)}
-          options={[{ id: '', name: 'Todos os filamentos' }, ...[...historyOptions].map(([id, name]) => ({ id, name }))]} />
+          options={[{ id: '', name: 'Todos os filamentos' }, ...historyOptions]} />
         <Table columns={['Filamento', 'Saldo']} empty="Nenhum filamento ativo neste filtro."
-          rows={selected.map(x => ({ id: x.id, cells: [x.name, `${decimal(balances.get(x.id) ?? 0)} g`] }))} />
+          items={selected} filter={filamentId} cells={x => [x.name, `${decimal(balances.get(x.id) ?? 0)} g`]} />
       </section>
       <section className="panel"><div className="panel-head"><h2>Movimentações</h2>
         <Button disabled={!records.length} onClick={() => download('buzzy-estoque.csv', csv([
@@ -65,10 +69,9 @@ export function Stock({ data, busy, save, notify }: { data: Data; busy: boolean;
           <Submit busy={busy}>Salvar movimento</Submit>
         </form>}
         <Table columns={['Data', 'Filamento', 'Tipo', 'Quantidade', 'Motivo']} empty="Nenhum movimento registrado."
-          rows={[...records].reverse().sort((a, b) => b.date.localeCompare(a.date)).map(x => ({
-            id: x.id, cells: [displayDate(x.date), x.filamentName, <Tag neutral={x.direction === 'in'}>{x.direction === 'in' ? 'Entrada' : 'Saída'}</Tag>,
-              `${decimal(x.grams)} g`, x.note]
-          }))} />
+          items={records} filter={filamentId}
+          cells={x => [displayDate(x.date), x.filamentName, <Tag neutral={x.direction === 'in'}>{x.direction === 'in' ? 'Entrada' : 'Saída'}</Tag>,
+            `${decimal(x.grams)} g`, x.note]} />
       </section>
     </div>
   </>;

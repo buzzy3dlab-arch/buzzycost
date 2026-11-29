@@ -1,7 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowUpRight, Box, Percent, Plus, Wallet } from 'lucide-react';
 import type { Data, Product, Sale } from '../data';
 import { monthlySales, summarizeSales } from '../finance';
@@ -11,7 +10,7 @@ import { Button } from './ui/button';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 import { PageTitle, Table } from './ui/display';
 
-const SalesChart = dynamic(() => import('./sales-chart'), { ssr: false });
+import SalesChart from './sales-chart';
 
 type Props = { data: Data; busy: boolean; save: Save; initialProduct: Product | null; newPrice: () => void };
 
@@ -20,8 +19,11 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
   const [until, setUntil] = useState('');
   const [showSale, setShowSale] = useState(Boolean(initialProduct));
   const invalidDates = Boolean(from && until && from > until);
-  const sales = data.sales.filter(sale => !invalidDates && (!from || sale.date >= from) && (!until || sale.date <= until));
-  const totals = summarizeSales(sales);
+  const sales = useMemo(() => data.sales
+    .filter(sale => !invalidDates && (!from || sale.date >= from) && (!until || sale.date <= until))
+    .sort((a, b) => b.date.localeCompare(a.date)), [data.sales, from, invalidDates, until]);
+  const totals = useMemo(() => summarizeSales(sales), [sales]);
+  const series = useMemo(() => monthlySales(sales), [sales]);
   const cards = [
     { Icon: Wallet, label: 'Receita registrada', value: totals.revenue, note: 'Vendas no período' },
     { Icon: Box, label: 'Custos de produção', value: totals.cost, note: 'Custos dos lotes vendidos' },
@@ -48,7 +50,7 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
     </article>)}</div>
     <div className="dashboard-grid dashboard-overview">
       <section className="panel"><h2>Evolução financeira</h2>
-        {sales.length ? <SalesChart series={monthlySales(sales)} /> : <p className="empty">Nenhuma venda no período selecionado.</p>}
+        {sales.length ? <SalesChart series={series} /> : <p className="empty">Nenhuma venda no período selecionado.</p>}
       </section>
       <section className="panel"><h2>Parâmetros de produção</h2><dl>
         <div><dt>Energia</dt><dd>{money(data.settings.energy)} / kWh</dd></div>
@@ -62,12 +64,11 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
     </div>
     {showSale && <SaleForm data={data} initialProduct={initialProduct} busy={busy} onSave={addSale} />}
     <Table columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']} empty="Nenhuma venda registrada no período."
-      rows={[...sales].sort((a, b) => b.date.localeCompare(a.date)).map(sale => ({ id: sale.id,
-        cells: [displayDate(sale.date), sale.name, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
+      items={sales} filter={from + '/' + until}
+      cells={sale => [displayDate(sale.date), sale.name, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
           <Button size="small" aria-label={`Excluir venda de ${sale.name}`} disabled={busy} onClick={() => {
             if (window.confirm('Excluir esta venda?')) void save({ ...data, sales: data.sales.filter(x => x.id !== sale.id) }, 'Venda excluída.');
-          }}>Excluir</Button>]
-      }))} />
+          }}>Excluir</Button>]} />
     </section>
   </>;
 }

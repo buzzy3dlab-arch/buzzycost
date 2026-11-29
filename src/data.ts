@@ -1,30 +1,30 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
-const text = z.string().max(160).refine(value => Boolean(value.trim()));
-const amount = z.number().min(0).max(1e12);
-const units = z.number().int().min(1).max(1_000_000);
+const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
+const amount = z.number().check(z.gte(0), z.lte(1e12));
+const units = z.int().check(z.gte(1), z.lte(1_000_000));
 const date = z.iso.date();
 const profile = z.enum(['Pessoa física', 'Pessoa jurídica']);
-const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.positive(), estimated: z.boolean() });
-const filament = z.object({ id: text, name: text, price: amount, color: z.string().regex(/^#[0-9a-f]{6}$/i) });
-const channel = z.object({ id: text, name: text, fee: amount.lt(100), fixed: amount, confirmed: z.boolean() });
+const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.check(z.positive()), estimated: z.boolean() });
+const filament = z.object({ id: text, name: text, price: amount, color: z.string().check(z.regex(/^#[0-9a-f]{6}$/i)) });
+const channel = z.object({ id: text, name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean() });
 const product = z.object({ id: text, name: text, channel: text, units, cost: amount, price: amount, fees: amount,
-  estimated: z.boolean(), taxPending: z.boolean().default(true), date });
+  estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date })
-  .refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12);
+  .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
 const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
-  grams: z.number().positive().max(1e9).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-5),
+  grams: z.number().check(z.positive(), z.lte(1e9), z.refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-5)),
   direction: z.enum(['in', 'out']), note: text });
 
-function records<S extends z.ZodType<{ id: string }>>(schema: S) {
-  return z.array(schema).max(10_000).refine(list => new Set(list.map(record => record.id)).size === list.length);
+function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
+  return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
 }
 
 const schema = z.object({
   version: z.literal(1),
-  settings: z.object({ energy: amount, target: amount.lt(100), profile }),
+  settings: z.object({ energy: amount, target: amount.check(z.lt(100)), profile }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
-  products: records(product), sales: records(sale), stock: records(movement).default([])
+  products: records(product), sales: records(sale), stock: z._default(records(movement), [])
 });
 
 export type Data = z.infer<typeof schema>;
@@ -50,7 +50,9 @@ export const initial = (): Data => ({
 export function stockBalances(movements: Movement[]) {
   // Represent grams in hundredths to avoid negative balances caused by binary decimals.
   const balances = new Map<string, number>();
-  for (const item of [...movements].sort((a, b) => a.date.localeCompare(b.date))) {
+  const chronological = movements.every((item, i) => i === 0 || movements[i - 1].date <= item.date)
+    ? movements : [...movements].sort((a, b) => a.date.localeCompare(b.date));
+  for (const item of chronological) {
     const delta = Math.round(item.grams * 100) * (item.direction === 'in' ? 1 : -1);
     const balance = (balances.get(item.filamentId) ?? 0) + delta;
     if (!Number.isSafeInteger(balance) || balance < 0) {
@@ -62,7 +64,7 @@ export function stockBalances(movements: Movement[]) {
 }
 
 export function parseData(value: unknown): Data {
-  const parsed = schema.safeParse(value);
+  const parsed = z.safeParse(schema, value);
   if (!parsed.success) throw new Error('Dados inválidos ou incompatíveis. Confira os campos preenchidos.');
   stockBalances(parsed.data.stock);
   return parsed.data;

@@ -48,7 +48,7 @@ export function Settings({ data, busy, save, notify }: {
     <PageTitle title="Configurações" description="Gerencie os padrões de precificação e os arquivos da sua base." />
     <div className="dashboard-grid">
       <section className="panel"><h2>Padrões de precificação</h2>
-        <form onSubmit={submitData(async values => {
+        <form key={JSON.stringify(data.settings)} onSubmit={submitData(async values => {
           await save({ ...data, settings: { energy: number(values, 'energy'), target: number(values, 'target'),
             profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
         })}>

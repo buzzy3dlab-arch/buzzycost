@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { stockBalances, type Data } from '../data';
 import { decimal, money, number, text } from '../format';
@@ -25,7 +25,7 @@ export function Registry({ kind, data, busy, save, notify }: {
   const [editing, setEditing] = useState<string | null>(null);
   const selected = data[kind].find(item => item.id === editing);
   const labelsForKind = labels[kind];
-  const balances = kind === 'filaments' ? stockBalances(data.stock) : new Map<string, number>();
+  const balances = useMemo(() => kind === 'filaments' ? stockBalances(data.stock) : new Map<string, number>(), [data.stock, kind]);
 
   async function saveItem(form: FormData) {
     const base = { id: selected?.id ?? crypto.randomUUID(), name: text(form, 'name') };
@@ -55,18 +55,18 @@ export function Registry({ kind, data, busy, save, notify }: {
     if (await save(next, 'Cadastro excluído.') && editing === id) setEditing(null);
   }
 
-  const cols = kind === 'printers' ? data.printers.map(x => ({
-    id: x.id, cells: [x.name, money(x.price), `${decimal(x.watts)} W`, `${decimal(x.life)} h`, <Tag neutral={!x.estimated}>{x.estimated ? 'Estimativa' : 'Informado'}</Tag>]
-  })) : kind === 'filaments' ? data.filaments.map(x => ({
-    id: x.id, cells: [x.name, <span className="row"><span className="swatch" style={{ backgroundColor: x.color }} />{x.color.toUpperCase()}</span>,
-      money(x.price), `${decimal(balances.get(x.id) ?? 0)} g`]
-  })) : data.channels.map(x => ({
-    id: x.id, cells: [x.name, `${decimal(x.fee)}%`, money(x.fixed), <Tag neutral={x.confirmed}>{x.confirmed ? 'Confirmada' : 'Não confirmada'}</Tag>]
-  }));
-  const items = cols.map(row => ({ ...row, cells: [...row.cells, <div className="row">
-    <Button size="small" disabled={busy} onClick={() => setEditing(row.id)}>Editar</Button>
-    <Button size="small" disabled={busy} onClick={() => void remove(row.id)}>Excluir</Button>
-  </div>] }));
+  function rowCells(item: Data[RegistryKey][number]) {
+    const values = 'watts' in item
+      ? [item.name, money(item.price), `${decimal(item.watts)} W`, `${decimal(item.life)} h`, <Tag neutral={!item.estimated}>{item.estimated ? 'Estimativa' : 'Informado'}</Tag>]
+      : 'color' in item
+        ? [item.name, <span className="row"><span className="swatch" style={{ backgroundColor: item.color }} />{item.color.toUpperCase()}</span>,
+          money(item.price), `${decimal(balances.get(item.id) ?? 0)} g`]
+        : [item.name, `${decimal(item.fee)}%`, money(item.fixed), <Tag neutral={item.confirmed}>{item.confirmed ? 'Confirmada' : 'Não confirmada'}</Tag>];
+    return [...values, <div className="row">
+      <Button size="small" disabled={busy} onClick={() => setEditing(item.id)}>Editar</Button>
+      <Button size="small" disabled={busy} onClick={() => void remove(item.id)}>Excluir</Button>
+    </div>];
+  }
 
   return <>
     <PageTitle title={labelsForKind.title} description={labelsForKind.description}>
@@ -97,7 +97,7 @@ export function Registry({ kind, data, busy, save, notify }: {
         </div>
         <div className="row"><Submit busy={busy}>Salvar cadastro</Submit><Button onClick={() => setEditing(null)}>Cancelar</Button></div>
       </form>}
-      <Table columns={labelsForKind.columns} rows={items} empty="Nenhum cadastro encontrado." />
+      <Table columns={labelsForKind.columns} items={data[kind]} cells={rowCells} empty="Nenhum cadastro encontrado." />
     </section>
   </>;
 }

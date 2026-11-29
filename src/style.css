@@ -122,7 +122,6 @@ input[type="color"] { padding: .25rem; }
 .period-filter > label { min-width: min(10rem, 100%); }
 .dashboard-overview { margin-bottom: 1rem; }
 .chart { margin-top: 1rem; min-width: 0; }
-.chart .recharts-default-tooltip { color: #f5f5f5; }
 .catalog-name { display: grid; gap: .35rem; }
 .inventory-balance > strong { display: block; margin: .75rem 0; font-size: 1.6rem; color: var(--accent); }
 .swatch { width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 50%; flex: none; }
@@ -147,3 +146,40 @@ body {
   .sidebar { height: auto; }
   input, select { font-size: 1rem; }
 }
+
+.chart-legend { display: flex; gap: .85rem; flex-wrap: wrap; color: var(--muted); font-size: .78rem; margin-bottom: .7rem; }
+.chart-legend span { display: flex; align-items: center; gap: .35rem; }
+.chart-legend span::before { content: ''; width: .55rem; height: .55rem; border-radius: .15rem; background: var(--accent); }
+.chart-legend span:nth-child(2)::before { background: #a5c7b4; }
+.chart-legend span:nth-child(3)::before { background: #e79683; }
+.chart-months { display: grid; gap: .7rem; }
+.chart-month { display: grid; grid-template-columns: 4.1rem minmax(2rem, 1fr) auto; align-items: center; gap: .6rem; }
+.chart-month time { color: var(--muted); font-size: .8rem; }
+.chart-bars, .chart-values { display: grid; gap: .24rem; }
+.chart-track { height: .5rem; background: #333; border-radius: .2rem; overflow: hidden; }
+.chart-track span { display: block; height: 100%; border-radius: .2rem; }
+.chart-revenue { background: var(--accent); }
+.chart-profit { background: #a5c7b4; }
+.chart-loss { background: #e79683; }
+.chart-values { font-variant-numeric: tabular-nums; text-align: right; font-size: .75rem; }
+.table-pagination { margin-top: .75rem; justify-content: flex-end; color: var(--muted); font-size: .82rem; }
+.table-pagination span { margin-right: auto; }
+.quote, .pricing-grid > form { scroll-margin-top: 1rem; }
+.mobile-tabs { display: none; }
+@media (max-width: 700px) {
+  .mobile-tabs {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .15rem; z-index: 2;
+    position: fixed; bottom: 0; left: env(safe-area-inset-left); right: env(safe-area-inset-right);
+    padding: .3rem .4rem calc(.3rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #151515;
+  }
+  .mobile-tabs button { flex-direction: column; min-height: 44px; gap: .18rem; padding: .3rem .1rem; font-size: .68rem; border-color: transparent; background: transparent; }
+  .mobile-tabs button[aria-current] { color: var(--accent); background: #312911; }
+  .content { padding-bottom: 4.8rem; }
+}
+.content > .status:not(:empty) {
+  position: sticky;
+  top: calc(.5rem + env(safe-area-inset-top));
+  z-index: 3;
+  background: #25200f;
+}
+.content > .status.error:not(:empty) { background: #2b1c19; }

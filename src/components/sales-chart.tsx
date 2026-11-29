@@ -1,22 +1,22 @@
-'use client';
-
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { monthlySales } from '../finance';
 import { money } from '../format';
 
 export default function SalesChart({ series }: { series: ReturnType<typeof monthlySales> }) {
-  return <div className="chart" role="group" aria-label="Receita e lucro por mês em reais">
-    <ResponsiveContainer width="100%" height={235}>
-      <BarChart data={series} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke="#363636" vertical={false} />
-        <XAxis dataKey="month" tick={{ fill: '#ccc', fontSize: 12 }} />
-        <YAxis tick={{ fill: '#ccc', fontSize: 12 }} width={58} tickFormatter={value => new Intl.NumberFormat('pt-BR', { notation: 'compact' }).format(value)} />
-        <Tooltip formatter={value => money(Number(value))} cursor={{ fill: '#ffffff15' }}
-          contentStyle={{ background: '#222', border: '1px solid #444', borderRadius: 8 }} />
-        <Legend />
-        <Bar dataKey="revenue" name="Receita" fill="#ffd12f" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="profit" name="Lucro" fill="#9fb9ae" radius={[4, 4, 0, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
+  const maximum = Math.max(1, ...series.flatMap(entry => [entry.revenue, Math.abs(entry.profit)]));
+  const hasLoss = series.some(entry => entry.profit < 0);
+  return <div className="chart" aria-label="Receita e lucro por mês em reais">
+    <div className="chart-legend"><span>Receita</span><span>Lucro</span>{hasLoss && <span>Prejuízo</span>}</div>
+    <ul className="chart-months">
+      {series.map(({ month, revenue, profit }) => <li className="chart-month" key={month}>
+        <time dateTime={month.split('/').reverse().join('-')}>{month}</time>
+        <div className="chart-bars" aria-hidden="true">
+          <div className="chart-track"><span className="chart-revenue" style={{ width: `${revenue / maximum * 100}%` }} /></div>
+          <div className="chart-track"><span className={profit < 0 ? 'chart-loss' : 'chart-profit'}
+            style={{ width: `${Math.abs(profit) / maximum * 100}%` }} /></div>
+        </div>
+        <div className="chart-values"><span><span className="sr-only">Receita </span>{money(revenue)}</span>
+          <span><span className="sr-only">{profit < 0 ? 'Prejuízo ' : 'Lucro '}</span>{money(profit)}</span></div>
+      </li>)}
+    </ul>
   </div>;
 }
