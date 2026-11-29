@@ -15,9 +15,9 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: '#171717',
     theme_color: '#171717',
     icons: [
-      { src: '/icons/buzzy-cost-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/buzzy-cost-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/buzzy-cost-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      { src: '/icons/buzzy-cost-orange-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/buzzy-cost-orange-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/buzzy-cost-orange-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
     ]
   };
 }

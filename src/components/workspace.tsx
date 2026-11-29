@@ -34,7 +34,7 @@ const quickNavigation = navigation.filter(item =>
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return <div className={compact ? 'brand brand--compact' : 'brand'}>
-    <img className="brand-icon" src="/brand/buzzy-symbol.png" width={52} height={52} alt="" />
+    <img className="brand-icon" src="/brand/buzzy-symbol-orange.png" width={52} height={52} alt="" />
     <div className="brand-type">
       <span className="brand-product">Buzzy <strong>Cost</strong></span>
       <span className="brand-company">Buzzy 3D Lab</span>
