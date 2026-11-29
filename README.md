@@ -18,6 +18,10 @@ Importe o repositório como projeto Next.js e configure as duas variáveis públ
 
 A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente e a tela permite recarregar antes de tentar salvar novamente. O JSON exportado contém os dados comerciais da conta e deve ser guardado em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
 
+## iPhone
+
+Abra o endereço privado no Safari, toque em Compartilhar e selecione Adicionar à Tela de Início. Ative Abrir como App da Web se a opção aparecer. A versão instalada usa a mesma conta e os mesmos dados. O app precisa de internet para autenticar e acessar a base. No modo instalado, os arquivos exportados podem ser enviados para Arquivos por meio do compartilhamento do iOS.
+
 ## Estoque
 
 Registre o peso comprado em entradas e o consumo real em saídas, incluindo a purga e os suportes quando forem consumidos. O sistema ordena os movimentos pela data e usa a ordem de lançamento para movimentos do mesmo dia. Se uma saída produzir saldo negativo em qualquer data, ela será recusada. Correções são registradas como um movimento de ajuste. A calculadora simula os custos e a venda registra o resultado comercial. Use o estoque para dar baixa no consumo efetivo. Os backups anteriores continuam válidos e começam com estoque vazio.

@@ -133,3 +133,17 @@ input[type="color"] { padding: .25rem; }
 @media (max-width: 470px) {
   .period-filter > label { flex: 1 1 8rem; }
 }
+
+/* Safe areas apply in both Safari and the installed web app. */
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.shell, .auth { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.sidebar { top: env(safe-area-inset-top); height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.install-help { display: grid; gap: .55rem; margin-top: 1rem; }
+.install-help ol { list-style: decimal; margin-left: 1.5rem; color: var(--muted); }
+.install-help li + li { margin-top: .25rem; }
+@media (max-width: 700px) {
+  .sidebar { height: auto; }
+  input, select { font-size: 1rem; }
+}

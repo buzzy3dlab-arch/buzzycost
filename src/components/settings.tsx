@@ -1,6 +1,6 @@
 'use client';
 
-import { Download } from 'lucide-react';
+import { Download, Smartphone } from 'lucide-react';
 import { csv, parseData, type Data, type Profile } from '../data';
 import { csvMoney, download, number, text, today } from '../format';
 import type { Notify, Save } from '../use-workspace';
@@ -73,5 +73,14 @@ export function Settings({ data, busy, save, notify }: {
         </form>
       </section>
     </div>
+    <section className="panel install-help">
+      <h2 className="row"><Smartphone size={18} aria-hidden="true" /> Instalar no iPhone</h2>
+      <ol>
+        <li>Abra a Buzzy Cost no Safari e entre no Site privado.</li>
+        <li>Toque em Compartilhar e em Adicionar à Tela de Início.</li>
+        <li>Ative Abrir como App da Web se aparecer e toque em Adicionar.</li>
+      </ol>
+      <p>O ícone abre o mesmo sistema. Use a conta do Supabase para acessar seus dados. É necessária conexão à internet.</p>
+    </section>
   </>;
 }

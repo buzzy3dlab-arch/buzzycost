@@ -13,11 +13,23 @@ export function number(form: FormData, key: string) {
   return Number(form.get(key));
 }
 
-export function download(name: string, content: string, type: string) {
-  const href = URL.createObjectURL(new Blob([content], { type }));
+export async function download(name: string, content: string, type: string) {
+  const file = new File([content], name, { type });
+  const installedIOS = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (installedIOS && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
+  }
+  const href = URL.createObjectURL(file);
   const anchor = document.createElement('a');
   anchor.href = href;
   anchor.download = name;
+  document.body.appendChild(anchor);
   anchor.click();
+  anchor.remove();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
