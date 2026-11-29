@@ -6,7 +6,7 @@ Gestão e precificação de produtos de impressão 3D, em português brasileiro.
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
 2. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `VITE_SUPABASE_URL` para informar a URL do projeto.
-3. Aplique a migração em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Caso a tabela `buzzy_data` já exista, revise suas colunas, permissões e políticas com o administrador antes de aplicar a migração.
+3. Aplique a migração em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. A migração também atualiza a tabela inicial `buzzy_data` do projeto Buzzy Cost, acrescentando a revisão e mantendo os registros existentes. Em outras instalações com uma tabela homônima, confira o esquema e as políticas antes de aplicar.
 4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
 5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
 
