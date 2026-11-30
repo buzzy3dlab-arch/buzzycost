@@ -6,17 +6,35 @@ import type { Data, Product } from '../data';
 import { FILAMENT_PRICE_PER_KG, registerQuote } from '../catalog';
 import { decimal, money, number, text, today } from '../format';
 import { calculate, type PricingResult } from '../pricing';
+import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
+import { feeLabel, NuvemshopFees } from './nuvemshop-fees';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
-type Quote = { product: Product; result: PricingResult; status: 'saving' | 'saved' | 'retry' };
+type Quote = {
+  product: Product;
+  result: PricingResult;
+  status: 'saving' | 'saved' | 'retry';
+  rate: { fee: number; fixed: number };
+  nuvemshop?: NuvemshopProfile;
+};
+
+const defaultDirect = { id: 'direct', name: 'Venda direta', fee: 0, fixed: 0, confirmed: false };
 
 export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
 }) {
   const [rows, setRows] = useState(['initial']);
+  const [where, setWhere] = useState('direct');
+  const [shopPayment, setShopPayment] = useState<NuvemshopPayment>('card');
+  const [shopProfile, setShopProfile] = useState(data.settings.nuvemshop ?? defaultNuvemshop);
+  const direct = data.channels.find(item => item.id === 'direct') ?? defaultDirect;
+  const channels = [{ id: 'direct', name: 'Venda direta' }, { id: 'nuvemshop', name: 'Nuvemshop' },
+    ...data.channels.filter(item => item.id !== 'direct').map(item => ({
+      id: `custom:${item.id}`, name: item.name === 'Nuvemshop' ? 'Nuvemshop (personalizado)' : item.name
+    }))];
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState('');
   const resultPanel = useRef<HTMLElement>(null);
@@ -28,7 +46,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
   }
 
   async function persist(draft: Quote, products: Product[]) {
-    const saved = await save({ ...data, products }, 'Cotação salva no catálogo.');
+    const settings = draft.nuvemshop ? { ...data.settings, nuvemshop: draft.nuvemshop } : data.settings;
+    const saved = await save({ ...data, settings, products }, 'Cotação salva no catálogo.');
     setQuote(current => current === draft ? { ...draft, status: saved ? 'saved' : 'retry' } : current);
   }
 
@@ -38,7 +57,12 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
     try {
       const name = text(form, 'name');
       const printer = data.printers.find(x => x.id === text(form, 'printer'));
-      const channel = data.channels.find(x => x.id === text(form, 'channel'));
+      const external = shopPayment === 'external';
+      const paymentProfile = external ? { ...shopProfile, confirmed: form.has('external-confirmed') } : shopProfile;
+      const channel = where === 'nuvemshop'
+        ? nuvemshopRate(paymentProfile, shopPayment,
+          number(form, external ? 'external-percent' : 'installment'), number(form, 'external-fixed'))
+        : where === 'direct' ? direct : data.channels.find(x => `custom:${x.id}` === where);
       if (!name || !printer || !channel) throw new Error('Preencha o nome, a impressora e o canal.');
       const units = number(form, 'units');
       const materials = rows.map(row => ({
@@ -55,7 +79,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
         name, units, channel: channel.name, estimated: printer.estimated, taxPending: !channel.confirmed,
         date: today(), cost: result.cost, price: result.unitSale, fees: result.fees
       }, crypto.randomUUID());
-      const draft: Quote = { product, result, status: 'saving' };
+      const draft: Quote = { product, result, status: 'saving', rate: channel,
+        nuvemshop: where === 'nuvemshop' ? shopProfile : undefined };
       setQuote(draft);
       requestAnimationFrame(() => {
         resultPanel.current?.scrollIntoView({ block: 'start' });
@@ -77,21 +102,21 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
 
   return <>
     <PageTitle title="Calculadora" description="Informe os dados da impressão e veja quanto cobrar e quanto sobra." />
-    {!data.printers.length || !data.channels.length
-      ? <section className="panel"><p>Cadastre pelo menos uma impressora e um canal para calcular.</p></section>
+    {!data.printers.length
+      ? <section className="panel"><p>Cadastre pelo menos uma impressora para calcular.</p></section>
       : <div className="pricing-grid"><form className="panel" ref={formPanel} tabIndex={-1} onSubmit={submitData(compute)} onChange={resetResult}>
         <div className="fields quote-inputs">
           <Field label="Produto" name="name" required maxLength={160} />
           <Numeric label="Quantidade de peças" name="units" value={1} min={1} max={1e6} step={1} />
           <Numeric label="Tempo do lote (h)" name="hours" value="" />
           <Numeric label="Filamento do lote (g)" name="grams-initial" value="" />
-          {data.channels.length > 1
-            ? <Select label="Onde vai vender?" name="channel" options={data.channels.map(c => ({ id: c.id, name: c.name }))} />
-            : <input type="hidden" name="channel" value={data.channels[0].id} />}
+          <Select label="Onde vai vender?" value={where} options={channels} onChange={event => setWhere(event.target.value)} />
           {data.printers.length > 1
             ? <Select label="Impressora" name="printer" options={data.printers} />
             : <input type="hidden" name="printer" value={data.printers[0].id} />}
         </div>
+        {where === 'nuvemshop' && <NuvemshopFees profile={shopProfile} method={shopPayment}
+          onMethod={setShopPayment} onProfile={setShopProfile} />}
         <p>Use o peso total do fatiador, com suportes e purga. Filamento a {money(FILAMENT_PRICE_PER_KG)}/kg.</p>
         <details className="quote-options">
           <summary>Mão de obra, embalagem e outros custos</summary>
@@ -143,6 +168,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
           </dl>
           {quote.result.unitList > quote.result.unitSale &&
             <p>Preço antes do desconto: <strong>{money(quote.result.unitList)}</strong> por peça.</p>}
+          <p>Taxa aplicada <strong>{feeLabel(quote.rate)}</strong> por pedido.</p>
           <div className="row">{quote.product.estimated && <Tag>Custo estimado</Tag>}{quote.product.taxPending && <Tag>Taxas não confirmadas</Tag>}</div>
           <details className="quote-options"><summary>Ver composição do preço</summary><QuoteDetails result={quote.result} /></details>
           <p aria-live="polite">{quote.status === 'saved' ? 'Cotação salva no catálogo.'

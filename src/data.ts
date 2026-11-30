@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG } from './catalog';
+import { nuvemshopPlans } from './nuvemshop';
 
 const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
 const amount = z.number().check(z.gte(0), z.lte(1e12));
@@ -21,9 +22,12 @@ function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
   return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
 }
 
+const nuvemshop = z.object({ plan: z.enum(nuvemshopPlans),
+  days: z.union([z.literal(30), z.literal(14), z.literal(2)]), confirmed: z.boolean() });
+
 const schema = z.object({
   version: z.literal(1),
-  settings: z.object({ energy: amount, target: amount.check(z.lt(100)), profile, marginVersion: z.optional(z.literal(1)) }),
+  settings: z.object({ energy: amount, target: amount.check(z.lt(100)), profile, marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale), stock: z._default(records(movement), [])
 });

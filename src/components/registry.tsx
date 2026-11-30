@@ -12,7 +12,7 @@ import { Field, Numeric, Submit, submitData } from './ui/form';
 const labels = {
   printers: { title: 'Impressoras', description: 'Cadastre as máquinas usadas na produção.', add: 'Nova impressora',
     columns: ['Impressora', 'Aquisição', 'Potência média', 'Vida útil', 'Base', 'Ações'] },
-  channels: { title: 'Canais de venda', description: 'Configure taxas percentuais sobre a venda e tarifas fixas por lote vendido.', add: 'Novo canal',
+  channels: { title: 'Canais de venda', description: 'Edite a venda direta ou adicione outros canais. As taxas da Nuvemshop ficam na Calculadora.', add: 'Novo canal',
     columns: ['Canal', 'Taxa percentual', 'Taxa por lote', 'Status', 'Ações'] }
 };
 export type RegistryKey = keyof typeof labels;

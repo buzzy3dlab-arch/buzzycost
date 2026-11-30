@@ -1,0 +1,71 @@
+import { decimal, money } from '../format';
+import { nuvemshopPlanNames, nuvemshopPlans, nuvemshopPlansUrl, nuvemshopRate, nuvemshopRatesUrl,
+  type NuvemshopDays, type NuvemshopPayment, type NuvemshopPlan, type NuvemshopProfile } from '../nuvemshop';
+import { Field, Numeric, Select } from './ui/form';
+
+type Props = {
+  profile: NuvemshopProfile;
+  method: NuvemshopPayment;
+  onMethod: (method: NuvemshopPayment) => void;
+  onProfile: (profile: NuvemshopProfile) => void;
+};
+
+const payments = [
+  { id: 'card', name: 'Cartão de crédito' },
+  { id: 'pix', name: 'Pix' },
+  { id: 'boleto', name: 'Boleto' },
+  { id: 'external', name: 'Outro provedor de pagamento' }
+];
+const payoutOptions = [30, 14, 2].map(days => ({ id: String(days), name: `${days} dias` }));
+
+export function NuvemshopFees({ profile, method, onMethod, onProfile }: Props) {
+  const rate = nuvemshopRate(profile, method);
+  return <div className="nuvemshop-fees">
+    <div className="fields">
+      <Select label="Como o cliente vai pagar?" value={method}
+        options={profile.plan === 'comeco' ? payments.slice(0, 3) : payments}
+        onChange={event => onMethod(event.target.value as NuvemshopPayment)} />
+      {method === 'card' && <Select label="Receber no cartão em" value={profile.days} options={payoutOptions}
+        onChange={event => onProfile({ ...profile, days: Number(event.target.value) as NuvemshopDays, confirmed: false })} />}
+    </div>
+    <p>{method === 'external' ? 'Comissão da Nuvemshop' : 'Taxa base do Nuvem Pago'} <strong>{feeLabel(rate)}</strong> por pedido.
+      {method === 'card' && <> Plano {nuvemshopPlanNames[profile.plan]}{profile.confirmed ? '.' : ' · confira o plano e o prazo.'}</>}
+    </p>
+    {method === 'external' && <>
+      <div className="fields">
+        <Numeric label="Taxa do provedor (%)" name="external-percent" value="" max={99.99} step={0.01} />
+        <Numeric label="Tarifa fixa do provedor (R$)" name="external-fixed" value="" step={0.01} />
+      </div>
+      <label className="check"><input type="checkbox" name="external-confirmed" /> Conferi as taxas do provedor e da loja</label>
+    </>}
+    <details className="quote-options">
+      <summary>Plano da loja e taxas</summary>
+      <div className="fields">
+        <Select label="Plano Nuvemshop" value={profile.plan}
+          options={nuvemshopPlans.map(id => ({ id, name: nuvemshopPlanNames[id] }))}
+          onChange={event => {
+            const plan = event.target.value as NuvemshopPlan;
+            if (plan === 'comeco' && method === 'external') onMethod('card');
+            onProfile({ ...profile, plan, confirmed: false });
+          }} />
+        {method === 'card' && <Numeric label="Taxa extra do parcelamento (%)" name="installment" max={99.99} step={0.01} />}
+      </div>
+      {method === 'card' && <p>Preencha a taxa extra só se a loja assumir o custo do parcelamento sem juros.</p>}
+      {method === 'card' &&
+        <label className="check">
+          <input type="checkbox" checked={profile.confirmed}
+            onChange={event => onProfile({ ...profile, confirmed: event.target.checked })} />
+          Conferi as taxas de cartão no painel da loja
+        </label>}
+      <p>O saque do Nuvem Pago custa {money(0.99)} por transferência. Para ratear esse custo, use Outros custos do lote.</p>
+      <p className="row">
+        <a href={nuvemshopRatesUrl} target="_blank" rel="noreferrer">Taxas do Nuvem Pago</a>
+        <a href={nuvemshopPlansUrl} target="_blank" rel="noreferrer">Planos da Nuvemshop</a>
+      </p>
+    </details>
+  </div>;
+}
+
+export function feeLabel({ fee, fixed }: { fee: number; fixed: number }) {
+  return [fee ? `${decimal(fee)}%` : '', fixed ? money(fixed) : ''].filter(Boolean).join(' + ') || money(0);
+}
