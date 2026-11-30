@@ -1,6 +1,6 @@
 'use client';
 
-import { Download, Smartphone } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { csv, parseData, type Data, type Profile } from '../data';
 import { csvMoney, download, number, text, today } from '../format';
 import { DEFAULT_MINIMUM_MARGIN } from '../pricing';
@@ -9,8 +9,8 @@ import { Button } from './ui/button';
 import { PageTitle } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
-export function Settings({ data, busy, save, notify }: {
-  data: Data; busy: boolean; save: Save; notify: Notify;
+export function Settings({ data, busy, save, notify, installApp }: {
+  data: Data; busy: boolean; save: Save; notify: Notify; installApp?: () => Promise<void>;
 }) {
   function exportSales() {
     download('buzzy-vendas.csv', csv([
@@ -77,13 +77,24 @@ export function Settings({ data, busy, save, notify }: {
       </section>
     </div>
     <section className="panel install-help">
-      <h2 className="row"><Smartphone size={18} aria-hidden="true" /> Instalar no iPhone</h2>
-      <ol>
-        <li>Abra a Buzzy Cost no Safari e entre no Site privado.</li>
-        <li>Toque em Compartilhar e em Adicionar à Tela de Início.</li>
-        <li>Ative Abrir como App da Web se aparecer e toque em Adicionar.</li>
-      </ol>
-      <p>O ícone abre o mesmo sistema. Use a conta do Supabase para acessar seus dados. É necessária conexão à internet.</p>
+      <h2>Instalar o Buzzy Cost</h2>
+      <p>O app usa a mesma conta e o mesmo catálogo. É necessária conexão à internet.</p>
+      {installApp && <Button variant="primary" onClick={() => void installApp()}><Download aria-hidden="true" /> Instalar app</Button>}
+      <div className="dashboard-grid install-platforms">
+        <div>
+          <h3>Windows</h3>
+          <p><strong>Edge</strong> · Abra o menu ⋯, vá em Mais ferramentas e Aplicativos. Escolha Instalar este site como um aplicativo.</p>
+          <p><strong>Chrome</strong> · Abra o menu ⋮, vá em Transmitir, salvar e compartilhar e escolha Instalar esta página como um app.</p>
+        </div>
+        <div>
+          <h3>iPhone</h3>
+          <ol>
+            <li>Abra o Buzzy Cost no Safari e entre no site privado.</li>
+            <li>Toque em Compartilhar e em Adicionar à Tela de Início.</li>
+            <li>Ative Abrir como App da Web se aparecer e toque em Adicionar.</li>
+          </ol>
+        </div>
+      </div>
     </section>
   </>;
 }

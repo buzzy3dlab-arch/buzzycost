@@ -5,7 +5,10 @@ import '../src/style.css';
 export const metadata: Metadata = {
   title: 'Buzzy Cost | Buzzy 3D Lab',
   description: 'Gestão e precificação de produtos de impressão 3D. Ideas in Motion.',
-  icons: { icon: '/icons/buzzy-cost-orange-192.png', apple: [{ url: '/icons/buzzy-cost-orange-180.png', sizes: '180x180' }] },
+  icons: {
+    icon: '/icons/buzzy-3d-lab-192.png',
+    apple: [{ url: '/icons/buzzy-3d-lab-180.png', sizes: '180x180' }]
+  },
   other: { 'apple-mobile-web-app-capable': 'yes' },
   appleWebApp: { capable: true, title: 'Buzzy Cost', statusBarStyle: 'black-translucent' }
 };

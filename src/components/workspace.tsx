@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Calculator, Receipt, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Product } from '../data';
@@ -32,24 +32,53 @@ type Page = typeof navigation[number]['key'];
 const quickNavigation = navigation.filter(item =>
   item.key === 'pricing' || item.key === 'products');
 
+type InstallPrompt = Event & { prompt: () => Promise<unknown> };
+
+function useInstallApp() {
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
+
+  useEffect(() => {
+    function offer(event: Event) {
+      const prompt = event as InstallPrompt;
+      if (typeof prompt.prompt !== 'function') return;
+      event.preventDefault();
+      setInstallPrompt(prompt);
+    }
+    const clear = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', offer);
+    window.addEventListener('appinstalled', clear);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', offer);
+      window.removeEventListener('appinstalled', clear);
+    };
+  }, []);
+
+  return installPrompt ? async () => {
+    setInstallPrompt(null);
+    try {
+      await installPrompt.prompt();
+    } catch {
+      // Keep the browser's manual installation steps available in Settings.
+    }
+  } : undefined;
+}
+
 function Brand({ compact = false }: { compact?: boolean }) {
   return <div className={compact ? 'brand brand--compact' : 'brand'}>
-    <img className="brand-icon" src="/brand/buzzy-symbol-orange.png" width={52} height={52} alt="" />
-    <div className="brand-type">
-      <span className="brand-product">Buzzy <strong>Cost</strong></span>
-      <span className="brand-company">Buzzy 3D Lab</span>
-    </div>
+    {!compact && <img className="brand-logo" src="/brand/buzzy-3d-lab-branco.png"
+      width={2048} height={811} alt="Buzzy 3D Lab — Ideas in Motion" />}
+    <span className="brand-product">Buzzy <strong>Cost</strong></span>
   </div>;
 }
 
 export function Workspace() {
   const model = useWorkspace();
+  const installApp = useInstallApp();
   return model.data
-    ? <Shell key={model.userId ?? 'demo'} model={model} />
+    ? <Shell key={model.userId ?? 'demo'} model={model} installApp={installApp} />
     : <main className="auth"><div className="auth-layout">
       <aside className="auth-brand">
         <Brand />
-        <p className="brand-slogan">Ideas in Motion</p>
         <div className="brand-layers" aria-hidden="true" />
       </aside>
       <section className="panel auth-card">
@@ -77,7 +106,7 @@ function Status({ model }: { model: ReturnType<typeof useWorkspace> }) {
   return <div className={model.status.error ? 'status error' : 'status'} role="status">{model.status.message}</div>;
 }
 
-function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
+function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; installApp?: () => Promise<void> }) {
   const [page, setPage] = useState<Page>('pricing');
   const [menu, setMenu] = useState(false);
   const [repriceProduct, setRepriceProduct] = useState<Product | null>(null);
@@ -106,7 +135,6 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
       <Brand />
       <nav aria-label="Menu principal">{navigation.map(({ key, icon: Icon, name }) => <Button key={key}
         onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}</nav>
-      <div className="sidebar-bottom"><span>Ideas in Motion</span></div>
     </aside>
     <div className="workspace">
       <header className="topbar">
@@ -125,7 +153,7 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
         {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} recalculate={product => navigate('pricing', product)} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
-        {page === 'settings' && <Settings {...context} />}
+        {page === 'settings' && <Settings {...context} installApp={installApp} />}
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={model.writePhoto} onClose={() => setPhotoProduct(null)} />}
       </main>

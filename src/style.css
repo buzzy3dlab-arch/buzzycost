@@ -39,26 +39,17 @@ button svg { width: 1rem; height: 1rem; flex: none; }
   position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 2.4rem; overflow: auto;
 }
 .brand {
-  display: flex; align-items: center; gap: .7rem;
+  display: grid; align-content: start; gap: .85rem;
   min-width: 0; color: #f6f5f0; line-height: 1;
 }
-.brand-icon { display: block; width: 3rem; height: 3rem; flex: none; }
-.brand-type { display: grid; gap: .32rem; min-width: 0; }
+.brand-logo { display: block; width: min(100%, 11rem); height: auto; }
 .brand-product { font-size: 1.35rem; font-weight: 850; letter-spacing: -.055em; white-space: nowrap; }
 .brand-product strong { color: var(--accent); }
-.brand-company {
-  color: #b8b4a8; font-size: .63rem; font-weight: 720;
-  letter-spacing: .14em; text-transform: uppercase; white-space: nowrap;
-}
-.brand--compact .brand-icon { width: 2.25rem; height: 2.25rem; }
 .brand--compact .brand-product { font-size: 1.02rem; }
-.brand--compact .brand-company { font-size: .52rem; letter-spacing: .09em; }
 .sidebar nav { display: grid; gap: .25rem; }
 .sidebar nav button { justify-content: flex-start; border-color: transparent; background: transparent; color: #c2c2c2; }
 .sidebar nav button:hover { background: #242424; }
 .sidebar nav button[aria-current] { background: var(--accent-panel); color: var(--accent); }
-.sidebar-bottom { margin-top: auto; padding: 1rem .45rem 0; border-top: 1px solid var(--line); display: grid; gap: .2rem; font-size: .8rem; }
-.sidebar-bottom span { color: var(--accent); font-weight: 650; }
 .topbar { min-height: 4.45rem; border-bottom: 1px solid #2a2a2a; padding: .6rem clamp(1rem, 3vw, 2.4rem); display: flex; align-items: center; justify-content: flex-end; gap: .5rem; font-size: .85rem; color: var(--muted); }
 .topbar .brand--compact { display: none; }
 .content { padding: clamp(1rem, 3vw, 2.4rem); max-width: 1500px; margin-inline: auto; }
@@ -110,16 +101,13 @@ input[type="color"] { padding: .25rem; }
 }
 .auth-brand {
   position: relative; isolation: isolate; overflow: hidden; min-height: 24rem;
+  display: grid; align-content: center;
   padding: clamp(1.3rem, 5vw, 2.7rem); border-right: 1px solid var(--line);
   background: radial-gradient(ellipse at 10% 12%, #352316, #1b1b1b 58%);
 }
-.auth-brand .brand-icon { width: 4.1rem; height: 4.1rem; }
+.auth-brand .brand { gap: 1.4rem; }
+.auth-brand .brand-logo { width: min(100%, 20rem); }
 .auth-brand .brand-product { font-size: clamp(1.55rem, 4.5vw, 2.05rem); }
-.auth-brand .brand-company { font-size: .66rem; }
-.auth-brand .brand-slogan {
-  margin-top: 1.25rem; font-size: clamp(1.15rem, 3vw, 1.65rem);
-  line-height: 1.1; font-weight: 780; letter-spacing: -.035em; color: var(--accent-text);
-}
 .brand-layers {
   position: absolute; z-index: -1; aspect-ratio: 1; width: 24rem; right: -8.5rem; bottom: -12.5rem;
   border: 1px solid #ff7a2435; border-radius: 2.5rem; transform: rotate(43deg);
@@ -139,7 +127,7 @@ input[type="color"] { padding: .25rem; }
   .sidebar { display: none; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); gap: 1rem; }
   .sidebar.open { display: flex; }
   .sidebar.open nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sidebar-bottom, .topbar > span { display: none; }
+  .topbar > span { display: none; }
   .mobile { display: inline-flex; }
 }
 @media (max-width: 365px) {
@@ -166,8 +154,13 @@ body {
 .shell,.auth { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .sidebar { top: env(safe-area-inset-top); height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .install-help { display: grid; gap: .55rem; margin-top: 1rem; }
-.install-help ol { list-style: decimal; margin-left: 1.5rem; color: var(--muted); }
+.install-help > button { justify-self: start; }
+.install-platforms h3 { font-size: .95rem; font-weight: 650; }
+.install-help ol { list-style: decimal; margin: .6rem 0 0 1.5rem; color: var(--muted); font-size: .88rem; }
 .install-help li + li { margin-top: .25rem; }
+@media (min-width: 701px) {
+  .install-platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 700px) {
   .sidebar { height: auto; }
   input, select { font-size: 1rem; }
@@ -230,8 +223,8 @@ body {
 @media (max-width: 700px) {
   .auth-layout { max-width: 28rem; grid-template-columns: minmax(0, 1fr); }
   .auth-brand { min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
-  .auth-brand .brand-icon { width: 3.05rem; height: 3.05rem; }
-  .auth-brand .brand-slogan { margin-top: .75rem; }
+  .auth-brand .brand { gap: .85rem; }
+  .auth-brand .brand-logo { width: min(100%, 14rem); }
   .brand-layers { right: -12rem; bottom: -19rem; }
   .topbar { justify-content: space-between; }
   .topbar .brand--compact { display: flex; }
@@ -239,10 +232,6 @@ body {
   .topbar .tag { display: none; }
   .topbar > .mobile { order: -1; }
 }
-@media (max-width: 370px) {
-  .topbar .brand--compact .brand-icon { display: none; }
-}
-
 .dashboard-period {
   display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
   align-items: end; gap: .65rem .9rem; margin-bottom: 1rem;

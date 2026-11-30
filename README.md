@@ -20,9 +20,11 @@ Importe o repositório como projeto Next.js e configure as duas variáveis públ
 
 A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente e a tela permite recarregar antes de tentar salvar novamente. O JSON exportado contém os dados comerciais da conta e deve ser guardado em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
 
-## iPhone
+## Instalação como app
 
-Abra o endereço privado no Safari, toque em Compartilhar e selecione Adicionar à Tela de Início. Ative Abrir como App da Web se a opção aparecer. A versão instalada usa a mesma conta e os mesmos dados. O app precisa de internet para autenticar e acessar a base. No modo instalado, os arquivos exportados podem ser enviados para Arquivos por meio do compartilhamento do iOS.
+No Windows, abra o endereço privado no Edge ou Chrome. Use **Configurações → Instalar app** quando o navegador oferecer esse botão. No Edge, também é possível usar o menu **⋯ → Mais ferramentas → Aplicativos → Instalar este site como um aplicativo**. No Chrome, use **⋮ → Transmitir, salvar e compartilhar → Instalar esta página como um app**.
+
+No iPhone, abra o endereço privado no Safari, toque em Compartilhar e selecione Adicionar à Tela de Início. Ative Abrir como App da Web se a opção aparecer. A versão instalada usa a mesma conta e os mesmos dados. O app precisa de internet para autenticar e acessar a base. No modo instalado, os arquivos exportados podem ser enviados para Arquivos por meio do compartilhamento do iOS.
 
 ## Fotos do catálogo e filamento
 
