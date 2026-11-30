@@ -2,7 +2,7 @@ import type { ChangeEvent } from 'react';
 import { decimal, money } from '../format';
 import { nuvemshopPlanNames, nuvemshopPlans, nuvemshopPlansUrl, nuvemshopRate, nuvemshopRatesUrl,
   type NuvemshopDays, type NuvemshopPayment, type NuvemshopPlan, type NuvemshopProfile } from '../nuvemshop';
-import { Field, Numeric, Select } from './ui/form';
+import { Numeric, Select } from './ui/form';
 
 type Props = {
   profile: NuvemshopProfile;
@@ -17,13 +17,14 @@ type Props = {
   onProfile: (profile: NuvemshopProfile) => void;
 };
 
-const payments = [
+export const nuvemPagoMethods = [
   { id: 'card', name: 'Cartão de crédito' },
   { id: 'pix', name: 'Pix' },
-  { id: 'boleto', name: 'Boleto' },
-  { id: 'external', name: 'Outro provedor de pagamento' }
-];
-const payoutOptions = [30, 14, 2].map(days => ({ id: String(days), name: `${days} dias` }));
+  { id: 'boleto', name: 'Boleto' }
+] satisfies { id: NuvemshopPayment; name: string }[];
+const payments = [...nuvemPagoMethods, { id: 'external', name: 'Outro provedor de pagamento' }];
+export const nuvemshopPlanOptions = nuvemshopPlans.map(id => ({ id, name: nuvemshopPlanNames[id] }));
+export const nuvemshopPayoutOptions = [30, 14, 2].map(days => ({ id: String(days), name: `${days} dias` }));
 
 export function NuvemshopFees({ profile, method, installment, externalPercent, externalFixed,
   externalConfirmed, onInput, onExternalConfirmed, onMethod, onProfile }: Props) {
@@ -31,9 +32,9 @@ export function NuvemshopFees({ profile, method, installment, externalPercent, e
   return <div className="nuvemshop-fees">
     <div className="fields">
       <Select label="Como o cliente vai pagar?" value={method}
-        options={profile.plan === 'comeco' ? payments.slice(0, 3) : payments}
+        options={profile.plan === 'comeco' ? nuvemPagoMethods : payments}
         onChange={event => onMethod(event.target.value as NuvemshopPayment)} />
-      {method === 'card' && <Select label="Receber no cartão em" value={profile.days} options={payoutOptions}
+      {method === 'card' && <Select label="Receber no cartão em" value={profile.days} options={nuvemshopPayoutOptions}
         onChange={event => onProfile({ ...profile, days: Number(event.target.value) as NuvemshopDays, confirmed: false })} />}
     </div>
     <p>{method === 'external' ? 'Comissão da Nuvemshop' : 'Taxa base do Nuvem Pago'} <strong>{feeLabel(rate)}</strong> por pedido.
@@ -51,7 +52,7 @@ export function NuvemshopFees({ profile, method, installment, externalPercent, e
       <summary>Plano da loja e taxas</summary>
       <div className="fields">
         <Select label="Plano Nuvemshop" value={profile.plan}
-          options={nuvemshopPlans.map(id => ({ id, name: nuvemshopPlanNames[id] }))}
+          options={nuvemshopPlanOptions}
           onChange={event => {
             const plan = event.target.value as NuvemshopPlan;
             if (plan === 'comeco' && method === 'external') onMethod('card');

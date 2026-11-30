@@ -4,15 +4,18 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Data } from '../data';
 import { decimal, money, number, text } from '../format';
+import { defaultNuvemshop, nuvemshopPlanNames, nuvemshopRate, nuvemshopRatesUrl,
+  type NuvemshopDays, type NuvemshopPlan } from '../nuvemshop';
 import type { Save } from '../use-workspace';
+import { feeLabel, nuvemPagoMethods, nuvemshopPayoutOptions, nuvemshopPlanOptions } from './nuvemshop-fees';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
-import { Field, Numeric, Submit, submitData } from './ui/form';
+import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
 const labels = {
   printers: { title: 'Impressoras', description: 'Cadastre as máquinas usadas na produção.', add: 'Nova impressora',
     columns: ['Impressora', 'Aquisição', 'Potência média', 'Vida útil', 'Base', 'Ações'] },
-  channels: { title: 'Canais de venda', description: 'Edite a venda direta ou adicione outros canais. As taxas da Nuvemshop ficam na Calculadora.', add: 'Novo canal',
+  channels: { title: 'Canais de venda', description: 'Configure a Nuvemshop, a venda direta e outros canais.', add: 'Novo canal',
     columns: ['Canal', 'Taxa percentual', 'Taxa por lote', 'Status', 'Ações'] }
 };
 export type RegistryKey = keyof typeof labels;
@@ -48,7 +51,8 @@ export function Registry({ kind, data, busy, save }: {
   function rowCells(item: Data[RegistryKey][number]) {
     const values = 'watts' in item
       ? [item.name, money(item.price), `${decimal(item.watts)} W`, `${decimal(item.life)} h`, <Tag neutral={!item.estimated}>{item.estimated ? 'Estimativa' : 'Informado'}</Tag>]
-      : [item.name, `${decimal(item.fee)}%`, money(item.fixed), <Tag neutral={item.confirmed}>{item.confirmed ? 'Confirmada' : 'Não confirmada'}</Tag>];
+      : [item.id !== 'direct' && item.name === 'Nuvemshop' ? 'Nuvemshop (personalizado)' : item.name, `${decimal(item.fee)}%`, money(item.fixed),
+        <Tag neutral={item.confirmed}>{item.confirmed ? 'Confirmada' : 'Não confirmada'}</Tag>];
     return [...values, <div className="row">
       <Button size="small" disabled={busy} onClick={() => setEditing(item.id)}>Editar</Button>
       <Button size="small" disabled={busy} onClick={() => void remove(item.id)}>Excluir</Button>
@@ -59,6 +63,7 @@ export function Registry({ kind, data, busy, save }: {
     <PageTitle title={labelsForKind.title} description={labelsForKind.description}>
       <Button variant="primary" onClick={() => setEditing('new')}><Plus /> {labelsForKind.add}</Button>
     </PageTitle>
+    {kind === 'channels' && <NuvemshopChannel data={data} busy={busy} save={save} />}
     <section className="panel">
       {editing && <form key={editing} className="inline-form" onSubmit={submitData(saveItem)}>
         <h2>{selected ? 'Editar cadastro' : labelsForKind.add}</h2>
@@ -83,4 +88,40 @@ export function Registry({ kind, data, busy, save }: {
       <Table columns={labelsForKind.columns} items={data[kind]} cells={rowCells} empty="Nenhum cadastro encontrado." />
     </section>
   </>;
+}
+
+function NuvemshopChannel({ data, busy, save }: { data: Data; busy: boolean; save: Save }) {
+  const profile = data.settings.nuvemshop ?? defaultNuvemshop;
+  const [draft, setDraft] = useState<typeof profile | null>(null);
+
+  return <section className="panel registry-nuvemshop" aria-labelledby="nuvemshop-channel">
+    <div className="panel-head">
+      <h2 id="nuvemshop-channel">Nuvemshop</h2>
+      {!draft && <Button size="small" disabled={busy} onClick={() => setDraft(profile)}>Configurar Nuvemshop</Button>}
+    </div>
+    <p>Plano {nuvemshopPlanNames[profile.plan]} · recebimento no cartão em {profile.days} dias</p>
+    <Table columns={['Pagamento', 'Taxa base por pedido', 'Status']} items={nuvemPagoMethods}
+      cells={method => {
+        const rate = nuvemshopRate(profile, method.id);
+        const status = method.id === 'card' ? rate.confirmed ? 'Confirmada na loja' : 'Confira no painel da loja' : 'Taxa pública';
+        return [method.name, feeLabel(rate), <Tag neutral={rate.confirmed}>{status}</Tag>];
+      }} empty="Nenhuma taxa disponível." />
+    {draft && <form className="inline-form" onSubmit={submitData(async () => {
+      if (busy) return;
+      if (await save({ ...data, settings: { ...data.settings, nuvemshop: draft } }, 'Configuração da Nuvemshop salva.')) setDraft(null);
+    })}>
+      <div className="fields">
+        <Select label="Plano Nuvemshop" value={draft.plan} options={nuvemshopPlanOptions}
+          onChange={event => setDraft({ ...draft, plan: event.target.value as NuvemshopPlan, confirmed: false })} />
+        <Select label="Receber no cartão em" value={draft.days} options={nuvemshopPayoutOptions}
+          onChange={event => setDraft({ ...draft, days: Number(event.target.value) as NuvemshopDays, confirmed: false })} />
+      </div>
+      <label className="check"><input type="checkbox" checked={draft.confirmed}
+        onChange={event => setDraft({ ...draft, confirmed: event.target.checked })} /> Conferi as taxas de cartão no painel da loja</label>
+      <p>O plano e o prazo salvos são usados nas novas cotações.</p>
+      <div className="row"><Submit busy={busy}>Salvar Nuvemshop</Submit><Button onClick={() => setDraft(null)}>Cancelar</Button></div>
+    </form>}
+    <p>Taxas extras de parcelamento ou outro provedor podem ser informadas na calculadora.</p>
+    <a className="registry-rate-source" href={nuvemshopRatesUrl} target="_blank" rel="noreferrer">Ver taxas do Nuvem Pago</a>
+  </section>;
 }

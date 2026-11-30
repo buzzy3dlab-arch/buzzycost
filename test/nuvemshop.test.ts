@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Registry } from '../src/components/registry.tsx';
 import { defaultNuvemshop, nuvemshopRate, nuvemshopPlans, type NuvemshopDays } from '../src/nuvemshop.ts';
 import { initial, parseData } from '../src/data.ts';
 import { calculate } from '../src/pricing.ts';
@@ -44,4 +47,27 @@ test('cobra a tarifa fixa uma vez por lote e preserva os dados de contas anterio
   assert.equal(parseData(initial()).settings.nuvemshop, undefined);
   const data = initial();
   assert.deepEqual(parseData({ ...data, settings: { ...data.settings, nuvemshop: defaultNuvemshop } }).settings.nuvemshop, defaultNuvemshop);
+});
+
+test('exibe o canal integrado em Canais de venda, mesmo sem cadastro manual', () => {
+  const data = { ...initial(), channels: [] };
+  const view = renderToStaticMarkup(createElement(Registry, { kind: 'channels', data, busy: false, save: async () => true }));
+  assert.match(view, /<h2[^>]*>Nuvemshop<\/h2>/);
+  assert.match(view, /Configurar Nuvemshop/);
+  assert.match(view, /Começo .*30 dias/);
+  assert.match(view, /4,69% \+ R\$\s0,35/);
+  assert.match(view, /0,99%/);
+  assert.match(view, /R\$\s2,39/);
+});
+
+test('exibe no cadastro as taxas do plano salvo usado para precificar', () => {
+  const initialData = initial();
+  const profile = { plan: 'escala', days: 2, confirmed: true } as const;
+  const data = parseData({ ...initialData, settings: { ...initialData.settings, nuvemshop: profile } });
+  const rate = nuvemshopRate(data.settings.nuvemshop ?? defaultNuvemshop, 'card');
+  const view = renderToStaticMarkup(createElement(Registry, { kind: 'channels', data, busy: false, save: async () => true }));
+  assert.match(view, /Escala .*2 dias/);
+  assert.ok(view.includes(`${String(rate.fee).replace('.', ',')}%`));
+  assert.match(view, /Confirmada na loja/);
+  assert.match(view, /Venda direta/);
 });

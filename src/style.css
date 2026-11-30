@@ -256,6 +256,8 @@ body {
 .nuvemshop-fees strong, .nuvemshop-fees a { color: var(--accent-text); }
 .nuvemshop-fees a { text-decoration: underline; text-underline-offset: .16em; }
 .nuvemshop-fees .quote-options { padding-bottom: 0; }
+.registry-nuvemshop { margin-bottom: 1rem; }
+.registry-rate-source { color: var(--accent-text); font-size: .88rem; text-decoration: underline; text-underline-offset: .16em; }
 
 .quote-duration { margin: 0; padding: 0; border: 0; min-width: 0; }
 .quote-duration legend { color: #dedede; font-size: .83rem; margin-bottom: .32rem; }

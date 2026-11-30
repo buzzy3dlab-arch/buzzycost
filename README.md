@@ -46,7 +46,9 @@ As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Reca
 
 ## Nuvemshop
 
-Na Calculadora, escolha **Venda direta** ou **Nuvemshop** em **Onde vai vender?**. A opção Nuvemshop usa cartão por padrão. Em **Mais opções**, também é possível escolher Pix ou boleto. O cartão começa com a referência do plano Começo em 30 dias. Abra **Plano da loja e taxas** para conferir o plano e, se oferecer parcelamento sem juros, informar a taxa extra da sua conta. O plano e o prazo escolhidos são salvos ao guardar uma cotação Nuvemshop.
+Em **Canais de venda → Nuvemshop**, consulte as taxas base de cartão, Pix e boleto, e configure o plano da loja e o prazo do cartão para novas cotações. O cartão começa com a referência do plano Começo em 30 dias.
+
+Na Calculadora, escolha **Venda direta** ou **Nuvemshop** em **Onde vai vender?**. A opção Nuvemshop usa cartão por padrão. Em **Mais opções**, também é possível escolher Pix ou boleto. Abra **Plano da loja e taxas** para informar uma taxa extra de parcelamento quando a loja arcar com esse custo. Alterações no plano e no prazo feitas na calculadora também são salvas ao guardar uma cotação Nuvemshop.
 
 Nos planos Essencial, Impulso e Escala, a opção de outro provedor soma o percentual da Nuvemshop às taxas que você informar. A tarifa fixa é cobrada uma vez por pedido. A cobrança de saque é por transferência e pode ser rateada em **Outros custos do lote**. As referências oficiais ficam disponíveis no formulário.
 
