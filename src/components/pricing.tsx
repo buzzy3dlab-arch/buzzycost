@@ -5,9 +5,10 @@ import { Copy, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs } from '../data';
 import { FILAMENT_PRICE_PER_KG, registerQuote } from '../catalog';
 import { decimal, money, text, today } from '../format';
-import { calculate, printingMinutes, type PricingResult } from '../pricing';
+import { calculate, evaluateSale, printingMinutes, type PricingInput, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment } from '../nuvemshop';
 import { feeLabel, NuvemshopFees } from './nuvemshop-fees';
+import { QuoteInsights } from './quote-insights';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
@@ -53,7 +54,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     hours: restored ? String(Math.floor(restored.minutes / 60)) : '',
     minutes: restored ? String(restored.minutes % 60) : '',
     printer: restored?.printerId ?? data.printers[0]?.id ?? '',
-    labor: String(restored?.labor ?? 0), packaging: String(restored?.packaging ?? 0),
+    labor: String(restored?.labor ?? 0),
+    packaging: String(restored?.packaging ?? data.settings.defaultPackaging ?? 0),
+    finishing: String((restored ? restored.finishing : data.settings.defaultFinishing) ?? 0),
     extras: String(restored?.extras ?? 0), waste: String(restored?.waste ?? 0),
     mode: restored?.mode ?? 'margin', target: String(restored?.target ?? data.settings.target),
     discount: String(restored?.discount ?? 0),
@@ -89,18 +92,23 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     return { name, value: fields[name] ?? '0', onChange: updateField };
   }
 
-  function estimate() {
-    if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !fields.target ||
-        (!fields.hours && !fields.minutes)) return null;
-    const external = activeChannel === 'nuvemshop' && shopPayment === 'external';
-    const card = activeChannel === 'nuvemshop' && shopPayment === 'card';
-    const additional = external ? Number(fields['external-percent']) : card ? Number(fields.installment) : 0;
-    const fixed = external ? Number(fields['external-fixed']) : 0;
+  function estimateShop() {
+    const external = shopPayment === 'external';
     if (external && (!fields['external-percent'] || !fields['external-fixed'])) {
       throw new Error('Informe as taxas do provedor em Mais opções.');
     }
+    const additional = external ? Number(fields['external-percent']) : shopPayment === 'card' ? Number(fields.installment) : 0;
+    const fixed = external ? Number(fields['external-fixed']) : 0;
     const paymentProfile = external ? { ...shopProfile, confirmed: externalConfirmed } : shopProfile;
-    const channel = activeChannel === 'nuvemshop' ? nuvemshopRate(paymentProfile, shopPayment, additional, fixed)
+    const rate = nuvemshopRate(paymentProfile, shopPayment, additional, fixed);
+    return { rate, options: { profile: shopProfile, payment: shopPayment, additional, fixed, externalConfirmed } };
+  }
+
+  function estimate() {
+    if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !fields.target ||
+        (!fields.hours && !fields.minutes)) return null;
+    const shop = activeChannel === 'nuvemshop' ? estimateShop() : undefined;
+    const channel = shop ? shop.rate
       : activeChannel === 'direct' ? direct : data.channels.find(item => `custom:${item.id}` === activeChannel);
     if (!channel) return null;
     const units = Number(fields.units);
@@ -110,16 +118,18 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       minutes: printingMinutes(fields.hours, fields.minutes),
       materials: rows.map(id => ({ grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0) })),
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
-      labor: Number(fields.labor), packaging: Number(fields.packaging), extras: Number(fields.extras),
+      labor: Number(fields.labor), packaging: Number(fields.packaging), finishing: Number(fields.finishing),
+      extras: Number(fields.extras),
       waste: Number(fields.waste), target: Number(fields.target), discount: Number(fields.discount),
-      shop: activeChannel === 'nuvemshop' ? { profile: shopProfile, payment: shopPayment, additional, fixed, externalConfirmed } : undefined
+      shop: shop?.options
     };
-    const result = calculate({
+    const pricingInput: PricingInput = {
       ...inputs, units, hours: inputs.minutes / 60, printer, energy: data.settings.energy,
       materials: inputs.materials.map(material => ({ ...material, price: FILAMENT_PRICE_PER_KG })),
       fee: channel.fee, fixed: channel.fixed
-    }, data.settings.minimumMargin);
-    return { inputs, result, units, channel, estimated: printer.estimated };
+    };
+    const result = calculate(pricingInput, data.settings.minimumMargin);
+    return { inputs, pricingInput, result, units, channel, estimated: printer.estimated };
   }
 
   let quote: ReturnType<typeof estimate> = null;
@@ -129,6 +139,10 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   } catch (cause) {
     error = cause instanceof Error ? cause.message : 'Confira os dados do lote.';
   }
+  const negotiation = quote?.result.negotiationUnit;
+  const negotiationProfit = quote && negotiation != null
+    ? evaluateSale(negotiation, quote.units, quote.result.cost, quote.channel, quote.result.minimumMargin).unitProfit
+    : null;
 
   async function saveQuote(form: FormData) {
     if (busy || !quote || saveState?.status === 'saving' || saveState?.status === 'saved') return;
@@ -187,9 +201,10 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             <div aria-live="polite" aria-atomic="true">
               <dl className="quote-key-values">
                 <div><dt>Custo de produção</dt><dd>{money(quote.result.unitCost)}</dd></div>
-                <div className="quote-price"><dt>Preço ideal</dt><dd>{money(quote.result.unitSale)}</dd></div>
-                <div><dt>Pode baixar para</dt><dd>{quote.result.negotiationUnit === null
-                  ? '—' : money(quote.result.negotiationUnit)}</dd></div>
+                <div className="quote-price"><dt>Preço ideal</dt>
+                  <dd>{money(quote.result.unitSale)}<small>Lucro estimado {money(quote.result.unitProfit)}</small></dd></div>
+                <div><dt>Pode baixar para</dt><dd>{negotiation == null ? '—' : money(negotiation)}
+                  {negotiationProfit !== null && <small>Lucro estimado {money(negotiationProfit)}</small>}</dd></div>
               </dl>
               <p className="quote-margin">{quote.result.negotiationUnit === null
                 ? `O preço ideal fica abaixo da margem de ${decimal(quote.result.minimumMargin)}% para negociar.`
@@ -199,7 +214,11 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             {quote.result.unitList > quote.result.unitSale &&
               <p>Preço de tabela antes do desconto <strong>{money(quote.result.unitList)}</strong> por peça.</p>}
             <div className="row">{quote.estimated && <Tag>Custo estimado</Tag>}{!quote.channel.confirmed && <Tag>Taxas não confirmadas</Tag>}</div>
-            <details className="quote-options"><summary>Ver composição do preço</summary><QuoteDetails result={quote.result} /></details>
+            <QuoteInsights input={quote.pricingInput} result={quote.result} channel={quote.channel}
+              direct={direct} shopRate={() => estimateShop().rate} />
+            <details className="quote-options"><summary>Ver composição do preço</summary>
+              <QuoteDetails result={quote.result} inputs={quote.inputs} units={quote.units} />
+            </details>
             <div className="row">
               <Button variant="primary" onClick={() => void copyPrice(quote.result.unitList)}>
                 <Copy /> {quote.result.unitList > quote.result.unitSale ? 'Copiar preço de tabela' : 'Copiar preço'}
@@ -238,8 +257,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           <details className="quote-options">
             <summary>Mão de obra, embalagem e outros custos</summary>
             <div className="fields">
-              <Numeric label="Mão de obra do lote (R$)" {...bind('labor')} required={false} />
-              <Numeric label="Embalagem por unidade (R$)" {...bind('packaging')} required={false} />
+              <Numeric label="Mão de obra adicional do lote (R$)" {...bind('labor')} required={false} />
+              <Numeric label="Embalagem por peça (R$)" {...bind('packaging')} required={false} />
+              <Numeric label="Acabamento por peça (R$)" {...bind('finishing')} required={false} />
               <Numeric label="Outros custos do lote (R$)" {...bind('extras')} required={false} />
               <Numeric label="Reserva sobre custo de impressão (%)" {...bind('waste')} max={100} required={false} />
             </div>
@@ -277,11 +297,12 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   </>;
 }
 
-function QuoteDetails({ result: r }: { result: PricingResult }) {
+function QuoteDetails({ result: r, inputs, units }: { result: PricingResult; inputs: QuoteInputs; units: number }) {
   return <dl>{[
     ['Preço de tabela (un. / lote)', `${money(r.unitList)} / ${money(r.list)}`],
     ['Receita do lote', money(r.revenue)], ['Material com purga', money(r.material)], ['Energia', money(r.electricity)],
-    ['Depreciação', money(r.depreciation)], ['Reserva', money(r.reserve)], ['Custo do lote', money(r.cost)],
+    ['Depreciação', money(r.depreciation)], ['Reserva', money(r.reserve)], ['Embalagens do lote', money(inputs.packaging * units)],
+    ['Acabamento do lote', money((inputs.finishing ?? 0) * units)], ['Custo do lote', money(r.cost)],
     ['Custo por unidade', money(r.unitCost)], ['Taxas do canal', money(r.fees)], ['Lucro por peça', money(r.unitProfit)],
     ['Lucro do lote', money(r.profit)], ['Preço para empatar (por peça)', money(r.breakEvenUnit)],
     ['Margem', `${decimal(r.margin)}%`], ['Markup efetivo', `${decimal(r.markup)}%`]

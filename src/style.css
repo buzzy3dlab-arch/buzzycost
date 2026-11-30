@@ -283,7 +283,14 @@ body {
 }
 .quote-price dt { color: inherit; }
 .quote-key-values .quote-price dd { font-size: 1.4rem; }
+.quote-key-values small { display: block; font-size: .78rem; font-weight: 550; }
 .quote .quote-margin { color: #b9d8c5; }
+.quote .quote-below-margin { color: #ffb6a9; }
+.quote-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .65rem; }
+.quote-comparison section { border: 1px solid var(--line); border-radius: .55rem; padding: .7rem; min-width: 0; }
+.quote-comparison h3 { font-size: .9rem; font-weight: 650; }
+.quote-comparison dl { margin: .2rem 0 .5rem; }
+.quote-comparison dl div { font-size: .8rem; padding: .4rem 0; }
 .quote-feedback:empty { margin: 0; }
 @media (max-width: 1050px) {
   .pricing-grid { grid-template-columns: 1fr; grid-template-areas: "quick" "quote" "save" "options"; grid-template-rows: none; }

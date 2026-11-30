@@ -51,12 +51,20 @@ export function Settings({ data, busy, save, notify, installApp }: {
       <section className="panel"><h2>Padrões de precificação</h2>
         <form key={JSON.stringify(data.settings)} onSubmit={submitData(async values => {
           await save({ ...data, settings: { ...data.settings, energy: number(values, 'energy'), target: number(values, 'target'),
-            minimumMargin: number(values, 'minimumMargin'), profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
+            minimumMargin: number(values, 'minimumMargin'), defaultPackaging: number(values, 'defaultPackaging'),
+            defaultFinishing: number(values, 'defaultFinishing'), profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
         })}>
           <Numeric label="Energia (R$/kWh)" name="energy" value={data.settings.energy} />
           <Numeric label="Margem padrão (%)" name="target" value={data.settings.target} max={99.99} step={0.01} />
           <Numeric label="Margem para negociar (%)" name="minimumMargin"
             value={data.settings.minimumMargin ?? DEFAULT_MINIMUM_MARGIN} max={99.99} step={0.01} />
+          <div className="fields">
+            <Numeric label="Embalagem padrão por peça (R$)" name="defaultPackaging"
+              value={data.settings.defaultPackaging ?? 0} step={0.01} required={false} />
+            <Numeric label="Acabamento padrão por peça (R$)" name="defaultFinishing"
+              value={data.settings.defaultFinishing ?? 0} step={0.01} required={false} />
+          </div>
+          <p>Os valores padrão entram nas novas cotações. Você pode ajustá-los por peça em Mais opções.</p>
           <Select label="Perfil" name="profile" defaultValue={data.settings.profile} options={['Pessoa física', 'Pessoa jurídica'].map(name => ({ id: name, name }))} />
           <p>Inclua encargos aplicáveis na taxa do canal ou no custo do lote após confirmá-los.</p>
           <Submit busy={busy}>Salvar configurações</Submit>

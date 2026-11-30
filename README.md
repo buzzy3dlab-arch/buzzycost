@@ -36,6 +36,10 @@ O material é cotado a R$ 130/kg para todas as cores. Informe o peso usado em pe
 
 Informe o peso total, o tempo em horas e minutos e o canal. A calculadora mostra na hora o custo de produção, o preço ideal e o preço de negociação por peça. Por padrão, o preço de negociação preserva pelo menos 40% de margem após as taxas do canal. Ajuste esse percentual em **Configurações**. Use **Mais opções** para mudar a quantidade ou incluir mão de obra, embalagem, outros custos, desconto ou material extra.
 
+Em **Configurações**, informe a embalagem e o acabamento padrão por peça. Os padrões começam em zero e entram nas novas cotações após configurar. Você pode ajustar esses dois valores em **Mais opções**. As cotações já salvas com dados de impressão recuperam os próprios custos.
+
+O preço ideal e o preço de negociação mostram o lucro estimado em reais. Use **Simular oferta** para conferir lucro e margem no preço final oferecido pelo cliente. **Comparar canais** mostra o preço ideal de Venda direta e Nuvemshop e o lucro se cobrar o mesmo valor nos dois. A comparação usa a oferta preenchida ou o preço ideal da cotação atual.
+
 Use **Copiar preço** para levar o valor por peça para a loja. Com desconto previsto, o botão copia o preço de tabela. Para guardar a cotação, informe o nome da peça e use **Salvar no catálogo**.
 
 As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Recalcular** para abrir a calculadora preenchida. Cotações anteriores recuperam os dados disponíveis, como o nome, a quantidade e o canal quando reconhecido. Informe o peso e o tempo uma vez para guardar a cotação completa.

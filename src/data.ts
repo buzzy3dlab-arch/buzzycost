@@ -22,7 +22,7 @@ const quoteInputs = z.object({
   printerId: text, channelId: z.string().check(z.minLength(1), z.maxLength(167)),
   minutes: z.int().check(z.gte(0), z.lte(60_000_000_059)),
   materials: z.array(z.object({ grams: amount, purge: amount })).check(z.minLength(1), z.maxLength(32)),
-  labor: amount, packaging: amount, extras: amount, waste: amount.check(z.lte(100)),
+  labor: amount, packaging: amount, finishing: z.optional(amount), extras: amount, waste: amount.check(z.lte(100)),
   mode: z.enum(['margin', 'markup']), target: amount.check(z.lte(10000)), discount: amount.check(z.lt(100)),
   shop: z.optional(quoteShop)
 });
@@ -42,6 +42,7 @@ const schema = z.object({
   version: z.literal(1),
   settings: z.object({ energy: amount, target: amount.check(z.lt(100)),
     minimumMargin: z.optional(amount.check(z.lt(100))), profile,
+    defaultPackaging: z.optional(amount), defaultFinishing: z.optional(amount),
     marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale), stock: z._default(records(movement), [])

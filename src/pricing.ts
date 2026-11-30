@@ -8,6 +8,7 @@ export type PricingInput = {
   energy: number;
   labor: number;
   packaging: number;
+  finishing?: number;
   extras: number;
   waste: number;
   fee: number;
@@ -32,11 +33,25 @@ export type PricingResult = ReturnType<typeof calculate>;
 const round = (value: number) => Math.round(value * 100 + 1e-9) / 100;
 const ceil = (value: number) => Math.ceil(value * 100 - 1e-9) / 100;
 
+const feesAt = (revenue: number, rate: number, fixed: number) => round(revenue * rate) + fixed;
+
+export function evaluateSale(unitPrice: number, units: number, cost: number,
+  channel: Pick<PricingInput, 'fee' | 'fixed'>, minimumMargin: number) {
+  const revenue = round(unitPrice * units);
+  const fees = feesAt(revenue, channel.fee / 100, channel.fixed);
+  const profit = revenue - fees - cost;
+  return {
+    revenue, fees, profit, unitProfit: profit / units,
+    margin: revenue ? profit / revenue * 100 : 0,
+    meetsMargin: revenue > 0 && profit + 1e-9 >= revenue * minimumMargin / 100
+  };
+}
+
 export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_MARGIN) {
-  const { units, hours, materials, printer, energy, labor, packaging, extras, waste,
+  const { units, hours, materials, printer, energy, labor, packaging, finishing = 0, extras, waste,
     fee, fixed, target, mode, discount } = input;
   const numbers = [hours, printer.price, printer.watts, energy, labor, packaging, extras,
-    waste, fee, fixed, target, discount, minimumMargin, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
+    finishing, waste, fee, fixed, target, discount, minimumMargin, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
   if (!Number.isSafeInteger(units) || units < 1 || !Number.isFinite(printer.life) || printer.life <= 0 ||
       numbers.some(value => !Number.isFinite(value) || value < 0) ||
       fee >= 100 || discount >= 100 || waste > 100 || minimumMargin >= 100 || !['margin', 'markup'].includes(mode)) {
@@ -46,7 +61,7 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
   const electricity = hours * printer.watts / 1000 * energy;
   const depreciation = hours * printer.price / printer.life;
   const reserve = (material + electricity + depreciation) * waste / 100;
-  const cost = material + electricity + depreciation + reserve + labor + packaging * units + extras;
+  const cost = material + electricity + depreciation + reserve + labor + (packaging + finishing) * units + extras;
   const channelRate = fee / 100;
   const margin = mode === 'margin' ? target / 100 : 0;
   if (channelRate + margin >= 1) throw new Error('A soma da taxa e da margem deve ser menor que 100%.');
@@ -54,11 +69,10 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
   const minimum = (cost * (1 + markup) + fixed) / (1 - channelRate - margin);
   // Discount is anticipated in the list price. Round the unit price up and charge per lot.
   const discountFactor = 1 - discount / 100;
-  const feesAt = (amount: number) => round(amount * channelRate) + fixed;
   let unitList = ceil(minimum / units / discountFactor);
   let unitSale = ceil(unitList * discountFactor);
   let revenue = round(unitSale * units);
-  let fees = feesAt(revenue);
+  let fees = feesAt(revenue, channelRate, fixed);
   const goal = mode === 'margin' ? revenue * margin : cost * markup;
   if (revenue - fees - cost + 1e-9 < goal) {
     // A percentage fee rounded to cents can exceed its exact value by half a cent.
@@ -66,7 +80,7 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
     unitList = ceil((minimum + feeRoundingReserve) / units / discountFactor);
     unitSale = ceil(unitList * discountFactor);
     revenue = round(unitSale * units);
-    fees = feesAt(revenue);
+    fees = feesAt(revenue, channelRate, fixed);
   }
   const profit = revenue - fees - cost;
   const result = { material, electricity, depreciation, reserve, cost, unitCost: cost / units,
@@ -81,7 +95,7 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
     const receipts = round(mid / 100 * units);
-    if (receipts - feesAt(receipts) + 1e-9 >= cost) high = mid;
+    if (receipts - feesAt(receipts, channelRate, fixed) + 1e-9 >= cost) high = mid;
     else low = mid + 1;
   }
 
@@ -95,7 +109,7 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
     let candidate = ceil(Math.max(0, cost + fixed - rounding) / floorFactor / units);
     for (let attempt = 0; candidate < negotiationUnit && attempt < 32; attempt++) {
       const receipts = round(candidate * units);
-      const feesAtCandidate = feesAt(receipts);
+      const feesAtCandidate = feesAt(receipts, channelRate, fixed);
       if (receipts - feesAtCandidate - cost + 1e-9 >= receipts * floorMargin) {
         negotiationUnit = candidate;
         break;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, printingMinutes, type PricingInput } from '../src/pricing.ts';
+import { calculate, evaluateSale, printingMinutes, type PricingInput } from '../src/pricing.ts';
 import { csv, initial, parseData } from '../src/data.ts';
 
 const printer = { price: 3000, watts: 150, life: 5000 };
@@ -34,6 +34,35 @@ test('agrega cores, purga, tempo de máquina e embalagem do lote', () => {
   assert.equal(result.breakEvenUnit, 10);
   assert.equal(result.unitProfit.toFixed(2), '11.26');
   assert.ok(result.margin >= 50);
+});
+
+test('multiplica o acabamento por peça sem alterar a mão de obra do lote', () => {
+  const result = calculate({ ...base, finishing: 2.5 });
+  assert.equal(result.cost, 44);
+  assert.equal(result.unitCost, 11);
+  assert.throws(() => calculate({ ...base, finishing: -1 }));
+});
+
+test('simula uma oferta com a tarifa fixa uma vez por pedido e compara o lucro dos canais', () => {
+  const result = calculate(base);
+  const offer = evaluateSale(18, base.units, result.cost, base, 40);
+  assert.equal(offer.revenue, 72);
+  assert.equal(offer.fees, 9.2);
+  assert.equal(offer.unitProfit.toFixed(2), '7.20');
+  assert.equal(offer.meetsMargin, true);
+  const samePriceDirect = evaluateSale(18, base.units, result.cost, { fee: 0, fixed: 0 }, 40);
+  assert.equal(samePriceDirect.unitProfit, 9.5);
+  assert.equal(evaluateSale(17.99, base.units, result.cost, base, 40).meetsMargin, false);
+  assert.ok(evaluateSale(8, base.units, result.cost, base, 40).profit < 0);
+  assert.equal(evaluateSale(0, base.units, result.cost, base, 40).meetsMargin, false);
+});
+
+test('usa o mesmo cálculo de taxas no preço ideal e na oferta digitada', () => {
+  const quote = calculate(base);
+  const offer = evaluateSale(quote.unitSale, base.units, quote.cost, base, quote.minimumMargin);
+  assert.equal(offer.unitProfit, quote.unitProfit);
+  assert.equal(offer.margin, quote.margin);
+  assert.equal(offer.fees, quote.fees);
 });
 
 test('markup incide sobre custo e absorve as taxas de canal', () => {
@@ -89,6 +118,9 @@ test('valida backups e conserva as premissas iniciais', () => {
   assert.equal(data.filaments[0].price, 130);
   assert.deepEqual(data.settings, { energy: 1, target: 55, profile: 'Pessoa física', marginVersion: 1 });
   assert.equal(data.channels[0].confirmed, false);
+  const settings = { ...data.settings, defaultFinishing: 2.5, defaultPackaging: 1.2 };
+  assert.deepEqual(parseData({ ...data, settings }).settings, settings);
+  assert.throws(() => parseData({ ...data, settings: { ...settings, defaultFinishing: -1 } }));
   assert.throws(() => parseData({ ...data, version: 2 }));
   assert.throws(() => parseData({ ...data, printers: [data.printers[0], data.printers[0]] }));
   assert.throws(() => parseData({ ...data, filaments: [{ id: 'x', name: 'PLA', price: -1 }] }));
