@@ -24,3 +24,16 @@ export function monthlySales(sales: Sale[]) {
     ...summarizeSales(entries)
   }));
 }
+
+export type SalesPeriod = { from: string; until: string };
+export type SalesPreset = 'all' | 'current-month' | 'previous-month';
+
+export function salesPeriod(preset: SalesPreset, reference: string): SalesPeriod {
+  if (preset === 'all') return { from: '', until: '' };
+  const [year, month] = reference.split('-').map(Number);
+  const monthIndex = month - (preset === 'current-month' ? 1 : 2);
+  return {
+    from: new Date(Date.UTC(year, monthIndex, 1)).toISOString().slice(0, 10),
+    until: new Date(Date.UTC(year, monthIndex + 1, 0)).toISOString().slice(0, 10)
+  };
+}

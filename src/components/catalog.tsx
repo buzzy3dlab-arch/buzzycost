@@ -18,21 +18,22 @@ export function Catalog({ data, busy, save, newPrice, sell, openPhoto }: {
     .sort((a, b) => a.localeCompare(b, 'pt-BR')), [data.products]);
   const indexed = useMemo(() => data.products.slice().reverse().map(product => ({ product, key: searchKey(product.name) })), [data.products]);
   const search = searchKey(query.trim());
-  const products = indexed.filter(({ product, key }) => key.includes(search) && (!channel || channel === product.channel))
+  const activeChannel = channels.length > 1 && channels.includes(channel) ? channel : '';
+  const products = indexed.filter(({ product, key }) => key.includes(search) && (!activeChannel || activeChannel === product.channel))
     .map(({ product }) => product);
   return <>
     <PageTitle title="Catálogo" description="Confira as cotações salvas automaticamente e adicione uma foto a cada produto.">
-      <Button variant="primary" onClick={newPrice}><Plus /> Nova precificação</Button>
+      <Button variant="primary" onClick={newPrice}><Plus /> Nova cotação</Button>
     </PageTitle>
     <section className="panel">
       <div className="row period-filter">
         <Field label="Buscar produto" type="search" value={query} onChange={event => setQuery(event.target.value)} />
-        <Select label="Canal" value={channel} onChange={event => setChannel(event.target.value)}
-          options={[{ id: '', name: 'Todos os canais' }, ...channels.map(name => ({ id: name, name }))]} />
+        {channels.length > 1 && <Select label="Canal" value={activeChannel} onChange={event => setChannel(event.target.value)}
+          options={[{ id: '', name: 'Todos os canais' }, ...channels.map(name => ({ id: name, name }))]} />}
       </div>
       <Table columns={['Produto', 'Por peça', 'Ações']}
         empty={data.products.length ? 'Nenhum produto corresponde aos filtros.' : 'Nenhum produto salvo. Use a calculadora para adicionar ao catálogo.'}
-        items={products} filter={JSON.stringify([search, channel])}
+        items={products} filter={JSON.stringify([search, activeChannel])}
         cells={product => [
           <div className="catalog-name">
             <strong>{product.name}</strong>
@@ -45,11 +46,11 @@ export function Catalog({ data, busy, save, newPrice, sell, openPhoto }: {
             <strong>{money(product.price)}</strong>
             <small>Sobra: {money(product.price - (product.cost + product.fees) / product.units)}</small>
           </div>,
-          <div className="row">
+          <div className="row catalog-actions">
+            <Button size="small" variant="primary" aria-label="Registrar venda" onClick={() => sell(product)}>Vender</Button>
             <Button size="small" onClick={() => openPhoto(product)}><ImagePlus /> Foto</Button>
-            <Button size="small" onClick={() => sell(product)}>Registrar venda</Button>
             <Button size="small" disabled={busy} onClick={() => {
-              if (window.confirm('Excluir esta cotação do catálogo? A foto permanece associada ao identificador para restauração de backup.')) {
+              if (window.confirm('Excluir esta cotação do catálogo?')) {
                 void save({ ...data, products: data.products.filter(item => item.id !== product.id) }, 'Produto excluído.');
               }
             }}>Excluir</Button>

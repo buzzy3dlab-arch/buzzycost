@@ -83,8 +83,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto }: {
         <div className="fields quote-inputs">
           <Field label="Produto" name="name" required maxLength={160} />
           <Numeric label="Quantidade de peças" name="units" value={1} min={1} max={1e6} step={1} />
-          <Numeric label="Tempo do lote (h)" name="hours" value={1} />
-          <Numeric label="Filamento do lote (g)" name="grams-initial" />
+          <Numeric label="Tempo do lote (h)" name="hours" value="" />
+          <Numeric label="Filamento do lote (g)" name="grams-initial" value="" />
           {data.channels.length > 1
             ? <Select label="Onde vai vender?" name="channel" options={data.channels.map(c => ({ id: c.id, name: c.name }))} />
             : <input type="hidden" name="channel" value={data.channels[0].id} />}

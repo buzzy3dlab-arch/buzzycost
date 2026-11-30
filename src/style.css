@@ -250,3 +250,20 @@ body {
 @media (max-width: 370px) {
   .topbar .brand--compact .brand-icon { display: none; }
 }
+
+.dashboard-period {
+  display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  align-items: end; gap: .65rem .9rem; margin-bottom: 1rem;
+}
+.dashboard-period-note { align-self: end; padding-bottom: .55rem; font-size: .84rem; }
+.dashboard-period-form { grid-column: 1 / -1; width: min(100%, 32rem); }
+.dashboard-period-form .status:not(:empty) { margin: 0; }
+.sale-form { margin-bottom: 1rem; scroll-margin-top: 1rem; }
+@media (max-width: 560px) {
+  .dashboard-actions { width: 100%; }
+  .dashboard-period { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  .dashboard-period-note { padding-bottom: 0; }
+  .dashboard-period-form { margin-top: .45rem; }
+  .catalog-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .catalog-actions button { min-height: 2.4rem; }
+}

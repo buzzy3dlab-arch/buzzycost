@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { ArrowUpRight, Box, Percent, Plus, Wallet } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Box, Percent, Plus, Receipt, Wallet } from 'lucide-react';
 import type { Data, Product, Sale } from '../data';
-import { monthlySales, summarizeSales } from '../finance';
+import { monthlySales, salesPeriod, summarizeSales, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
@@ -14,14 +14,24 @@ import SalesChart from './sales-chart';
 
 type Props = { data: Data; busy: boolean; save: Save; initialProduct: Product | null; newPrice: () => void };
 
+type PeriodChoice = SalesPreset | 'custom';
+
+const periodOptions: { id: PeriodChoice; name: string }[] = [
+  { id: 'all', name: 'Todas as vendas' },
+  { id: 'current-month', name: 'Este mês' },
+  { id: 'previous-month', name: 'Mês passado' },
+  { id: 'custom', name: 'Escolher datas' }
+];
+
 export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props) {
-  const [from, setFrom] = useState('');
-  const [until, setUntil] = useState('');
+  const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('all');
+  const [period, setPeriod] = useState<SalesPeriod>({ from: '', until: '' });
+  const [periodError, setPeriodError] = useState('');
   const [showSale, setShowSale] = useState(Boolean(initialProduct));
-  const invalidDates = Boolean(from && until && from > until);
+  const { from, until } = period;
   const sales = useMemo(() => data.sales
-    .filter(sale => !invalidDates && (!from || sale.date >= from) && (!until || sale.date <= until))
-    .sort((a, b) => b.date.localeCompare(a.date)), [data.sales, from, invalidDates, until]);
+    .filter(sale => (!from || sale.date >= from) && (!until || sale.date <= until))
+    .sort((a, b) => b.date.localeCompare(a.date)), [data.sales, from, until]);
   const totals = useMemo(() => summarizeSales(sales), [sales]);
   const series = useMemo(() => monthlySales(sales), [sales]);
   const cards = [
@@ -35,16 +45,48 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
     if (await save({ ...data, sales: [...data.sales, sale] }, 'Venda registrada.')) setShowSale(false);
   }
 
+  function choosePeriod(choice: PeriodChoice) {
+    setPeriodChoice(choice);
+    setPeriodError('');
+    if (choice !== 'custom') setPeriod(salesPeriod(choice, today()));
+  }
+
+  function applyPeriod(values: FormData) {
+    const from = text(values, 'from');
+    const until = text(values, 'until');
+    if (!from || !until || from > until) {
+      setPeriodError('Escolha uma data final igual ou posterior à data inicial.');
+      return;
+    }
+    setPeriodError('');
+    setPeriod({ from, until });
+  }
+
   return <>
-    <PageTitle title="Visão geral" description="Acompanhe os resultados das suas vendas e da produção.">
-      <Button variant="primary" onClick={newPrice}><Plus /> Nova precificação</Button>
+    <PageTitle title="Visão geral" description="Veja quanto entrou, quanto saiu e quanto sobrou nas vendas registradas.">
+      <div className="row dashboard-actions">
+        <Button variant="primary" onClick={newPrice}><Plus /> Nova cotação</Button>
+        <Button onClick={() => setShowSale(!showSale)} aria-expanded={showSale}><Receipt /> {showSale ? 'Fechar venda' : 'Registrar venda'}</Button>
+      </div>
     </PageTitle>
-    <div className="row period-filter">
-      <Field label="De" type="date" value={from} onChange={event => setFrom(event.target.value)} />
-      <Field label="Até" type="date" value={until} onChange={event => setUntil(event.target.value)} />
-      <Button disabled={!from && !until} onClick={() => { setFrom(''); setUntil(''); }}>Limpar período</Button>
+    {showSale && <SaleForm data={data} initialProduct={initialProduct} busy={busy} onSave={addSale} />}
+    <div className="dashboard-period">
+      <Select label="Período das vendas" value={periodChoice} onChange={event => choosePeriod(event.target.value as PeriodChoice)}
+        options={periodOptions} />
+      <p className="dashboard-period-note" aria-live="polite">
+        {sales.length === 1 ? '1 venda' : `${sales.length} vendas`}
+        {from ? ` · ${displayDate(from)} a ${displayDate(until)}` : ''}
+      </p>
+      {periodChoice === 'custom' && <form className="dashboard-period-form" onSubmit={submitData(applyPeriod)}
+        onChange={() => setPeriodError('')}>
+        <div className="fields">
+          <Field label="Data inicial" name="from" type="date" defaultValue={from} required />
+          <Field label="Data final" name="until" type="date" defaultValue={until} required />
+        </div>
+        {periodError && <p className="status error" role="alert">{periodError}</p>}
+        <Submit>Aplicar período</Submit>
+      </form>}
     </div>
-    {invalidDates && <p role="alert" className="status error">A data inicial deve ser anterior ou igual à final.</p>}
     <div className="metrics">{cards.map(({ Icon, label, value, note }) => <article className="panel metric" key={label}>
       <span className="metric-icon"><Icon aria-hidden="true" /></span><p>{label}</p><strong>{money(value)}</strong><small>{note}</small>
     </article>)}</div>
@@ -59,10 +101,7 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
         <div><dt>Itens no catálogo</dt><dd>{data.products.length}</dd></div>
       </dl></section>
     </div>
-    <section className="panel"><div className="panel-head"><h2>Vendas registradas</h2>
-      <Button onClick={() => setShowSale(!showSale)} aria-expanded={showSale}><Plus /> {showSale ? 'Fechar formulário' : 'Registrar venda'}</Button>
-    </div>
-    {showSale && <SaleForm data={data} initialProduct={initialProduct} busy={busy} onSave={addSale} />}
+    <section className="panel"><h2>Vendas registradas</h2>
     <Table columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']} empty="Nenhuma venda registrada no período."
       items={sales} filter={from + '/' + until}
       cells={sale => [displayDate(sale.date), sale.name, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
@@ -76,12 +115,18 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
 function SaleForm({ data, initialProduct, busy, onSave }: {
   data: Data; initialProduct: Product | null; busy: boolean; onSave: (sale: Sale) => Promise<void>;
 }) {
+  const formPanel = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    formPanel.current?.scrollIntoView({ block: 'start' });
+    formPanel.current?.focus({ preventScroll: true });
+  }, []);
   const [selected, setSelected] = useState(initialProduct?.id ?? '');
   const product = data.products.find(x => x.id === selected);
-  return <form className="inline-form" onSubmit={submitData(form => onSave({
+  return <form className="panel sale-form" ref={formPanel} tabIndex={-1} aria-labelledby="sale-heading" onSubmit={submitData(form => onSave({
     id: crypto.randomUUID(), name: text(form, 'name'), date: text(form, 'date'), units: number(form, 'units'),
     revenue: number(form, 'revenue'), cost: number(form, 'cost'), fees: number(form, 'fees')
   }))}>
+    <h2 id="sale-heading">Registrar venda</h2>
     <Select label="Preencher pelo catálogo" name="product" value={selected} onChange={event => setSelected(event.target.value)}
       options={[{ id: '', name: 'Preenchimento manual' }, ...data.products]} />
     <div className="fields" key={selected}>
