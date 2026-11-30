@@ -20,6 +20,20 @@ test('mantém o identificador da foto ao recalcular e conserva canais e lotes di
   assert.equal(anotherChannel.products.length, 2);
 });
 
+test('preserva os dados para recalcular e aceita cotações salvas sem esses dados', () => {
+  const inputs: Product['inputs'] = {
+    printerId: 'creality', channelId: 'nuvemshop', minutes: 95,
+    materials: [{ grams: 100, purge: 0 }, { grams: 30, purge: 5 }],
+    labor: 0, packaging: 1, extras: 0, waste: 10, mode: 'margin', target: 55, discount: 5,
+    shop: { profile: { plan: 'essencial', days: 2, confirmed: true }, payment: 'card', additional: 1.2,
+      fixed: 0, externalConfirmed: false }
+  };
+  const products = [oldQuote, { ...oldQuote, id: 'nuvem', channel: 'Nuvemshop · Cartão', inputs }];
+  const restored = parseData(JSON.parse(JSON.stringify({ ...initial(), products })));
+  assert.equal(restored.products[0].inputs, undefined);
+  assert.deepEqual(restored.products[1].inputs, inputs);
+});
+
 test('atualiza o padrão antigo uma vez e respeita margens superiores ou ajustadas depois', () => {
   const legacy = initial();
   legacy.settings = { energy: 1, target: 50, profile: 'Pessoa física' };

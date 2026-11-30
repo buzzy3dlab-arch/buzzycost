@@ -15,6 +15,16 @@ export type PricingInput = {
   discount: number;
 };
 
+export function printingMinutes(hours: string, minutes: string) {
+  const h = Number(hours);
+  const m = Number(minutes);
+  if ((!hours && !minutes) || !Number.isInteger(h) || h < 0 || h > 1e9 ||
+      !Number.isInteger(m) || m < 0 || m > 59) {
+    throw new Error('Informe o tempo do lote. Use horas inteiras e de 0 a 59 minutos.');
+  }
+  return h * 60 + m;
+}
+
 export type PricingResult = ReturnType<typeof calculate>;
 
 const round = (value: number) => Math.round(value * 100 + 1e-9) / 100;

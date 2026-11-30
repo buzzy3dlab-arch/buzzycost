@@ -10,8 +10,24 @@ const profile = z.enum(['Pessoa física', 'Pessoa jurídica']);
 const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.check(z.positive()), estimated: z.boolean() });
 const filament = z.object({ id: text, name: text, price: amount, color: z.string().check(z.regex(/^#[0-9a-f]{6}$/i)) });
 const channel = z.object({ id: text, name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean() });
+const nuvemshop = z.object({ plan: z.enum(nuvemshopPlans),
+  days: z.union([z.literal(30), z.literal(14), z.literal(2)]), confirmed: z.boolean() });
+
+const quoteShop = z.object({ profile: nuvemshop,
+  payment: z.enum(['card', 'pix', 'boleto', 'external']),
+  additional: amount.check(z.lt(100)), fixed: amount, externalConfirmed: z.boolean() })
+  .check(z.refine(value => value.payment !== 'external' || value.profile.plan !== 'comeco'));
+
+const quoteInputs = z.object({
+  printerId: text, channelId: z.string().check(z.minLength(1), z.maxLength(167)),
+  minutes: z.int().check(z.gte(0), z.lte(60_000_000_059)),
+  materials: z.array(z.object({ grams: amount, purge: amount })).check(z.minLength(1), z.maxLength(32)),
+  labor: amount, packaging: amount, extras: amount, waste: amount.check(z.lte(100)),
+  mode: z.enum(['margin', 'markup']), target: amount.check(z.lte(10000)), discount: amount.check(z.lt(100)),
+  shop: z.optional(quoteShop)
+});
 const product = z.object({ id: text, name: text, channel: text, units, cost: amount, price: amount, fees: amount,
-  estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date });
+  estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date, inputs: z.optional(quoteInputs) });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date })
   .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
 const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
@@ -21,9 +37,6 @@ const movement = z.object({ id: text, filamentId: text, filamentName: text, date
 function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
   return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
 }
-
-const nuvemshop = z.object({ plan: z.enum(nuvemshopPlans),
-  days: z.union([z.literal(30), z.literal(14), z.literal(2)]), confirmed: z.boolean() });
 
 const schema = z.object({
   version: z.literal(1),
@@ -37,6 +50,7 @@ export type Printer = z.infer<typeof printer>;
 export type Filament = z.infer<typeof filament>;
 export type Channel = z.infer<typeof channel>;
 export type Product = z.infer<typeof product>;
+export type QuoteInputs = z.infer<typeof quoteInputs>;
 export type Sale = z.infer<typeof sale>;
 export type Movement = z.infer<typeof movement>;
 export type Profile = z.infer<typeof profile>;

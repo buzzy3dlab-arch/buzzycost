@@ -32,7 +32,9 @@ O material é cotado a R$ 130/kg para todas as cores. Informe o peso usado em pe
 
 ## Cotação rápida
 
-Preencha o nome, a quantidade, o tempo e o peso total do lote. Abra as opções para incluir mão de obra, embalagem, outras despesas, desconto ou material extra. O resultado mostra o preço sugerido, a sobra estimada e o menor preço por peça que cobre os custos e as taxas do lote. A descrição dos custos pode ser expandida.
+Preencha o nome, a quantidade, o tempo em horas e minutos e o peso total do lote. Abra as opções para incluir mão de obra, embalagem, outras despesas, desconto ou material extra. O resultado mostra o preço sugerido, a sobra estimada e o menor preço por peça que cobre os custos e as taxas do lote. Use **Copiar preço** para levar o valor por peça para a loja. Com desconto previsto, o botão copia o preço de tabela.
+
+As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Recalcular** para abrir a calculadora preenchida. Cotações anteriores recuperam os dados disponíveis, como o nome, a quantidade e o canal quando reconhecido. Informe o peso e o tempo uma vez para guardar a cotação completa.
 
 ## Nuvemshop
 

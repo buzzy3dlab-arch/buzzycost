@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, type PricingInput } from '../src/pricing.ts';
+import { calculate, printingMinutes, type PricingInput } from '../src/pricing.ts';
 import { csv, initial, parseData } from '../src/data.ts';
 
 const printer = { price: 3000, watts: 150, life: 5000 };
@@ -10,6 +10,15 @@ const base: PricingInput = {
   labor: 5, packaging: 1, extras: 0.5, waste: 0,
   fee: 10, fixed: 2, target: 50, mode: 'margin', discount: 20
 };
+
+test('aceita a duração do fatiador em horas e minutos inteiros', () => {
+  assert.equal(printingMinutes('1', '35'), 95);
+  assert.equal(printingMinutes('', '45'), 45);
+  assert.equal(printingMinutes('2', ''), 120);
+  for (const [hours, minutes] of [['', ''], ['1.5', '0'], ['0', '60'], ['-1', '10']]) {
+    assert.throws(() => printingMinutes(hours, minutes));
+  }
+});
 
 test('agrega cores, purga, tempo de máquina e embalagem do lote', () => {
   const result = calculate(base);

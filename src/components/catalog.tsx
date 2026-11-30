@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ImagePlus, Plus } from 'lucide-react';
+import { Calculator, ImagePlus, Plus } from 'lucide-react';
 import type { Data, Product } from '../data';
 import { money, searchKey } from '../format';
 import type { Save } from '../use-workspace';
@@ -9,8 +9,8 @@ import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Select } from './ui/form';
 
-export function Catalog({ data, busy, save, newPrice, openPhoto }: {
-  data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void;
+export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: {
+  data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => void;
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
@@ -22,7 +22,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto }: {
   const products = indexed.filter(({ product, key }) => key.includes(search) && (!activeChannel || activeChannel === product.channel))
     .map(({ product }) => product);
   return <>
-    <PageTitle title="Catálogo" description="Confira as cotações salvas automaticamente e adicione uma foto a cada produto.">
+    <PageTitle title="Catálogo" description="Encontre uma peça e use Recalcular para aproveitar os dados da cotação.">
       <Button variant="primary" onClick={newPrice}><Plus /> Nova cotação</Button>
     </PageTitle>
     <section className="panel">
@@ -47,6 +47,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto }: {
             <small>Sobra: {money(product.price - (product.cost + product.fees) / product.units)}</small>
           </div>,
           <div className="row catalog-actions">
+            <Button size="small" variant="primary" onClick={() => recalculate(product)}><Calculator /> Recalcular</Button>
             <Button size="small" onClick={() => openPhoto(product)}><ImagePlus /> Foto</Button>
             <Button size="small" disabled={busy} onClick={() => {
               if (window.confirm('Excluir esta cotação do catálogo?')) {

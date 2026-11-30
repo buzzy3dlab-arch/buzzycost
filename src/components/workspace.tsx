@@ -80,10 +80,12 @@ function Status({ model }: { model: ReturnType<typeof useWorkspace> }) {
 function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
   const [page, setPage] = useState<Page>('pricing');
   const [menu, setMenu] = useState(false);
+  const [repriceProduct, setRepriceProduct] = useState<Product | null>(null);
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const data = model.data!;
 
-  function navigate(next: Page) {
+  function navigate(next: Page, product: Product | null = null) {
+    setRepriceProduct(product);
     model.setStatus({ message: '' });
     setPage(next);
     setMenu(false);
@@ -119,8 +121,8 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
         <Status model={model} />
         {model.conflict && <Button onClick={model.reload} className="reload-button">Recarregar dados</Button>}
         {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} />}
-        {page === 'pricing' && <Pricing {...context} openPhoto={setPhotoProduct} showCatalog={() => { setPage('products'); window.scrollTo({ top: 0 }); }} />}
-        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} />}
+        {page === 'pricing' && <Pricing {...context} key={repriceProduct?.id ?? 'new'} repriceProduct={repriceProduct} openPhoto={setPhotoProduct} showCatalog={() => navigate('products')} />}
+        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} recalculate={product => navigate('pricing', product)} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} />}
