@@ -217,8 +217,16 @@ body {
 .quote-options > .panel-head { margin-top: .85rem; }
 
 .catalog-name small, .catalog-price small { color: var(--muted); }
-.catalog-price { display: grid; gap: .25rem; white-space: nowrap; }
+.catalog-price { display: grid; gap: .25rem; }
 .catalog-price strong { color: var(--accent); }
+.catalog-review-options { margin-bottom: 1rem; }
+.copy-quote-status { color: var(--muted); font-size: .8rem; }
+.copy-quote-status:empty { display: none; }
+.copy-quote-fallback { flex: 1 0 100%; }
+.copy-quote-fallback textarea {
+  width: 100%; min-width: 0; padding: .55rem .65rem; border: 1px solid var(--line);
+  border-radius: .45rem; background: #131313; color: inherit; resize: vertical;
+}
 
 @media (max-width: 700px) {
   .auth-layout { max-width: 28rem; grid-template-columns: minmax(0, 1fr); }
@@ -246,7 +254,7 @@ body {
   .dashboard-period-note { padding-bottom: 0; }
   .dashboard-period-form { margin-top: .45rem; }
   .catalog-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
-  .catalog-actions button { min-height: 2.4rem; }
+  .catalog-actions button { min-height: 2.4rem; white-space: normal; }
 }
 
 .nuvemshop-fees {

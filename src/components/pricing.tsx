@@ -3,10 +3,11 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Copy, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs } from '../data';
-import { FILAMENT_PRICE_PER_KG, registerQuote } from '../catalog';
+import { defaultDirect, FILAMENT_PRICE_PER_KG, makePricingInput, registerQuote } from '../catalog';
 import { decimal, money, text, today } from '../format';
-import { calculate, evaluateSale, printingMinutes, type PricingInput, type PricingResult } from '../pricing';
+import { calculate, evaluateSale, printingMinutes, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment } from '../nuvemshop';
+import { CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
 import type { Save } from '../use-workspace';
@@ -15,8 +16,6 @@ import { PageTitle, Tag } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
 type SaveState = { product: Product; status: 'saving' | 'saved' | 'retry' };
-
-const defaultDirect = { id: 'direct', name: 'Venda direta', fee: 0, fixed: 0, confirmed: false };
 
 const legacyShopPayments = new Map<string, NuvemshopPayment>([
   ['Nuvemshop · Cartão', 'card'], ['Nuvemshop · Pix', 'pix'], ['Nuvemshop · Boleto', 'boleto'],
@@ -76,6 +75,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const printer = data.printers.find(printer => printer.id === fields.printer);
   const [saveState, setSaveState] = useState<SaveState | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
+  const [quoteName, setQuoteName] = useState(repriceProduct?.name ?? '');
+  const nameInput = useRef<HTMLInputElement>(null);
   const shopProfileEdited = useRef(false);
 
   function resetActions() {
@@ -123,11 +124,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       waste: Number(fields.waste), target: Number(fields.target), discount: Number(fields.discount),
       shop: shop?.options
     };
-    const pricingInput: PricingInput = {
-      ...inputs, units, hours: inputs.minutes / 60, printer, energy: data.settings.energy,
-      materials: inputs.materials.map(material => ({ ...material, price: FILAMENT_PRICE_PER_KG })),
-      fee: channel.fee, fixed: channel.fixed
-    };
+    const pricingInput = makePricingInput(inputs, units, printer, data.settings.energy, channel);
     const result = calculate(pricingInput, data.settings.minimumMargin);
     return { inputs, pricingInput, result, units, channel, estimated: printer.estimated };
   }
@@ -223,13 +220,18 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               <Button variant="primary" onClick={() => void copyPrice(quote.result.unitList)}>
                 <Copy /> {quote.result.unitList > quote.result.unitSale ? 'Copiar preço de tabela' : 'Copiar preço'}
               </Button>
+              <CopyQuote name={quoteName} units={quote.units} unitPrice={quote.result.unitSale} onMissingName={() => {
+                nameInput.current?.focus();
+                setCopyStatus('Informe o nome da peça para copiar o orçamento.');
+              }} />
             </div>
             <p className="quote-feedback" aria-live="polite">{copyStatus}</p>
           </> : error ? <p className="status error" role="alert">{error}</p>
             : <p className="empty">Os valores aparecem assim que o peso, o tempo e o canal estiverem preenchidos.</p>}
         </section>
         <section className="panel pricing-save" aria-label="Salvar cotação" hidden={!quote}>
-          <Field label="Nome da peça" name="name" required maxLength={160} defaultValue={repriceProduct?.name} />
+          <Field label="Nome da peça" name="name" required maxLength={160} ref={nameInput} value={quoteName}
+            onChange={event => setQuoteName(event.target.value)} />
           <Submit busy={busy || !quote || saveState?.status === 'saved'}>
             {saveState?.status === 'saved' ? 'Salvo no catálogo'
               : saveState?.status === 'saving' ? 'Salvando…' : saveState?.status === 'retry' ? 'Tentar salvar' : 'Salvar no catálogo'}

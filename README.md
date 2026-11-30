@@ -42,7 +42,11 @@ O preço ideal e o preço de negociação mostram o lucro estimado em reais. Use
 
 Use **Copiar preço** para levar o valor por peça para a loja. Com desconto previsto, o botão copia o preço de tabela. Para guardar a cotação, informe o nome da peça e use **Salvar no catálogo**.
 
+Use **Copiar orçamento** na calculadora ou no catálogo para obter uma mensagem com nome da peça, quantidade, preço final por peça e total. Na calculadora, informe primeiro o nome da peça. Se houver desconto previsto, o orçamento usa o valor final.
+
 As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Recalcular** para abrir a calculadora preenchida. Cotações anteriores recuperam os dados disponíveis, como o nome, a quantidade e o canal quando reconhecido. Informe o peso e o tempo uma vez para guardar a cotação completa.
+
+Em **Catálogo → Revisar preços**, compare o preço salvo com o ideal calculado com os custos de impressão e as taxas atuais. A revisão preserva a meta e os custos específicos da cotação, com opção de aplicar a embalagem e o acabamento padrão quando configurados. A margem no preço salvo é comparada com a margem de negociação atual. Use **Recalcular** para levar os dados da revisão à calculadora e salvar se quiser atualizar o catálogo.
 
 ## Nuvemshop
 

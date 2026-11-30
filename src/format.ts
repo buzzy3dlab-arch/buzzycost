@@ -33,3 +33,13 @@ export async function download(name: string, content: string, type: string) {
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
+
+export function formatQuoteMessage(name: string, units: number, unitPrice: number) {
+  return [
+    'Orçamento Buzzy 3D Lab',
+    `Peça: ${name.trim().replace(/\s+/g, ' ')}`,
+    `Quantidade: ${units} ${units === 1 ? 'unidade' : 'unidades'}`,
+    `Valor por peça: ${money(unitPrice)}`,
+    `Total: ${money(units * unitPrice)}`
+  ].join('\n');
+}

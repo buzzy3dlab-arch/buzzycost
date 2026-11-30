@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { Calculator, ImagePlus, Plus } from 'lucide-react';
+import { reviewCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
-import { money, searchKey } from '../format';
+import { decimal, displayDate, money, searchKey } from '../format';
 import type { Save } from '../use-workspace';
+import { CopyQuote } from './copy-quote';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Select } from './ui/form';
@@ -14,18 +16,30 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
+  const [reviewPrices, setReviewPrices] = useState(false);
+  const [useDefaults, setUseDefaults] = useState(false);
   const channels = useMemo(() => [...new Set(data.products.map(product => product.channel))]
     .sort((a, b) => a.localeCompare(b, 'pt-BR')), [data.products]);
   const indexed = useMemo(() => data.products.slice().reverse().map(product => ({ product, key: searchKey(product.name) })), [data.products]);
   const search = searchKey(query.trim());
   const activeChannel = channels.length > 1 && channels.includes(channel) ? channel : '';
+  const hasCostDefaults = data.settings.defaultPackaging !== undefined || data.settings.defaultFinishing !== undefined;
   const products = indexed.filter(({ product, key }) => key.includes(search) && (!activeChannel || activeChannel === product.channel))
     .map(({ product }) => product);
   return <>
     <PageTitle title="Catálogo" description="Encontre uma peça e use Recalcular para aproveitar os dados da cotação.">
-      <Button variant="primary" onClick={newPrice}><Plus /> Nova cotação</Button>
+      <div className="row">
+        <Button disabled={!data.products.length} aria-expanded={reviewPrices}
+          onClick={() => setReviewPrices(current => !current)}>{reviewPrices ? 'Fechar revisão' : 'Revisar preços'}</Button>
+        <Button variant="primary" onClick={newPrice}><Plus /> Nova cotação</Button>
+      </div>
     </PageTitle>
     <section className="panel">
+      {reviewPrices && <div className="catalog-review-options">
+        <p>A revisão usa a energia, a impressora e as taxas cadastradas agora. Use Recalcular para ajustar e salvar um preço.</p>
+        {hasCostDefaults && <label className="check"><input type="checkbox" checked={useDefaults} onChange={event => setUseDefaults(event.target.checked)} />
+          Aplicar embalagem e acabamento padrão na revisão</label>}
+      </div>}
       <div className="row period-filter">
         <Field label="Buscar produto" type="search" value={query} onChange={event => setQuery(event.target.value)} />
         {channels.length > 1 && <Select label="Canal" value={activeChannel} onChange={event => setChannel(event.target.value)}
@@ -34,27 +48,43 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
       <Table columns={['Produto', 'Por peça', 'Ações']}
         empty={data.products.length ? 'Nenhum produto corresponde aos filtros.' : 'Nenhum produto salvo. Use a calculadora para adicionar ao catálogo.'}
         items={products} filter={JSON.stringify([search, activeChannel])}
-        cells={product => [
-          <div className="catalog-name">
-            <strong>{product.name}</strong>
-            <small>{product.channel} · {product.units} un.</small>
-            <div className="row">
-              {product.estimated && <Tag>Estimativa</Tag>}{product.taxPending && <Tag>Taxas não confirmadas</Tag>}
-            </div>
-          </div>,
-          <div className="catalog-price">
-            <strong>{money(product.price)}</strong>
-            <small>Sobra: {money(product.price - (product.cost + product.fees) / product.units)}</small>
-          </div>,
-          <div className="row catalog-actions">
-            <Button size="small" variant="primary" onClick={() => recalculate(product)}><Calculator /> Recalcular</Button>
-            <Button size="small" onClick={() => openPhoto(product)}><ImagePlus /> Foto</Button>
-            <Button size="small" disabled={busy} onClick={() => {
-              if (window.confirm('Excluir esta cotação do catálogo?')) {
-                void save({ ...data, products: data.products.filter(item => item.id !== product.id) }, 'Produto excluído.');
-              }
-            }}>Excluir</Button>
-          </div>]} />
+        cells={product => {
+          const review = reviewPrices ? reviewCatalogPrice(product, data, useDefaults) : undefined;
+          const current = review?.kind === 'ready' ? review : undefined;
+          const difference = current && Math.round((current.result.unitSale - product.price) * 100) / 100;
+          return [
+            <div className="catalog-name">
+              <strong>{product.name}</strong>
+              <small>{product.channel} · {product.units} un.</small>
+              <small>Precificado em {displayDate(product.date)}</small>
+              <div className="row">
+                {(current?.estimated ?? product.estimated) && <Tag>Estimativa</Tag>}
+                {(current?.taxPending ?? product.taxPending) && <Tag>Taxas não confirmadas</Tag>}
+              </div>
+            </div>,
+            <div className="catalog-price">
+              <strong>{reviewPrices && 'Salvo '}{money(product.price)}</strong>
+              {current ? <>
+                <span>Ideal hoje <strong>{money(current.result.unitSale)}</strong></span>
+                <small>{difference ? `Diferença ${difference > 0 ? '+' : ''}${money(difference)}` : 'Mesmo preço'}</small>
+                {current.savedSale.revenue > 0 && <small>Margem no preço salvo {decimal(current.savedSale.margin)}%</small>}
+                {!current.savedSale.meetsMargin && <div><Tag>Abaixo da margem de {decimal(current.result.minimumMargin)}%</Tag></div>}
+              </> : review?.kind === 'blocked' ? <small>{review.reason}</small>
+                : <small>Sobra: {money(product.price - (product.cost + product.fees) / product.units)}</small>}
+            </div>,
+            <div className="row catalog-actions">
+              <Button size="small" variant="primary" onClick={() => recalculate(current ? { ...product, inputs: current.inputs } : product)}>
+                <Calculator /> Recalcular
+              </Button>
+              <CopyQuote size="small" name={product.name} units={product.units} unitPrice={product.price} />
+              <Button size="small" onClick={() => openPhoto(product)}><ImagePlus /> Foto</Button>
+              <Button size="small" disabled={busy} onClick={() => {
+                if (window.confirm('Excluir esta cotação do catálogo?')) {
+                  void save({ ...data, products: data.products.filter(item => item.id !== product.id) }, 'Produto excluído.');
+                }
+              }}>Excluir</Button>
+            </div>];
+        }} />
     </section>
   </>;
 }
