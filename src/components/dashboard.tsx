@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, Percent, Plus, Receipt, Wallet } from 'lucide-react';
-import type { Data, Product, Sale } from '../data';
+import type { Data, Sale } from '../data';
 import { monthlySales, salesPeriod, summarizeSales, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
@@ -12,7 +12,7 @@ import { PageTitle, Table } from './ui/display';
 
 import SalesChart from './sales-chart';
 
-type Props = { data: Data; busy: boolean; save: Save; initialProduct: Product | null; newPrice: () => void };
+type Props = { data: Data; busy: boolean; save: Save; newPrice: () => void };
 
 type PeriodChoice = SalesPreset | 'custom';
 
@@ -23,11 +23,11 @@ const periodOptions: { id: PeriodChoice; name: string }[] = [
   { id: 'custom', name: 'Escolher datas' }
 ];
 
-export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props) {
+export function Dashboard({ data, busy, save, newPrice }: Props) {
   const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('all');
   const [period, setPeriod] = useState<SalesPeriod>({ from: '', until: '' });
   const [periodError, setPeriodError] = useState('');
-  const [showSale, setShowSale] = useState(Boolean(initialProduct));
+  const [showSale, setShowSale] = useState(false);
   const { from, until } = period;
   const sales = useMemo(() => data.sales
     .filter(sale => (!from || sale.date >= from) && (!until || sale.date <= until))
@@ -63,13 +63,13 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
   }
 
   return <>
-    <PageTitle title="Visão geral" description="Veja quanto entrou, quanto saiu e quanto sobrou nas vendas registradas.">
+    <PageTitle title="Vendas" description="Veja quanto entrou, quanto saiu e quanto sobrou nas vendas registradas.">
       <div className="row dashboard-actions">
         <Button variant="primary" onClick={newPrice}><Plus /> Nova cotação</Button>
         <Button onClick={() => setShowSale(!showSale)} aria-expanded={showSale}><Receipt /> {showSale ? 'Fechar venda' : 'Registrar venda'}</Button>
       </div>
     </PageTitle>
-    {showSale && <SaleForm data={data} initialProduct={initialProduct} busy={busy} onSave={addSale} />}
+    {showSale && <SaleForm data={data} busy={busy} onSave={addSale} />}
     <div className="dashboard-period">
       <Select label="Período das vendas" value={periodChoice} onChange={event => choosePeriod(event.target.value as PeriodChoice)}
         options={periodOptions} />
@@ -112,15 +112,15 @@ export function Dashboard({ data, busy, save, initialProduct, newPrice }: Props)
   </>;
 }
 
-function SaleForm({ data, initialProduct, busy, onSave }: {
-  data: Data; initialProduct: Product | null; busy: boolean; onSave: (sale: Sale) => Promise<void>;
+function SaleForm({ data, busy, onSave }: {
+  data: Data; busy: boolean; onSave: (sale: Sale) => Promise<void>;
 }) {
   const formPanel = useRef<HTMLFormElement>(null);
   useEffect(() => {
     formPanel.current?.scrollIntoView({ block: 'start' });
     formPanel.current?.focus({ preventScroll: true });
   }, []);
-  const [selected, setSelected] = useState(initialProduct?.id ?? '');
+  const [selected, setSelected] = useState('');
   const product = data.products.find(x => x.id === selected);
   return <form className="panel sale-form" ref={formPanel} tabIndex={-1} aria-labelledby="sale-heading" onSubmit={submitData(form => onSave({
     id: crypto.randomUUID(), name: text(form, 'name'), date: text(form, 'date'), units: number(form, 'units'),

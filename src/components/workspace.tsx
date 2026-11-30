@@ -2,11 +2,11 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, LayoutDashboard, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
+import { Calculator, Receipt, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Product } from '../data';
 import { text } from '../format';
 import { useWorkspace } from '../use-workspace';
-import { Dashboard } from './dashboard';
+import { Pricing } from './pricing';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
 import { Field, Submit, submitData } from './ui/form';
@@ -14,23 +14,23 @@ import { Field, Submit, submitData } from './ui/form';
 const sectionLoading = () => <p className="panel" role="status">Carregando seção…</p>;
 const ProductPhoto = dynamic(() => import('./product-photo').then(module => module.ProductPhoto));
 const Catalog = dynamic(() => import('./catalog').then(module => module.Catalog), { loading: sectionLoading });
-const Pricing = dynamic(() => import('./pricing').then(module => module.Pricing), { loading: sectionLoading });
+const Dashboard = dynamic(() => import('./dashboard').then(module => module.Dashboard), { loading: sectionLoading });
 const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
 
 const navigation = [
-  { key: 'dashboard', icon: LayoutDashboard, name: 'Visão geral' },
   { key: 'pricing', icon: Calculator, name: 'Calculadora' },
   { key: 'products', icon: Package, name: 'Catálogo' },
   { key: 'printers', icon: Printer, name: 'Impressoras' },
   { key: 'channels', icon: Percent, name: 'Canais de venda' },
-  { key: 'settings', icon: SettingsIcon, name: 'Configurações' }
+  { key: 'settings', icon: SettingsIcon, name: 'Configurações' },
+  { key: 'dashboard', icon: Receipt, name: 'Vendas' }
 ] as const;
 
 type Page = typeof navigation[number]['key'];
 
 const quickNavigation = navigation.filter(item =>
-  item.key === 'dashboard' || item.key === 'pricing' || item.key === 'products');
+  item.key === 'pricing' || item.key === 'products');
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return <div className={compact ? 'brand brand--compact' : 'brand'}>
@@ -78,15 +78,13 @@ function Status({ model }: { model: ReturnType<typeof useWorkspace> }) {
 }
 
 function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
-  const [page, setPage] = useState<Page>('dashboard');
+  const [page, setPage] = useState<Page>('pricing');
   const [menu, setMenu] = useState(false);
-  const [product, setProduct] = useState<Product | null>(null);
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const data = model.data!;
 
   function navigate(next: Page) {
     model.setStatus({ message: '' });
-    setProduct(null);
     setPage(next);
     setMenu(false);
     window.scrollTo({ top: 0 });
@@ -120,13 +118,9 @@ function Shell({ model }: { model: ReturnType<typeof useWorkspace> }) {
       <main className="content" id="main" tabIndex={-1}>
         <Status model={model} />
         {model.conflict && <Button onClick={model.reload} className="reload-button">Recarregar dados</Button>}
-        {page === 'dashboard' && <Dashboard {...context} initialProduct={product} newPrice={newPrice} />}
+        {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} />}
         {page === 'pricing' && <Pricing {...context} openPhoto={setPhotoProduct} showCatalog={() => { setPage('products'); window.scrollTo({ top: 0 }); }} />}
-        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} sell={item => {
-          setProduct(item);
-          setPage('dashboard');
-          window.scrollTo({ top: 0 });
-        }} />}
+        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} />}

@@ -9,8 +9,8 @@ import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Select } from './ui/form';
 
-export function Catalog({ data, busy, save, newPrice, sell, openPhoto }: {
-  data: Data; busy: boolean; save: Save; newPrice: () => void; sell: (product: Product) => void; openPhoto: (product: Product) => void;
+export function Catalog({ data, busy, save, newPrice, openPhoto }: {
+  data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void;
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
@@ -47,7 +47,6 @@ export function Catalog({ data, busy, save, newPrice, sell, openPhoto }: {
             <small>Sobra: {money(product.price - (product.cost + product.fees) / product.units)}</small>
           </div>,
           <div className="row catalog-actions">
-            <Button size="small" variant="primary" aria-label="Registrar venda" onClick={() => sell(product)}>Vender</Button>
             <Button size="small" onClick={() => openPhoto(product)}><ImagePlus /> Foto</Button>
             <Button size="small" disabled={busy} onClick={() => {
               if (window.confirm('Excluir esta cotação do catálogo?')) {

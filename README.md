@@ -4,6 +4,8 @@
 
 Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas e permite filtrar por período. O catálogo pode ser filtrado por nome e canal. Cada consulta salva automaticamente o preço, o custo e as taxas no catálogo. Recalcular com o mesmo nome, canal e quantidade atualiza a cotação anterior e conserva a foto. Para registrar uma venda a partir do catálogo, revise os valores preenchidos para o lote antes de salvar.
 
+A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
+
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
