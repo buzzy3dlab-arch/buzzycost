@@ -28,6 +28,10 @@ export function printingMinutes(hours: string, minutes: string) {
   return h * 60 + m;
 }
 
+export function profitPerPrintHour(lotProfit: number, printHours: number) {
+  return Number.isFinite(printHours) && printHours > 0 ? lotProfit / printHours : null;
+}
+
 export type PricingResult = ReturnType<typeof calculate>;
 
 const round = (value: number) => Math.round(value * 100 + 1e-9) / 100;

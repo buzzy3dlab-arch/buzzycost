@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, evaluateSale, printingMinutes, type PricingInput } from '../src/pricing.ts';
+import { calculate, evaluateSale, printingMinutes, profitPerPrintHour, type PricingInput } from '../src/pricing.ts';
 import { csv, initial, parseData } from '../src/data.ts';
 
 const printer = { price: 3000, watts: 150, life: 5000 };
@@ -63,6 +63,15 @@ test('usa o mesmo cálculo de taxas no preço ideal e na oferta digitada', () =>
   assert.equal(offer.unitProfit, quote.unitProfit);
   assert.equal(offer.margin, quote.margin);
   assert.equal(offer.fees, quote.fees);
+});
+
+test('calcula o lucro do lote por hora de impressão no preço ideal e na oferta', () => {
+  const quote = calculate(base);
+  const offer = evaluateSale(19.9, base.units, quote.cost, base, quote.minimumMargin);
+  assert.equal(profitPerPrintHour(quote.profit, base.hours)?.toFixed(2), '22.52');
+  assert.equal(profitPerPrintHour(offer.profit, base.hours)?.toFixed(2), '17.82');
+  assert.equal(profitPerPrintHour(-6, 0.5), -12);
+  assert.equal(profitPerPrintHour(20, 0), null);
 });
 
 test('markup incide sobre custo e absorve as taxas de canal', () => {

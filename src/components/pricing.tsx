@@ -5,7 +5,7 @@ import { Copy, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs } from '../data';
 import { defaultDirect, FILAMENT_PRICE_PER_KG, makePricingInput, registerQuote } from '../catalog';
 import { decimal, money, text, today } from '../format';
-import { calculate, evaluateSale, printingMinutes, type PricingResult } from '../pricing';
+import { calculate, evaluateSale, printingMinutes, profitPerPrintHour, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment } from '../nuvemshop';
 import { CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees } from './nuvemshop-fees';
@@ -140,6 +140,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const negotiationProfit = quote && negotiation != null
     ? evaluateSale(negotiation, quote.units, quote.result.cost, quote.channel, quote.result.minimumMargin).unitProfit
     : null;
+  const hourlyProfit = quote ? profitPerPrintHour(quote.result.profit, quote.pricingInput.hours) : null;
 
   async function saveQuote(form: FormData) {
     if (busy || !quote || saveState?.status === 'saving' || saveState?.status === 'saved') return;
@@ -168,6 +169,11 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     }
   }
 
+  function requestQuoteName() {
+    nameInput.current?.focus();
+    setCopyStatus('Informe o nome da peça para copiar o orçamento.');
+  }
+
   return <>
     <PageTitle title="Calculadora" description={repriceProduct
       ? restored ? 'Ajuste os dados da peça para atualizar o preço.' : 'Informe o peso e o tempo para recalcular esta peça.'
@@ -193,15 +199,17 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             options={[{ id: '', name: 'Selecione uma impressora' }, ...data.printers]} />}
         </section>
         <section className="panel quote" aria-label="Resultado da cotação">
-          <h2>Resultado por peça</h2>
+          <h2>Resultado da cotação</h2>
           {quote ? <>
             <div aria-live="polite" aria-atomic="true">
               <dl className="quote-key-values">
-                <div><dt>Custo de produção</dt><dd>{money(quote.result.unitCost)}</dd></div>
-                <div className="quote-price"><dt>Preço ideal</dt>
+                <div><dt>Custo de produção por peça</dt><dd>{money(quote.result.unitCost)}</dd></div>
+                <div className="quote-price"><dt>Preço ideal por peça</dt>
                   <dd>{money(quote.result.unitSale)}<small>Lucro estimado {money(quote.result.unitProfit)}</small></dd></div>
                 <div><dt>Pode baixar para</dt><dd>{negotiation == null ? '—' : money(negotiation)}
-                  {negotiationProfit !== null && <small>Lucro estimado {money(negotiationProfit)}</small>}</dd></div>
+                  {negotiationProfit !== null && <small>Por peça · lucro estimado {money(negotiationProfit)}</small>}</dd></div>
+                {hourlyProfit !== null && <div><dt>Lucro por hora de impressão</dt>
+                  <dd>{money(hourlyProfit)}/h<small>No preço ideal</small></dd></div>}
               </dl>
               <p className="quote-margin">{quote.result.negotiationUnit === null
                 ? `O preço ideal fica abaixo da margem de ${decimal(quote.result.minimumMargin)}% para negociar.`
@@ -212,7 +220,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               <p>Preço de tabela antes do desconto <strong>{money(quote.result.unitList)}</strong> por peça.</p>}
             <div className="row">{quote.estimated && <Tag>Custo estimado</Tag>}{!quote.channel.confirmed && <Tag>Taxas não confirmadas</Tag>}</div>
             <QuoteInsights input={quote.pricingInput} result={quote.result} channel={quote.channel}
-              direct={direct} shopRate={() => estimateShop().rate} />
+              direct={direct} shopRate={() => estimateShop().rate} quoteName={quoteName} onMissingName={requestQuoteName} />
             <details className="quote-options"><summary>Ver composição do preço</summary>
               <QuoteDetails result={quote.result} inputs={quote.inputs} units={quote.units} />
             </details>
@@ -220,10 +228,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               <Button variant="primary" onClick={() => void copyPrice(quote.result.unitList)}>
                 <Copy /> {quote.result.unitList > quote.result.unitSale ? 'Copiar preço de tabela' : 'Copiar preço'}
               </Button>
-              <CopyQuote name={quoteName} units={quote.units} unitPrice={quote.result.unitSale} onMissingName={() => {
-                nameInput.current?.focus();
-                setCopyStatus('Informe o nome da peça para copiar o orçamento.');
-              }} />
+              <CopyQuote name={quoteName} units={quote.units} unitPrice={quote.result.unitSale} onMissingName={requestQuoteName} />
             </div>
             <p className="quote-feedback" aria-live="polite">{copyStatus}</p>
           </> : error ? <p className="status error" role="alert">{error}</p>

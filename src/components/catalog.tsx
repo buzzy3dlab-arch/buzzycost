@@ -5,6 +5,7 @@ import { Calculator, ImagePlus, Plus } from 'lucide-react';
 import { reviewCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
+import { profitPerPrintHour } from '../pricing';
 import type { Save } from '../use-workspace';
 import { CopyQuote } from './copy-quote';
 import { Button } from './ui/button';
@@ -52,6 +53,9 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
           const review = reviewPrices ? reviewCatalogPrice(product, data, useDefaults) : undefined;
           const current = review?.kind === 'ready' ? review : undefined;
           const difference = current && Math.round((current.result.unitSale - product.price) * 100) / 100;
+          const savedProfit = product.price * product.units - product.cost - product.fees;
+          const hourlyProfit = review?.kind === 'blocked' ? null
+            : profitPerPrintHour(current?.savedSale.profit ?? savedProfit, (product.inputs?.minutes ?? 0) / 60);
           return [
             <div className="catalog-name">
               <strong>{product.name}</strong>
@@ -70,7 +74,8 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
                 {current.savedSale.revenue > 0 && <small>Margem no preço salvo {decimal(current.savedSale.margin)}%</small>}
                 {!current.savedSale.meetsMargin && <div><Tag>Abaixo da margem de {decimal(current.result.minimumMargin)}%</Tag></div>}
               </> : review?.kind === 'blocked' ? <small>{review.reason}</small>
-                : <small>Sobra: {money(product.price - (product.cost + product.fees) / product.units)}</small>}
+                : <small>Sobra: {money(savedProfit / product.units)}</small>}
+              {hourlyProfit !== null && <small>Lucro por hora no preço salvo {money(hourlyProfit)}/h</small>}
             </div>,
             <div className="row catalog-actions">
               <Button size="small" variant="primary" onClick={() => recalculate(current ? { ...product, inputs: current.inputs } : product)}>

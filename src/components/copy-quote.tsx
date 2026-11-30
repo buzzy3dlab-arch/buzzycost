@@ -5,8 +5,8 @@ import { Copy } from 'lucide-react';
 import { formatQuoteMessage } from '../format';
 import { Button } from './ui/button';
 
-export function CopyQuote({ name, units, unitPrice, onMissingName, size }: {
-  name: string; units: number; unitPrice: number; onMissingName?: () => void; size?: 'small';
+export function CopyQuote({ name, units, unitPrice, onMissingName, size, label = 'Copiar orçamento' }: {
+  name: string; units: number; unitPrice: number; onMissingName?: () => void; size?: 'small'; label?: string;
 }) {
   const [feedback, setFeedback] = useState<{ content: string; copied: boolean } | null>(null);
   const message = formatQuoteMessage(name, units, unitPrice);
@@ -26,7 +26,7 @@ export function CopyQuote({ name, units, unitPrice, onMissingName, size }: {
   }
 
   return <>
-    <Button size={size} onClick={() => void copy()}><Copy aria-hidden="true" /> Copiar orçamento</Button>
+    <Button size={size} onClick={() => void copy()}><Copy aria-hidden="true" /> {label}</Button>
     <span className="copy-quote-status" role="status">{current?.copied ? 'Orçamento copiado.' : ''}</span>
     {current && !current.copied && <label className="copy-quote-fallback">
       Orçamento para copiar

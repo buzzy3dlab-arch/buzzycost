@@ -38,11 +38,11 @@ Informe o peso total, o tempo em horas e minutos e o canal. A calculadora mostra
 
 Em **Configurações**, informe a embalagem e o acabamento padrão por peça. Os padrões começam em zero e entram nas novas cotações após configurar. Você pode ajustar esses dois valores em **Mais opções**. As cotações já salvas com dados de impressão recuperam os próprios custos.
 
-O preço ideal e o preço de negociação mostram o lucro estimado em reais. Use **Simular oferta** para conferir lucro e margem no preço final oferecido pelo cliente. **Comparar canais** mostra o preço ideal de Venda direta e Nuvemshop e o lucro se cobrar o mesmo valor nos dois. A comparação usa a oferta preenchida ou o preço ideal da cotação atual.
+O preço ideal e o preço de negociação mostram o lucro estimado em reais. O **lucro por hora de impressão** divide o lucro do lote pelo tempo de impressão, descontados os custos e as taxas. Ele aparece no resultado, na simulação de oferta e no catálogo quando a cotação tem um tempo maior que zero. Use **Simular oferta** para conferir lucro e margem no preço final oferecido pelo cliente. **Comparar canais** mostra o preço ideal de Venda direta e Nuvemshop e o lucro se cobrar o mesmo valor nos dois. A comparação usa a oferta preenchida ou o preço ideal da cotação atual.
 
 Use **Copiar preço** para levar o valor por peça para a loja. Com desconto previsto, o botão copia o preço de tabela. Para guardar a cotação, informe o nome da peça e use **Salvar no catálogo**.
 
-Use **Copiar orçamento** na calculadora ou no catálogo para obter uma mensagem com nome da peça, quantidade, preço final por peça e total. Na calculadora, informe primeiro o nome da peça. Se houver desconto previsto, o orçamento usa o valor final.
+Use **Copiar orçamento** na calculadora ou no catálogo para obter uma mensagem com nome da peça, quantidade, preço final por peça e total. Na calculadora, informe primeiro o nome da peça. Se houver desconto previsto, o orçamento usa o valor final. Em **Simular oferta**, use **Copiar orçamento da oferta** para mandar um orçamento com o preço digitado nessa simulação.
 
 As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Recalcular** para abrir a calculadora preenchida. Cotações anteriores recuperam os dados disponíveis, como o nome, a quantidade e o canal quando reconhecido. Informe o peso e o tempo uma vez para guardar a cotação completa.
 
