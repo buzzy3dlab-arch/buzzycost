@@ -32,13 +32,15 @@ O material é cotado a R$ 130/kg para todas as cores. Informe o peso usado em pe
 
 ## Cotação rápida
 
-Preencha o nome, a quantidade, o tempo em horas e minutos e o peso total do lote. Abra as opções para incluir mão de obra, embalagem, outras despesas, desconto ou material extra. O resultado mostra o preço sugerido, a sobra estimada e o menor preço por peça que cobre os custos e as taxas do lote. Use **Copiar preço** para levar o valor por peça para a loja. Com desconto previsto, o botão copia o preço de tabela.
+Informe o peso total, o tempo em horas e minutos e o canal. A calculadora mostra na hora o custo de produção, o preço ideal e o preço de negociação por peça. Por padrão, o preço de negociação preserva pelo menos 40% de margem após as taxas do canal. Ajuste esse percentual em **Configurações**. Use **Mais opções** para mudar a quantidade ou incluir mão de obra, embalagem, outros custos, desconto ou material extra.
+
+Use **Copiar preço** para levar o valor por peça para a loja. Com desconto previsto, o botão copia o preço de tabela. Para guardar a cotação, informe o nome da peça e use **Salvar no catálogo**.
 
 As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Recalcular** para abrir a calculadora preenchida. Cotações anteriores recuperam os dados disponíveis, como o nome, a quantidade e o canal quando reconhecido. Informe o peso e o tempo uma vez para guardar a cotação completa.
 
 ## Nuvemshop
 
-Na Calculadora, escolha **Venda direta** ou **Nuvemshop** em **Onde vai vender?**. A opção Nuvemshop calcula Pix, cartão e boleto do Nuvem Pago. O cartão começa com a referência do plano Começo em 30 dias. Abra **Plano da loja e taxas** para conferir o plano e, se oferecer parcelamento sem juros, informar a taxa extra da sua conta. O plano e o prazo escolhidos são salvos após calcular e salvar uma cotação Nuvemshop.
+Na Calculadora, escolha **Venda direta** ou **Nuvemshop** em **Onde vai vender?**. A opção Nuvemshop usa cartão por padrão. Em **Mais opções**, também é possível escolher Pix ou boleto. O cartão começa com a referência do plano Começo em 30 dias. Abra **Plano da loja e taxas** para conferir o plano e, se oferecer parcelamento sem juros, informar a taxa extra da sua conta. O plano e o prazo escolhidos são salvos ao guardar uma cotação Nuvemshop.
 
 Nos planos Essencial, Impulso e Escala, a opção de outro provedor soma o percentual da Nuvemshop às taxas que você informar. A tarifa fixa é cobrada uma vez por pedido. A cobrança de saque é por transferência e pode ser rateada em **Outros custos do lote**. As referências oficiais ficam disponíveis no formulário.
 

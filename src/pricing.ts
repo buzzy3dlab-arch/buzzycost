@@ -1,3 +1,5 @@
+export const DEFAULT_MINIMUM_MARGIN = 40;
+
 export type PricingInput = {
   units: number;
   hours: number;
@@ -30,14 +32,14 @@ export type PricingResult = ReturnType<typeof calculate>;
 const round = (value: number) => Math.round(value * 100 + 1e-9) / 100;
 const ceil = (value: number) => Math.ceil(value * 100 - 1e-9) / 100;
 
-export function calculate(input: PricingInput) {
+export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_MARGIN) {
   const { units, hours, materials, printer, energy, labor, packaging, extras, waste,
     fee, fixed, target, mode, discount } = input;
   const numbers = [hours, printer.price, printer.watts, energy, labor, packaging, extras,
-    waste, fee, fixed, target, discount, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
+    waste, fee, fixed, target, discount, minimumMargin, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
   if (!Number.isSafeInteger(units) || units < 1 || !Number.isFinite(printer.life) || printer.life <= 0 ||
       numbers.some(value => !Number.isFinite(value) || value < 0) ||
-      fee >= 100 || discount >= 100 || waste > 100 || !['margin', 'markup'].includes(mode)) {
+      fee >= 100 || discount >= 100 || waste > 100 || minimumMargin >= 100 || !['margin', 'markup'].includes(mode)) {
     throw new Error('Confira os valores informados e os limites dos percentuais.');
   }
   const material = materials.reduce((sum, m) => sum + (m.grams + m.purge) * m.price / 1000, 0);
@@ -82,5 +84,25 @@ export function calculate(input: PricingInput) {
     if (receipts - feesAt(receipts) + 1e-9 >= cost) high = mid;
     else low = mid + 1;
   }
-  return { ...result, breakEvenUnit: low / 100, unitProfit: profit / units };
+
+  const floorMargin = minimumMargin / 100;
+  const floorFactor = 1 - channelRate - floorMargin;
+  let negotiationUnit: number | null = null;
+  if (floorFactor > 0 && profit + 1e-9 >= revenue * floorMargin) {
+    // A rounded fee moves the theoretical limit by at most half a cent per order.
+    const rounding = channelRate ? 0.005 : 0;
+    negotiationUnit = Math.min(unitSale, ceil((cost + fixed + rounding) / floorFactor / units));
+    let candidate = ceil(Math.max(0, cost + fixed - rounding) / floorFactor / units);
+    for (let attempt = 0; candidate < negotiationUnit && attempt < 32; attempt++) {
+      const receipts = round(candidate * units);
+      const feesAtCandidate = feesAt(receipts);
+      if (receipts - feesAtCandidate - cost + 1e-9 >= receipts * floorMargin) {
+        negotiationUnit = candidate;
+        break;
+      }
+      // The fee cannot decrease, so no price before this threshold can meet the margin.
+      candidate = Math.max(round(candidate + 0.01), ceil((cost + feesAtCandidate) / (1 - floorMargin) / units));
+    }
+  }
+  return { ...result, breakEvenUnit: low / 100, unitProfit: profit / units, negotiationUnit, minimumMargin };
 }

@@ -3,6 +3,7 @@
 import { Download, Smartphone } from 'lucide-react';
 import { csv, parseData, type Data, type Profile } from '../data';
 import { csvMoney, download, number, text, today } from '../format';
+import { DEFAULT_MINIMUM_MARGIN } from '../pricing';
 import type { Notify, Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle } from './ui/display';
@@ -50,10 +51,12 @@ export function Settings({ data, busy, save, notify }: {
       <section className="panel"><h2>Padrões de precificação</h2>
         <form key={JSON.stringify(data.settings)} onSubmit={submitData(async values => {
           await save({ ...data, settings: { ...data.settings, energy: number(values, 'energy'), target: number(values, 'target'),
-            profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
+            minimumMargin: number(values, 'minimumMargin'), profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
         })}>
           <Numeric label="Energia (R$/kWh)" name="energy" value={data.settings.energy} />
           <Numeric label="Margem padrão (%)" name="target" value={data.settings.target} max={99.99} step={0.01} />
+          <Numeric label="Margem para negociar (%)" name="minimumMargin"
+            value={data.settings.minimumMargin ?? DEFAULT_MINIMUM_MARGIN} max={99.99} step={0.01} />
           <Select label="Perfil" name="profile" defaultValue={data.settings.profile} options={['Pessoa física', 'Pessoa jurídica'].map(name => ({ id: name, name }))} />
           <p>Inclua encargos aplicáveis na taxa do canal ou no custo do lote após confirmá-los.</p>
           <Submit busy={busy}>Salvar configurações</Submit>

@@ -1,3 +1,4 @@
+import type { ChangeEvent } from 'react';
 import { decimal, money } from '../format';
 import { nuvemshopPlanNames, nuvemshopPlans, nuvemshopPlansUrl, nuvemshopRate, nuvemshopRatesUrl,
   type NuvemshopDays, type NuvemshopPayment, type NuvemshopPlan, type NuvemshopProfile } from '../nuvemshop';
@@ -6,7 +7,12 @@ import { Field, Numeric, Select } from './ui/form';
 type Props = {
   profile: NuvemshopProfile;
   method: NuvemshopPayment;
-  saved?: { payment: NuvemshopPayment; additional: number; fixed: number; externalConfirmed: boolean };
+  installment: string;
+  externalPercent: string;
+  externalFixed: string;
+  externalConfirmed: boolean;
+  onInput: (event: ChangeEvent<HTMLInputElement>) => void;
+  onExternalConfirmed: (confirmed: boolean) => void;
   onMethod: (method: NuvemshopPayment) => void;
   onProfile: (profile: NuvemshopProfile) => void;
 };
@@ -19,9 +25,9 @@ const payments = [
 ];
 const payoutOptions = [30, 14, 2].map(days => ({ id: String(days), name: `${days} dias` }));
 
-export function NuvemshopFees({ profile, method, saved, onMethod, onProfile }: Props) {
+export function NuvemshopFees({ profile, method, installment, externalPercent, externalFixed,
+  externalConfirmed, onInput, onExternalConfirmed, onMethod, onProfile }: Props) {
   const rate = nuvemshopRate(profile, method);
-  const matching = saved?.payment === method ? saved : undefined;
   return <div className="nuvemshop-fees">
     <div className="fields">
       <Select label="Como o cliente vai pagar?" value={method}
@@ -35,10 +41,11 @@ export function NuvemshopFees({ profile, method, saved, onMethod, onProfile }: P
     </p>
     {method === 'external' && <>
       <div className="fields">
-        <Numeric label="Taxa do provedor (%)" name="external-percent" value={matching?.additional ?? ""} max={99.99} step={0.01} />
-        <Numeric label="Tarifa fixa do provedor (R$)" name="external-fixed" value={matching?.fixed ?? ""} step={0.01} />
+        <Numeric label="Taxa do provedor (%)" name="external-percent" value={externalPercent} onChange={onInput} max={99.99} step={0.01} />
+        <Numeric label="Tarifa fixa do provedor (R$)" name="external-fixed" value={externalFixed} onChange={onInput} step={0.01} />
       </div>
-      <label className="check"><input type="checkbox" name="external-confirmed" defaultChecked={matching?.externalConfirmed} /> Conferi as taxas do provedor e da loja</label>
+      <label className="check"><input type="checkbox" checked={externalConfirmed}
+        onChange={event => onExternalConfirmed(event.target.checked)} /> Conferi as taxas do provedor e da loja</label>
     </>}
     <details className="quote-options">
       <summary>Plano da loja e taxas</summary>
@@ -50,7 +57,8 @@ export function NuvemshopFees({ profile, method, saved, onMethod, onProfile }: P
             if (plan === 'comeco' && method === 'external') onMethod('card');
             onProfile({ ...profile, plan, confirmed: false });
           }} />
-        {method === 'card' && <Numeric label="Taxa extra do parcelamento (%)" name="installment" value={matching?.additional ?? 0} max={99.99} step={0.01} />}
+        {method === 'card' && <Numeric label="Taxa extra do parcelamento (%)" name="installment" value={installment}
+          onChange={onInput} max={99.99} step={0.01} required={false} />}
       </div>
       {method === 'card' && <p>Preencha a taxa extra só se a loja assumir o custo do parcelamento sem juros.</p>}
       {method === 'card' &&

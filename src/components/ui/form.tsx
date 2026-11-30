@@ -5,10 +5,12 @@ export function Field({ label, ...props }: ComponentProps<'input'> & { label: st
   return <label>{label}<input {...props} /></label>;
 }
 
-export function Numeric({ label, name, value = 0, min = 0, max = 1e9, step = 'any', required = true }: {
+export function Numeric({ label, name, value = 0, min = 0, max = 1e9, step = 'any', required = true, onChange }: {
   label: string; name: string; value?: number | string; min?: number; max?: number; step?: number | 'any'; required?: boolean;
+  onChange?: ComponentProps<'input'>['onChange'];
 }) {
-  return <Field label={label} name={name} defaultValue={value} type="number" inputMode={step === 1 ? "numeric" : "decimal"} required={required} min={min} max={max} step={step} />;
+  return <Field label={label} name={name} {...(onChange ? { value, onChange } : { defaultValue: value })}
+    type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} required={required} min={min} max={max} step={step} />;
 }
 
 export function Select({ label, options, ...props }: ComponentProps<'select'> & {

@@ -40,7 +40,9 @@ function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
 
 const schema = z.object({
   version: z.literal(1),
-  settings: z.object({ energy: amount, target: amount.check(z.lt(100)), profile, marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
+  settings: z.object({ energy: amount, target: amount.check(z.lt(100)),
+    minimumMargin: z.optional(amount.check(z.lt(100))), profile,
+    marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale), stock: z._default(records(movement), [])
 });

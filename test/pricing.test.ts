@@ -53,7 +53,26 @@ test('compensa o arredondamento da taxa em vendas de poucos centavos', () => {
   const result = calculate({ ...base, units: 1, hours: 0, materials: [], labor: 0, packaging: 0,
     extras: 0.011, fixed: 0, fee: 50, target: 40, discount: 0 });
   assert.equal(result.breakEvenUnit, 0.04);
+  assert.equal(result.negotiationUnit, 0.12);
   assert.ok(result.margin >= 40);
+});
+
+test('calcula o preço de negociação por peça sobre o total após desconto e taxas do pedido', () => {
+  const result = calculate(base);
+  assert.equal(result.negotiationUnit, 18);
+  assert.equal(result.minimumMargin, 40);
+  const finalTotal = result.negotiationUnit * base.units;
+  assert.ok((finalTotal - result.cost - (finalTotal * base.fee / 100 + base.fixed)) / finalTotal >= 0.4);
+  assert.ok(result.negotiationUnit < result.unitSale);
+  assert.ok(result.negotiationUnit > result.breakEvenUnit);
+  assert.equal(calculate(base, 45).negotiationUnit, 20);
+});
+
+test('mantém o preço ideal e omite o preço de negociação se ele não atinge a margem desejada', () => {
+  assert.equal(calculate({ ...base, target: 35 }).negotiationUnit, null);
+  assert.equal(calculate({ ...base, mode: 'markup', target: 25 }).negotiationUnit, null);
+  assert.equal(calculate({ ...base, fee: 62, target: 20 }).negotiationUnit, null);
+  assert.equal(calculate(base, 50).negotiationUnit, 22.5);
 });
 
 test('recusa percentuais inviáveis, custos negativos e quantidades inválidas', () => {
