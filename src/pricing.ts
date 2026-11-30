@@ -21,11 +21,13 @@ export type PricingInput = {
 export function printingMinutes(hours: string, minutes: string) {
   const h = Number(hours);
   const m = Number(minutes);
-  if ((!hours && !minutes) || !Number.isInteger(h) || h < 0 || h > 1e9 ||
+  if (!Number.isInteger(h) || h < 0 || h > 1e9 ||
       !Number.isInteger(m) || m < 0 || m > 59) {
     throw new Error('Informe o tempo do lote. Use horas inteiras e de 0 a 59 minutos.');
   }
-  return h * 60 + m;
+  const total = h * 60 + m;
+  if (total === 0) throw new Error('Informe pelo menos 1 minuto de impressão no lote.');
+  return total;
 }
 
 export function profitPerPrintHour(lotProfit: number, printHours: number) {
@@ -106,20 +108,21 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
   const floorMargin = minimumMargin / 100;
   const floorFactor = 1 - channelRate - floorMargin;
   let negotiationUnit: number | null = null;
-  if (floorFactor > 0 && profit + 1e-9 >= revenue * floorMargin) {
-    // A rounded fee moves the theoretical limit by at most half a cent per order.
+  if (floorFactor > 0 && revenue > 0 && profit + 1e-9 >= revenue * minimumMargin / 100) {
+    // Above this bound, even a fee rounded up by half a cent preserves the margin.
     const rounding = channelRate ? 0.005 : 0;
-    negotiationUnit = Math.min(unitSale, ceil((cost + fixed + rounding) / floorFactor / units));
-    let candidate = ceil(Math.max(0, cost + fixed - rounding) / floorFactor / units);
-    for (let attempt = 0; candidate < negotiationUnit && attempt < 32; attempt++) {
-      const receipts = round(candidate * units);
-      const feesAtCandidate = feesAt(receipts, channelRate, fixed);
-      if (receipts - feesAtCandidate - cost + 1e-9 >= receipts * floorMargin) {
-        negotiationUnit = candidate;
-        break;
+    const guaranteedCents = Math.max(1, Math.round(ceil((cost + fixed + rounding) / floorFactor / units) * 100));
+    const idealCents = Math.round(unitSale * 100);
+    if (guaranteedCents <= idealCents + 32) {
+      const earliestCents = Math.round(ceil(Math.max(0, cost + fixed - rounding) / floorFactor / units) * 100);
+      const scanLimit = Math.max(1, earliestCents, guaranteedCents - 32);
+      let floorCents = guaranteedCents;
+      // A fee rounding up can drop the margin at the next cent. Search down until the first gap.
+      for (let candidate = guaranteedCents - 1; candidate >= scanLimit; candidate--) {
+        if (!evaluateSale(candidate / 100, units, cost, input, minimumMargin).meetsMargin) break;
+        floorCents = candidate;
       }
-      // The fee cannot decrease, so no price before this threshold can meet the margin.
-      candidate = Math.max(round(candidate + 0.01), ceil((cost + feesAtCandidate) / (1 - floorMargin) / units));
+      if (floorCents <= idealCents) negotiationUnit = floorCents / 100;
     }
   }
   return { ...result, breakEvenUnit: low / 100, unitProfit: profit / units, negotiationUnit, minimumMargin };

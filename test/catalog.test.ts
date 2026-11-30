@@ -43,6 +43,10 @@ test('revisa a margem no preço salvo com energia e taxas atuais, sem alterar a 
   assert.equal(revision.savedSale.margin.toFixed(2), '30.50');
   assert.equal(revision.savedSale.meetsMargin, false);
   assert.equal(revision.taxPending, false);
+  const missingTime = { ...stored, inputs: { ...savedInputs, minutes: 0 } };
+  assert.deepEqual(reviewCatalogPrice(missingTime, data), {
+    kind: 'blocked', reason: 'Informe o tempo de impressão em Recalcular.'
+  });
   const withDefaults = reviewCatalogPrice(stored, data, true);
   assert.equal(withDefaults.kind, 'ready');
   assert.equal(withDefaults.result.cost.toFixed(2), '30.80');

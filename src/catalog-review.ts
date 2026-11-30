@@ -6,6 +6,7 @@ import { calculate, evaluateSale } from './pricing';
 export function reviewCatalogPrice(product: Product, data: Data, useCurrentDefaults = false) {
   const saved = product.inputs;
   if (!saved) return { kind: 'blocked', reason: 'Informe peso e tempo em Recalcular.' } as const;
+  if (saved.minutes === 0) return { kind: 'blocked', reason: 'Informe o tempo de impressão em Recalcular.' } as const;
 
   const printer = data.printers.find(item => item.id === saved.printerId);
   if (!printer) return { kind: 'blocked', reason: 'Selecione uma impressora em Recalcular.' } as const;

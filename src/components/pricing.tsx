@@ -108,6 +108,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   function estimate() {
     if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !fields.target ||
         (!fields.hours && !fields.minutes)) return null;
+    const minutes = printingMinutes(fields.hours, fields.minutes);
     const shop = activeChannel === 'nuvemshop' ? estimateShop() : undefined;
     const channel = shop ? shop.rate
       : activeChannel === 'direct' ? direct : data.channels.find(item => `custom:${item.id}` === activeChannel);
@@ -116,7 +117,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     if (units > 1e6 || Number(fields.target) > 10000) throw new Error('Confira os limites da quantidade e da meta em Mais opções.');
     const inputs: QuoteInputs = {
       printerId: printer.id, channelId: activeChannel,
-      minutes: printingMinutes(fields.hours, fields.minutes),
+      minutes,
       materials: rows.map(id => ({ grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0) })),
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
       labor: Number(fields.labor), packaging: Number(fields.packaging), finishing: Number(fields.finishing),
@@ -212,8 +213,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                   <dd>{money(hourlyProfit)}/h<small>No preço ideal</small></dd></div>}
               </dl>
               <p className="quote-margin">{quote.result.negotiationUnit === null
-                ? `O preço ideal fica abaixo da margem de ${decimal(quote.result.minimumMargin)}% para negociar.`
-                : `Esse valor preserva pelo menos ${decimal(quote.result.minimumMargin)}% de margem, já com as taxas.`}</p>
+                ? `Sem faixa de negociação para a margem de ${decimal(quote.result.minimumMargin)}%.`
+                : `A partir desse valor, a margem é de pelo menos ${decimal(quote.result.minimumMargin)}%, já com as taxas.`}</p>
             </div>
             <p>{quote.channel.name} · {quote.units} {quote.units === 1 ? 'peça' : 'peças'} · {feeLabel(quote.channel)} por pedido</p>
             {quote.result.unitList > quote.result.unitSale &&

@@ -34,7 +34,7 @@ O material é cotado a R$ 130/kg para todas as cores. Informe o peso usado em pe
 
 ## Cotação rápida
 
-Informe o peso total, o tempo em horas e minutos e o canal. A calculadora mostra na hora o custo de produção, o preço ideal e o preço de negociação por peça. Por padrão, o preço de negociação preserva pelo menos 40% de margem após as taxas do canal. Ajuste esse percentual em **Configurações**. Use **Mais opções** para mudar a quantidade ou incluir mão de obra, embalagem, outros custos, desconto ou material extra.
+Informe o peso total, o tempo em horas e minutos e o canal. O lote precisa ter pelo menos um minuto de impressão. A calculadora mostra na hora o custo de produção, o preço ideal e o preço de negociação por peça. Por padrão, a margem fica em pelo menos 40% a partir do preço de negociação, incluindo as taxas do canal e seu arredondamento. Ajuste esse percentual em **Configurações**. Use **Mais opções** para mudar a quantidade ou incluir mão de obra, embalagem, outros custos, desconto ou material extra.
 
 Em **Configurações**, informe a embalagem e o acabamento padrão por peça. Os padrões começam em zero e entram nas novas cotações após configurar. Você pode ajustar esses dois valores em **Mais opções**. As cotações já salvas com dados de impressão recuperam os próprios custos.
 

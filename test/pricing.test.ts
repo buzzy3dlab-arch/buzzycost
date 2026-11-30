@@ -14,9 +14,16 @@ const base: PricingInput = {
 test('aceita a duração do fatiador em horas e minutos inteiros', () => {
   assert.equal(printingMinutes('1', '35'), 95);
   assert.equal(printingMinutes('', '45'), 45);
+  assert.equal(printingMinutes('0', '1'), 1);
   assert.equal(printingMinutes('2', ''), 120);
   for (const [hours, minutes] of [['', ''], ['1.5', '0'], ['0', '60'], ['-1', '10']]) {
     assert.throws(() => printingMinutes(hours, minutes));
+  }
+});
+
+test('exige um tempo de impressão maior que zero', () => {
+  for (const [hours, minutes] of [['0', ''], ['', '0'], ['0', '0']]) {
+    assert.throws(() => printingMinutes(hours, minutes), /pelo menos 1 minuto/);
   }
 });
 
@@ -91,8 +98,20 @@ test('compensa o arredondamento da taxa em vendas de poucos centavos', () => {
   const result = calculate({ ...base, units: 1, hours: 0, materials: [], labor: 0, packaging: 0,
     extras: 0.011, fixed: 0, fee: 50, target: 40, discount: 0 });
   assert.equal(result.breakEvenUnit, 0.04);
-  assert.equal(result.negotiationUnit, 0.12);
+  assert.equal(result.negotiationUnit, 0.16);
   assert.ok(result.margin >= 40);
+});
+
+test('sugere o preço acima do último centavo que derruba a margem no cartão', () => {
+  const input = { ...base, units: 1, hours: 1, materials: [{ grams: 21, purge: 0, price: 130 }],
+    labor: 0, packaging: 0, extras: 0, fee: 4.69, fixed: 0.35, target: 55, discount: 0 };
+  const result = calculate(input, 40);
+  assert.equal(evaluateSale(6.92, input.units, result.cost, input, 40).meetsMargin, true);
+  assert.equal(evaluateSale(6.93, input.units, result.cost, input, 40).meetsMargin, false);
+  assert.equal(result.negotiationUnit, 6.94);
+  for (let cents = 694; cents <= Math.round(result.unitSale * 100) + 200; cents++) {
+    assert.ok(evaluateSale(cents / 100, input.units, result.cost, input, 40).meetsMargin);
+  }
 });
 
 test('calcula o preço de negociação por peça sobre o total após desconto e taxas do pedido', () => {
