@@ -71,7 +71,7 @@ export function Settings({ data, busy, save, notify, installApp }: {
         </form>
       </section>
       <section className="panel"><h2>Exportação e backup</h2>
-        <p>Baixe os registros em CSV ou conserve uma cópia da base completa em JSON.</p>
+        <p>O backup em JSON inclui cadastros, preços, vendas e configurações. As fotos ficam armazenadas separadamente na sua conta.</p>
         <div className="row">
           <Button onClick={exportSales}><Download /> Vendas CSV</Button>
           <Button onClick={exportCatalog}><Download /> Catálogo CSV</Button>
@@ -79,7 +79,7 @@ export function Settings({ data, busy, save, notify, installApp }: {
         </div>
         <form className="section" onSubmit={submitData(restore)}>
           <Field label="Restaurar backup" type="file" name="backup" accept=".json,application/json" required />
-          <p>A restauração substitui os cadastros, as configurações e as vendas. As fotos ficam salvas na conta e são associadas ao produto pelo seu identificador.</p>
+          <p>A restauração substitui os cadastros, as configurações e as vendas. As fotos existentes na conta continuam associadas ao identificador de cada produto.</p>
           <Submit busy={busy}>Restaurar dados</Submit>
         </form>
       </section>

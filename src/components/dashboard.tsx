@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, Percent, Plus, Receipt, Wallet } from 'lucide-react';
-import type { Data, Sale } from '../data';
+import type { Data, Product, Sale } from '../data';
 import { monthlySales, salesPeriod, summarizeSales, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
@@ -129,14 +129,35 @@ function SaleForm({ data, busy, onSave }: {
     <h2 id="sale-heading">Registrar venda</h2>
     <Select label="Preencher pelo catálogo" name="product" value={selected} onChange={event => setSelected(event.target.value)}
       options={[{ id: '', name: 'Preenchimento manual' }, ...data.products]} />
-    <div className="fields" key={selected}>
-      <Field label="Produto" name="name" required maxLength={160} defaultValue={product?.name} />
-      <Field label="Data" name="date" type="date" defaultValue={today()} required />
-      <Numeric label="Unidades vendidas" name="units" value={product?.units ?? 1} min={1} max={1e6} step={1} />
-      <Numeric label="Receita total (R$)" name="revenue" step={0.01} value={csvMoney((product?.price ?? 0) * (product?.units ?? 1))} />
-      <Numeric label="Custo total (R$)" name="cost" step={0.01} value={csvMoney(product?.cost ?? 0)} />
-      <Numeric label="Taxas totais (R$)" name="fees" step={0.01} value={csvMoney(product?.fees ?? 0)} />
-    </div>
+    <SaleFields key={selected} product={product} />
     <Submit busy={busy}>Salvar venda</Submit>
   </form>;
+}
+
+function SaleFields({ product }: { product?: Product }) {
+  const [units, setUnits] = useState(String(product?.units ?? 1));
+  const [revenue, setRevenue] = useState<string>();
+  const [cost, setCost] = useState<string>();
+  const [fees, setFees] = useState<string>();
+  const quantity = Number(units);
+  const changedQuantity = product !== undefined && quantity !== product.units;
+
+  return <>
+    <div className="fields">
+      <Field label="Produto" name="name" required maxLength={160} defaultValue={product?.name} />
+      <Field label="Data" name="date" type="date" defaultValue={today()} required />
+      <Numeric label="Unidades vendidas" name="units" value={units} min={1} max={1e6} step={1}
+        onChange={event => {
+          setUnits(event.target.value);
+          if (product) setFees(undefined);
+        }} />
+      <Numeric label="Receita total (R$)" name="revenue" step={0.01}
+        value={revenue ?? csvMoney((product?.price ?? 0) * quantity)} onChange={event => setRevenue(event.target.value)} />
+      <Numeric label="Custo total (R$)" name="cost" step={0.01}
+        value={cost ?? csvMoney(product ? product.cost / product.units * quantity : 0)} onChange={event => setCost(event.target.value)} />
+      <Numeric label="Taxas totais (R$)" name="fees" step={0.01}
+        value={fees ?? (changedQuantity ? '' : csvMoney(product?.fees ?? 0))} onChange={event => setFees(event.target.value)} />
+    </div>
+    {changedQuantity && <p aria-live="polite">Informe as taxas do pedido para a nova quantidade. Confira os totais antes de salvar.</p>}
+  </>;
 }

@@ -46,7 +46,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
         {channels.length > 1 && <Select label="Canal" value={activeChannel} onChange={event => setChannel(event.target.value)}
           options={[{ id: '', name: 'Todos os canais' }, ...channels.map(name => ({ id: name, name }))]} />}
       </div>
-      <Table columns={['Produto', 'Por peça', 'Ações']}
+      <Table cardsOnMobile columns={['Produto', 'Por peça', 'Ações']}
         empty={data.products.length ? 'Nenhum produto corresponde aos filtros.' : 'Nenhum produto salvo. Use a calculadora para adicionar ao catálogo.'}
         items={products} filter={JSON.stringify([search, activeChannel])}
         cells={product => {
@@ -83,7 +83,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
               </Button>
               <CopyQuote size="small" name={product.name} units={product.units} unitPrice={product.price} />
               <Button size="small" onClick={() => openPhoto(product)}><ImagePlus /> Foto</Button>
-              <Button size="small" disabled={busy} onClick={() => {
+              <Button className="catalog-delete" size="small" disabled={busy} onClick={() => {
                 if (window.confirm('Excluir esta cotação do catálogo?')) {
                   void save({ ...data, products: data.products.filter(item => item.id !== product.id) }, 'Produto excluído.');
                 }

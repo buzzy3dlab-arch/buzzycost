@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, Receipt, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
+import { Calculator, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Product } from '../data';
 import { text } from '../format';
 import { useWorkspace } from '../use-workspace';
@@ -74,6 +74,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
 export function Workspace() {
   const model = useWorkspace();
   const installApp = useInstallApp();
+  const [showPassword, setShowPassword] = useState(false);
   return model.data
     ? <Shell key={model.userId ?? 'demo'} model={model} installApp={installApp} />
     : <main className="auth"><div className="auth-layout">
@@ -89,10 +90,18 @@ export function Workspace() {
           <Button onClick={model.reload}>Tentar novamente</Button>
           <Button onClick={() => void model.logout()} disabled={model.busy}>Sair</Button>
         </div> : model.configured ? <form onSubmit={submitData(async values => {
+          setShowPassword(false);
           await model.login(text(values, 'email'), String(values.get('password') ?? ''));
         })}>
           <Field label="E-mail" name="email" type="email" autoComplete="email" required />
-          <Field label="Senha" name="password" type="password" autoComplete="current-password" required />
+          <div className="password-field">
+            <Field id="login-password" label="Senha" name="password" type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password" required />
+            <Button aria-controls="login-password" onClick={() => setShowPassword(current => !current)}>
+              {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              {showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+            </Button>
+          </div>
           <Submit busy={model.busy}>Entrar</Submit>
         </form> : <>
           <p>Configure o Supabase para persistir os dados. A demonstração usa dados temporários.</p>
@@ -109,12 +118,17 @@ function Status({ model }: { model: ReturnType<typeof useWorkspace> }) {
 function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; installApp?: () => Promise<void> }) {
   const [page, setPage] = useState<Page>('pricing');
   const [menu, setMenu] = useState(false);
-  const [repriceProduct, setRepriceProduct] = useState<Product | null>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const [quote, setQuote] = useState<{ version: number; product: Product | null }>({ version: 0, product: null });
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const data = model.data!;
 
-  function navigate(next: Page, product: Product | null = null) {
-    setRepriceProduct(product);
+  useEffect(() => {
+    if (menu) sidebar.current?.querySelector<HTMLButtonElement>('button[aria-current]')?.focus({ preventScroll: true });
+  }, [menu]);
+
+  function navigate(next: Page) {
     model.setStatus({ message: '' });
     setPage(next);
     setMenu(false);
@@ -126,19 +140,29 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     if (!menu) window.scrollTo({ top: 0 });
   }
 
-  const newPrice = () => navigate('pricing');
+  function startQuote(product: Product | null) {
+    setQuote(current => ({ version: current.version + 1, product }));
+    navigate('pricing');
+  }
+
+  const newPrice = () => startQuote(null);
   const context = { data, busy: model.busy || model.conflict, save: model.save, notify: model.setStatus };
 
   return <div className="shell">
     <a href="#main" className="skip-link">Ir para o conteúdo</a>
-    <aside className={menu ? 'sidebar open' : 'sidebar'} id="sidebar">
+    <aside ref={sidebar} className={menu ? 'sidebar open' : 'sidebar'} id="sidebar"
+      onKeyDown={event => {
+        if (event.key === 'Escape' && menu) {
+          setMenu(false);
+          menuButton.current?.focus();
+        }
+      }}>
       <Brand />
       <nav aria-label="Menu principal">{navigation.map(({ key, icon: Icon, name }) => <Button key={key}
         onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}</nav>
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <Button className="mobile" aria-expanded={menu} aria-controls="sidebar" onClick={toggleMenu}><Menu /> Menu</Button>
         <Brand compact />
         <div className="row">
           <Tag neutral>{model.userId ? 'Conta conectada' : 'Sessão temporária'}</Tag>
@@ -149,8 +173,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         <Status model={model} />
         {model.conflict && <Button onClick={model.reload} className="reload-button">Recarregar dados</Button>}
         {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} />}
-        {page === 'pricing' && <Pricing {...context} key={repriceProduct?.id ?? 'new'} repriceProduct={repriceProduct} openPhoto={setPhotoProduct} showCatalog={() => navigate('products')} />}
-        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} recalculate={product => navigate('pricing', product)} />}
+        <div hidden={page !== 'pricing'}>
+          <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
+            openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
+            showPrinters={() => navigate('printers')} newPrice={newPrice} />
+        </div>
+        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} recalculate={startQuote} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} />}
@@ -161,7 +189,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     <nav className="mobile-tabs" aria-label="Atalhos">
       {quickNavigation.map(({ key, icon: Icon, name }) => <Button key={key}
         onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}
-      <Button aria-expanded={menu} aria-controls="sidebar" onClick={toggleMenu}><Menu aria-hidden="true" />Mais</Button>
+      <Button ref={menuButton} aria-expanded={menu} aria-controls="sidebar" onClick={toggleMenu}><Menu aria-hidden="true" />Mais</Button>
     </nav>
   </div>;
 }

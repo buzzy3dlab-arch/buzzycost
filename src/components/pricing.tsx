@@ -6,16 +6,16 @@ import type { Data, Product, QuoteInputs } from '../data';
 import { defaultDirect, FILAMENT_PRICE_PER_KG, makePricingInput, registerQuote } from '../catalog';
 import { decimal, money, text, today } from '../format';
 import { calculate, evaluateSale, printingMinutes, profitPerPrintHour, type PricingResult } from '../pricing';
-import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment } from '../nuvemshop';
+import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import { CopyQuote } from './copy-quote';
-import { feeLabel, NuvemshopFees } from './nuvemshop-fees';
+import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
-type SaveState = { product: Product; status: 'saving' | 'saved' | 'retry' };
+type SaveState = { product: Product; snapshot: string; status: 'saving' | 'saved' | 'retry' };
 
 const legacyShopPayments = new Map<string, NuvemshopPayment>([
   ['Nuvemshop · Cartão', 'card'], ['Nuvemshop · Pix', 'pix'], ['Nuvemshop · Boleto', 'boleto'],
@@ -25,9 +25,9 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
 
-export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct }: {
+export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, newPrice }: {
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
-  repriceProduct: Product | null;
+  repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
 }) {
   const restored = repriceProduct?.inputs;
   const restoredShop = restored?.shop;
@@ -42,22 +42,24 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       : legacyPayment ? 'nuvemshop' : matchingChannel ? `custom:${matchingChannel.id}` : ''
   );
   const [where, setWhere] = useState(initialWhere);
-  const [shopProfile, setShopProfile] = useState(restoredShop?.profile ?? currentShop);
-  const [shopPayment, setShopPayment] = useState<NuvemshopPayment>(
+  const [editedShopProfile, setShopProfile] = useState<NuvemshopProfile | null>(null);
+  const shopProfile = editedShopProfile ?? restoredShop?.profile ?? currentShop;
+  const [selectedPayment, setShopPayment] = useState<NuvemshopPayment>(
     restoredShop?.payment ?? (initialWhere === 'nuvemshop' ? legacyPayment : undefined) ?? 'card'
   );
+  const shopPayment = selectedPayment === 'external' && shopProfile.plan === 'comeco' ? 'card' : selectedPayment;
   const [rows, setRows] = useState(() => (restored?.materials ?? [{ grams: '', purge: 0 }])
     .map((_, index) => String(index)));
   const [fields, setFields] = useState<Record<string, string>>(() => ({
     units: String(repriceProduct?.units ?? 1),
     hours: restored ? String(Math.floor(restored.minutes / 60)) : '',
     minutes: restored ? String(restored.minutes % 60) : '',
-    printer: restored?.printerId ?? data.printers[0]?.id ?? '',
+    ...(restored && { printer: restored.printerId }),
     labor: String(restored?.labor ?? 0),
-    packaging: String(restored?.packaging ?? data.settings.defaultPackaging ?? 0),
-    finishing: String((restored ? restored.finishing : data.settings.defaultFinishing) ?? 0),
+    ...(restored && { packaging: String(restored.packaging), finishing: String(restored.finishing ?? 0),
+      target: String(restored.target) }),
     extras: String(restored?.extras ?? 0), waste: String(restored?.waste ?? 0),
-    mode: restored?.mode ?? 'margin', target: String(restored?.target ?? data.settings.target),
+    mode: restored?.mode ?? 'margin',
     discount: String(restored?.discount ?? 0),
     installment: String(restoredShop?.payment === 'card' ? restoredShop.additional : 0),
     'external-percent': restoredShop?.payment === 'external' ? String(restoredShop.additional) : '',
@@ -72,12 +74,16 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       id: `custom:${item.id}`, name: item.name === 'Nuvemshop' ? 'Nuvemshop (personalizado)' : item.name
     }))];
   const activeChannel = channels.some(channel => channel.id === where) ? where : '';
-  const printer = data.printers.find(printer => printer.id === fields.printer);
-  const [saveState, setSaveState] = useState<SaveState | null>(null);
+  const printerId = fields.printer ?? data.printers[0]?.id ?? '';
+  const printer = data.printers.find(printer => printer.id === printerId);
+  const defaults: Record<string, string> = {
+    printer: printerId, target: String(data.settings.target), packaging: String(data.settings.defaultPackaging ?? 0),
+    finishing: String(data.settings.defaultFinishing ?? 0)
+  };
+  const [storedSave, setSaveState] = useState<SaveState | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [quoteName, setQuoteName] = useState(repriceProduct?.name ?? '');
   const nameInput = useRef<HTMLInputElement>(null);
-  const shopProfileEdited = useRef(false);
 
   function resetActions() {
     setSaveState(null);
@@ -90,7 +96,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   }
 
   function bind(name: string) {
-    return { name, value: fields[name] ?? '0', onChange: updateField };
+    return { name, value: fields[name] ?? defaults[name] ?? '0', onChange: updateField };
   }
 
   function estimateShop() {
@@ -106,7 +112,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   }
 
   function estimate() {
-    if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !fields.target ||
+    const target = fields.target ?? defaults.target;
+    if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !target ||
         (!fields.hours && !fields.minutes)) return null;
     const minutes = printingMinutes(fields.hours, fields.minutes);
     const shop = activeChannel === 'nuvemshop' ? estimateShop() : undefined;
@@ -114,15 +121,16 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       : activeChannel === 'direct' ? direct : data.channels.find(item => `custom:${item.id}` === activeChannel);
     if (!channel) return null;
     const units = Number(fields.units);
-    if (units > 1e6 || Number(fields.target) > 10000) throw new Error('Confira os limites da quantidade e da meta em Mais opções.');
+    if (units > 1e6 || Number(target) > 10000) throw new Error('Confira os limites da quantidade e da meta em Mais opções.');
     const inputs: QuoteInputs = {
       printerId: printer.id, channelId: activeChannel,
       minutes,
       materials: rows.map(id => ({ grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0) })),
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
-      labor: Number(fields.labor), packaging: Number(fields.packaging), finishing: Number(fields.finishing),
+      labor: Number(fields.labor), packaging: Number(fields.packaging ?? defaults.packaging),
+      finishing: Number(fields.finishing ?? defaults.finishing),
       extras: Number(fields.extras),
-      waste: Number(fields.waste), target: Number(fields.target), discount: Number(fields.discount),
+      waste: Number(fields.waste), target: Number(target), discount: Number(fields.discount),
       shop: shop?.options
     };
     const pricingInput = makePricingInput(inputs, units, printer, data.settings.energy, channel);
@@ -137,6 +145,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   } catch (cause) {
     error = cause instanceof Error ? cause.message : 'Confira os dados do lote.';
   }
+  const snapshot = quote ? JSON.stringify([quoteName, quote.units, quote.inputs, quote.channel, quote.result]) : '';
+  const saveState = storedSave?.snapshot === snapshot ? storedSave : null;
   const negotiation = quote?.result.negotiationUnit;
   const negotiationProfit = quote && negotiation != null
     ? evaluateSale(negotiation, quote.units, quote.result.cost, quote.channel, quote.result.minimumMargin).unitProfit
@@ -152,10 +162,10 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       name, units, channel: channel.name, estimated, taxPending: !channel.confirmed,
       date: today(), cost: result.cost, price: result.unitSale, fees: result.fees, inputs
     }, crypto.randomUUID());
-    const draft: SaveState = { product, status: 'saving' };
+    const draft: SaveState = { product, snapshot, status: 'saving' };
     setSaveState(draft);
     const profile = inputs.shop?.profile;
-    const settings = profile && (!restoredShop || shopProfileEdited.current)
+    const settings = profile && (!restoredShop || editedShopProfile)
       ? { ...data.settings, nuvemshop: profile } : data.settings;
     const saved = await save({ ...data, settings, products }, 'Cotação salva no catálogo.');
     setSaveState(current => current === draft ? { ...draft, status: saved ? 'saved' : 'retry' } : current);
@@ -176,11 +186,15 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   }
 
   return <>
-    <PageTitle title="Calculadora" description={repriceProduct
+    <PageTitle active={active} className="pricing-title" title="Calculadora" description={repriceProduct
       ? restored ? 'Ajuste os dados da peça para atualizar o preço.' : 'Informe o peso e o tempo para recalcular esta peça.'
-      : 'Informe o peso, o tempo e onde vai vender.'} />
+      : 'Informe o peso, o tempo e onde vai vender.'}>
+      <Button onClick={newPrice} disabled={busy}><Plus aria-hidden="true" /> Nova cotação</Button>
+    </PageTitle>
     {!data.printers.length
-      ? <section className="panel"><p>Cadastre pelo menos uma impressora para calcular.</p></section>
+      ? <section className="panel"><p>Cadastre pelo menos uma impressora para calcular.</p>
+        <Button onClick={showPrinters}>Ir para Impressoras</Button>
+      </section>
       : <form className="pricing-grid" onSubmit={submitData(saveQuote)} onChange={resetActions}>
         <section className="panel pricing-quick" aria-label="Dados da impressão">
           <div className="fields quote-inputs">
@@ -196,6 +210,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           <Select label="Onde vai vender?" value={activeChannel} required
             options={activeChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}
             onChange={event => setWhere(event.target.value)} />
+          {activeChannel === 'nuvemshop' && <Select label="Como o cliente vai pagar?" value={shopPayment}
+            options={nuvemshopPaymentOptions(shopProfile.plan)}
+            onChange={event => setShopPayment(event.target.value as NuvemshopPayment)} />}
           {!printer && <Select label="Impressora" {...bind('printer')} value="" required
             options={[{ id: '', name: 'Selecione uma impressora' }, ...data.printers]} />}
         </section>
@@ -207,15 +224,34 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 <div><dt>Custo de produção por peça</dt><dd>{money(quote.result.unitCost)}</dd></div>
                 <div className="quote-price"><dt>Preço ideal por peça</dt>
                   <dd>{money(quote.result.unitSale)}<small>Lucro estimado {money(quote.result.unitProfit)}</small></dd></div>
-                <div><dt>Pode baixar para</dt><dd>{negotiation == null ? '—' : money(negotiation)}
+                <div className="quote-negotiation"><dt>Pode baixar para</dt><dd>{negotiation == null ? '—' : money(negotiation)}
                   {negotiationProfit !== null && <small>Por peça · lucro estimado {money(negotiationProfit)}</small>}</dd></div>
-                {hourlyProfit !== null && <div><dt>Lucro por hora de impressão</dt>
-                  <dd>{money(hourlyProfit)}/h<small>No preço ideal</small></dd></div>}
               </dl>
-              <p className="quote-margin">{quote.result.negotiationUnit === null
-                ? `Sem faixa de negociação para a margem de ${decimal(quote.result.minimumMargin)}%.`
-                : `A partir desse valor, a margem é de pelo menos ${decimal(quote.result.minimumMargin)}%, já com as taxas.`}</p>
             </div>
+            <div className="quote-actions">
+              <Field label="Nome da peça" name="name" required maxLength={160} ref={nameInput} value={quoteName}
+                onChange={event => setQuoteName(event.target.value)} />
+              <div className="row">
+                <Submit busy={busy || saveState?.status === 'saving' || saveState?.status === 'saved'}>
+                  {saveState?.status === 'saved' ? 'Salvo no catálogo'
+                    : saveState?.status === 'saving' ? 'Salvando…' : saveState?.status === 'retry' ? 'Tentar salvar' : 'Salvar no catálogo'}
+                </Submit>
+                <CopyQuote name={quoteName} units={quote.units} unitPrice={quote.result.unitSale} onMissingName={requestQuoteName} />
+                <Button onClick={() => void copyPrice(quote.result.unitList)}>
+                  <Copy aria-hidden="true" /> {quote.result.unitList > quote.result.unitSale ? 'Copiar preço de tabela' : 'Copiar preço'}
+                </Button>
+              </div>
+              <p className="quote-feedback" aria-live="polite">{copyStatus}</p>
+              {saveState?.status === 'saved' && <div className="row">
+                <Button onClick={() => openPhoto(saveState.product)}><ImagePlus aria-hidden="true" /> Adicionar foto</Button>
+                <Button onClick={showCatalog}><Package aria-hidden="true" /> Ver catálogo</Button>
+              </div>}
+            </div>
+            <p className="quote-margin">{quote.result.negotiationUnit === null
+              ? `Sem faixa de negociação para a margem de ${decimal(quote.result.minimumMargin)}%.`
+              : `O limite para negociar preserva pelo menos ${decimal(quote.result.minimumMargin)}% de margem, já com as taxas.`}</p>
+            {hourlyProfit !== null && <dl className="quote-hourly"><div><dt>Lucro por hora de impressão</dt>
+              <dd>{money(hourlyProfit)}/h<small>No preço ideal</small></dd></div></dl>}
             <p>{quote.channel.name} · {quote.units} {quote.units === 1 ? 'peça' : 'peças'} · {feeLabel(quote.channel)} por pedido</p>
             {quote.result.unitList > quote.result.unitSale &&
               <p>Preço de tabela antes do desconto <strong>{money(quote.result.unitList)}</strong> por peça.</p>}
@@ -225,27 +261,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             <details className="quote-options"><summary>Ver composição do preço</summary>
               <QuoteDetails result={quote.result} inputs={quote.inputs} units={quote.units} />
             </details>
-            <div className="row">
-              <Button variant="primary" onClick={() => void copyPrice(quote.result.unitList)}>
-                <Copy /> {quote.result.unitList > quote.result.unitSale ? 'Copiar preço de tabela' : 'Copiar preço'}
-              </Button>
-              <CopyQuote name={quoteName} units={quote.units} unitPrice={quote.result.unitSale} onMissingName={requestQuoteName} />
-            </div>
-            <p className="quote-feedback" aria-live="polite">{copyStatus}</p>
           </> : error ? <p className="status error" role="alert">{error}</p>
             : <p className="empty">Os valores aparecem assim que o peso, o tempo e o canal estiverem preenchidos.</p>}
-        </section>
-        <section className="panel pricing-save" aria-label="Salvar cotação" hidden={!quote}>
-          <Field label="Nome da peça" name="name" required maxLength={160} ref={nameInput} value={quoteName}
-            onChange={event => setQuoteName(event.target.value)} />
-          <Submit busy={busy || !quote || saveState?.status === 'saved'}>
-            {saveState?.status === 'saved' ? 'Salvo no catálogo'
-              : saveState?.status === 'saving' ? 'Salvando…' : saveState?.status === 'retry' ? 'Tentar salvar' : 'Salvar no catálogo'}
-          </Submit>
-          {saveState?.status === 'saved' && <div className="row">
-            <Button onClick={() => openPhoto(saveState.product)}><ImagePlus /> Adicionar foto</Button>
-            <Button onClick={showCatalog}><Package /> Ver catálogo</Button>
-          </div>}
         </section>
         <details className="panel pricing-options">
           <summary>Mais opções</summary>
@@ -258,10 +275,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           {activeChannel === 'nuvemshop' && <NuvemshopFees profile={shopProfile} method={shopPayment}
             installment={fields.installment} externalPercent={fields['external-percent']}
             externalFixed={fields['external-fixed']} externalConfirmed={externalConfirmed} onInput={updateField}
-            onExternalConfirmed={setExternalConfirmed} onMethod={setShopPayment} onProfile={profile => {
-              shopProfileEdited.current = true;
-              setShopProfile(profile);
-            }} />}
+            onExternalConfirmed={setExternalConfirmed} onMethod={setShopPayment} onProfile={setShopProfile} />}
           <details className="quote-options">
             <summary>Mão de obra, embalagem e outros custos</summary>
             <div className="fields">

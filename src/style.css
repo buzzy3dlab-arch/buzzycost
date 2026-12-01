@@ -117,7 +117,8 @@ input[type="color"] { padding: .25rem; }
 .auth-card { align-self: center; padding: clamp(1.2rem, 5vw, 2.4rem); border: 0; background: transparent; }
 .auth-card h1 { font-size: 1.7rem; }
 .auth-card form { margin-top: 1rem; }
-.mobile { display: none; }
+.password-field { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.password-field label { flex: 1 1 8rem; }
 @media (max-width: 1050px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-grid, .pricing-grid { grid-template-columns: 1fr; }
@@ -128,7 +129,6 @@ input[type="color"] { padding: .25rem; }
   .sidebar.open { display: flex; }
   .sidebar.open nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topbar > span { display: none; }
-  .mobile { display: inline-flex; }
 }
 @media (max-width: 365px) {
   .fields { grid-template-columns: 1fr; }
@@ -238,7 +238,19 @@ body {
   .topbar .brand--compact { display: flex; }
   .topbar .row { justify-content: flex-end; }
   .topbar .tag { display: none; }
-  .topbar > .mobile { order: -1; }
+  .table-cards { overflow: visible; }
+  .table-cards :is(table, tbody) { display: block; }
+  .table-cards thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .table-cards tbody { display: grid; gap: .65rem; }
+  .table-cards tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: .55rem .8rem;
+    padding: .7rem; border: 1px solid var(--line); border-radius: .55rem; background: #191919;
+  }
+  .table-cards td { min-width: 0; border: 0; padding: 0; }
+  .table-cards td:last-child { grid-column: 1 / -1; padding-top: .55rem; border-top: 1px solid var(--line); }
+  .catalog-actions { gap: .4rem; }
+  .catalog-actions button { min-height: 44px; white-space: normal; overflow-wrap: normal; }
+  .catalog-actions .catalog-delete { margin-left: auto; color: var(--muted); }
 }
 .dashboard-period {
   display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
@@ -253,8 +265,6 @@ body {
   .dashboard-period { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .dashboard-period-note { padding-bottom: 0; }
   .dashboard-period-form { margin-top: .45rem; }
-  .catalog-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
-  .catalog-actions button { min-height: 2.4rem; white-space: normal; }
 }
 
 .nuvemshop-fees {
@@ -273,8 +283,8 @@ body {
 .quote-duration label { gap: .2rem; }
 .pricing-grid {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: "quick quote" "save quote" "options quote";
-  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "quick quote" "options quote";
+  grid-template-rows: auto 1fr;
 }
 .pricing-quick { grid-area: quick; display: grid; gap: .75rem; }
 .pricing-quick label, .pricing-quick legend { font-size: .875rem; }
@@ -282,9 +292,8 @@ body {
 .pricing-options { grid-area: options; }
 .pricing-options > summary { cursor: pointer; font-weight: 650; }
 .pricing-options[open] > summary { margin-bottom: .85rem; }
-.pricing-save { grid-area: save; }
-.pricing-save:not([hidden]) { display: grid; gap: .75rem; justify-items: start; }
-.pricing-save label { width: 100%; }
+.quote-actions { display: grid; gap: .6rem; padding: .75rem 0; border-block: 1px solid var(--line); }
+.quote-actions button { min-height: 44px; }
 .quote { grid-area: quote; position: sticky; top: 1rem; }
 .quote-key-values > div { padding: .55rem .65rem; }
 .quote-key-values dd { font-size: 1.08rem; }
@@ -293,7 +302,7 @@ body {
 }
 .quote-price dt { color: inherit; }
 .quote-key-values .quote-price dd { font-size: 1.4rem; }
-.quote-key-values small { display: block; font-size: .78rem; font-weight: 550; }
+.quote-key-values small, .quote-hourly small { display: block; font-size: .78rem; font-weight: 550; }
 .quote .quote-margin { color: #b9d8c5; }
 .quote .quote-below-margin { color: #ffb6a9; }
 .quote-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .65rem; }
@@ -301,10 +310,28 @@ body {
 .quote-comparison h3 { font-size: .9rem; font-weight: 650; }
 .quote-comparison dl { margin: .2rem 0 .5rem; }
 .quote-comparison dl div { font-size: .8rem; padding: .4rem 0; }
-.quote-feedback:empty { margin: 0; }
+.quote-feedback:empty { display: none; }
 @media (max-width: 1050px) {
-  .pricing-grid { grid-template-columns: 1fr; grid-template-areas: "quick" "quote" "save" "options"; grid-template-rows: none; }
+  .pricing-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "quick" "quote" "options"; grid-template-rows: none; }
   .quote { position: static; }
+}
+@media (max-width: 700px) {
+  .pricing-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .35rem .5rem; margin-bottom: .65rem; }
+  .pricing-title > div { display: contents; }
+  .pricing-title h1 { grid-column: 1; grid-row: 1; align-self: center; }
+  .pricing-title p { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }
+  .pricing-title button { grid-column: 2; grid-row: 1; padding-inline: .55rem; min-height: 44px; white-space: nowrap; }
+  .pricing-grid { gap: .7rem; }
+  .quote-actions .row { gap: .4rem; }
+  .quote-actions button { padding-inline: .55rem; }
+  .quote-key-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+  .quote-key-values > div {
+    display: flex; flex-direction: column; align-items: start; gap: .28rem; padding: .45rem .55rem;
+    border: 0; border-radius: .55rem; background: #1a1a1a;
+  }
+  .quote-key-values dd { max-width: 100%; text-align: left; }
+  .quote-key-values .quote-negotiation { grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: .6rem; }
+  .quote-negotiation dd { text-align: right; }
 }
 @media (max-width: 365px) {
   .pricing-quick .quote-inputs { column-gap: .5rem; }

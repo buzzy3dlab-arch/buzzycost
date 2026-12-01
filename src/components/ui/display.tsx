@@ -3,10 +3,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './button';
 
-export function PageTitle({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
+export function PageTitle({ title, description, children, active = true, className = '' }: {
+  title: string; description: string; children?: ReactNode; active?: boolean; className?: string;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [title]);
-  return <div className="page-title"><div><h1 tabIndex={-1} ref={heading}>{title}</h1><p>{description}</p></div>{children}</div>;
+  useEffect(() => {
+    if (active) heading.current?.focus({ preventScroll: true });
+  }, [active, title]);
+  return <div className={`page-title ${className}`}><div><h1 tabIndex={-1} ref={heading}>{title}</h1><p>{description}</p></div>{children}</div>;
 }
 
 export function Tag({ children, neutral = false }: { children: ReactNode; neutral?: boolean }) {
@@ -15,25 +19,27 @@ export function Tag({ children, neutral = false }: { children: ReactNode; neutra
 
 const pageSize = 25;
 
-export function Table<T extends { id: string }>({ columns, items, cells, empty, filter = '' }: {
-  columns: string[]; items: T[]; cells: (item: T) => ReactNode[]; empty: string; filter?: string;
-}) {
-  return <TablePage key={filter} columns={columns} items={items} cells={cells} empty={empty} />;
+export function Table<T extends { id: string }>({ filter = '', ...props }: TableProps<T> & { filter?: string }) {
+  return <TablePage key={filter} {...props} />;
 }
 
-function TablePage<T extends { id: string }>({ columns, items, cells, empty }: {
-  columns: string[]; items: T[]; cells: (item: T) => ReactNode[]; empty: string;
-}) {
+type TableProps<T> = {
+  columns: string[]; items: T[]; cells: (item: T) => ReactNode[]; empty: string; cardsOnMobile?: boolean;
+};
+
+function TablePage<T extends { id: string }>({ columns, items, cells, empty, cardsOnMobile }: TableProps<T>) {
   const [selected, setSelected] = useState(1);
   if (!items.length) return <p className="empty">{empty}</p>;
   const pages = Math.ceil(items.length / pageSize);
   const page = Math.min(selected, pages);
   const start = (page - 1) * pageSize;
   return <>
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="Tabela de registros">
-      <table><thead><tr>{columns.map((column, index) => <th scope="col" key={index}>{column}</th>)}</tr></thead>
-      <tbody>{items.slice(start, start + pageSize).map(item => <tr key={item.id}>
-        {cells(item).map((cell, index) => <td key={index}>{cell}</td>)}
+    <div className={cardsOnMobile ? 'table-scroll table-cards' : 'table-scroll'}
+      tabIndex={0} role="region" aria-label="Tabela de registros">
+      <table role="table"><thead role="rowgroup"><tr role="row">{columns.map((column, index) =>
+        <th scope="col" role="columnheader" key={index}>{column}</th>)}</tr></thead>
+      <tbody role="rowgroup">{items.slice(start, start + pageSize).map(item => <tr key={item.id} role="row">
+        {cells(item).map((cell, index) => <td role="cell" key={index}>{cell}</td>)}
       </tr>)}</tbody></table>
     </div>
     {pages > 1 && <div className="row table-pagination" aria-label="Paginação da tabela">
