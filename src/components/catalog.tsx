@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Calculator, ImagePlus, Plus } from 'lucide-react';
+import { filamentNames } from '../catalog';
 import { reviewCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
@@ -54,12 +55,14 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
           const current = review?.kind === 'ready' ? review : undefined;
           const difference = current && Math.round((current.result.unitSale - product.price) * 100) / 100;
           const savedProfit = product.price * product.units - product.cost - product.fees;
+          const filament = product.inputs?.filament;
           const hourlyProfit = review?.kind === 'blocked' ? null
             : profitPerPrintHour(current?.savedSale.profit ?? savedProfit, (product.inputs?.minutes ?? 0) / 60);
           return [
             <div className="catalog-name">
               <strong>{product.name}</strong>
               <small>{product.channel} · {product.units} un.</small>
+              {filament && <small>{filamentNames[filament.type]} · {money(filament.pricePerKg)}/kg</small>}
               <small>Precificado em {displayDate(product.date)}</small>
               <div className="row">
                 {(current?.estimated ?? product.estimated) && <Tag>Estimativa</Tag>}

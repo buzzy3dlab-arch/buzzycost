@@ -30,7 +30,7 @@ No iPhone, abra o endereço privado no Safari, toque em Compartilhar e selecione
 
 O botão **Foto** abre a imagem sob demanda. É possível escolher, trocar ou remover uma foto por cotação. As fotos são compactadas no aparelho e salvas na tabela privada `buzzy_product_photos`. O backup JSON guarda os identificadores. Ao restaurar na mesma conta, a cotação recupera a foto já salva nesse identificador. O arquivo JSON não carrega as imagens.
 
-O material é cotado a R$ 130/kg para todas as cores. Informe o peso usado em peças, suportes e purga. Os cadastros de filamento e os movimentos antigos continuam no backup para preservar os registros históricos.
+Selecione PLA (R$ 130/kg), PETG (R$ 100/kg) ou Outro para informar o valor por kg. A escolha fica salva na cotação e vale para todas as cores do lote. Inclua o peso das peças, suportes e purga. Os cadastros de filamento e os movimentos antigos continuam no backup para preservar os registros históricos.
 
 ## Cotação rápida
 

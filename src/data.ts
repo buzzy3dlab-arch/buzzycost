@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG } from './catalog';
+import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
 import { nuvemshopPlans } from './nuvemshop';
 
 const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
@@ -22,6 +22,8 @@ const quoteInputs = z.object({
   printerId: text, channelId: z.string().check(z.minLength(1), z.maxLength(167)),
   minutes: z.int().check(z.gte(0), z.lte(60_000_000_059)),
   materials: z.array(z.object({ grams: amount, purge: amount })).check(z.minLength(1), z.maxLength(32)),
+  filament: z.optional(z.object({ type: z.enum(filamentTypes),
+    pricePerKg: amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG)) })),
   labor: amount, packaging: amount, finishing: z.optional(amount), extras: amount, waste: amount.check(z.lte(100)),
   mode: z.enum(['margin', 'markup']), target: amount.check(z.lte(10000)), discount: amount.check(z.lt(100)),
   shop: z.optional(quoteShop)

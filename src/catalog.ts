@@ -2,6 +2,24 @@ import type { Printer, Product, QuoteInputs } from './data';
 import type { PricingInput } from './pricing';
 
 export const FILAMENT_PRICE_PER_KG = 130;
+export const filamentTypes = ['pla', 'petg', 'other'] as const;
+export type FilamentType = typeof filamentTypes[number];
+
+export const filamentNames: Record<FilamentType, string> = { pla: 'PLA', petg: 'PETG', other: 'Outro' };
+export const filamentPresetPrices = { pla: FILAMENT_PRICE_PER_KG, petg: 100 };
+export const MAX_FILAMENT_PRICE_PER_KG = 1e9;
+
+export function quoteFilament(type: FilamentType, manualPrice: string) {
+  if (type !== 'other') return { type, pricePerKg: filamentPresetPrices[type] };
+
+  const pricePerKg = Number(manualPrice);
+  if (!Number.isFinite(pricePerKg) || pricePerKg < 0.01 || pricePerKg > MAX_FILAMENT_PRICE_PER_KG ||
+      pricePerKg !== Math.round(pricePerKg * 100) / 100) {
+    throw new Error('Informe um valor por kg maior que zero, com até duas casas decimais.');
+  }
+  return { type, pricePerKg };
+}
+
 export const DEFAULT_MARGIN = 55;
 export const defaultDirect = { id: 'direct', name: 'Venda direta', fee: 0, fixed: 0, confirmed: false };
 
@@ -9,7 +27,7 @@ export function makePricingInput(inputs: QuoteInputs, units: number, printer: Pr
   rate: Pick<PricingInput, 'fee' | 'fixed'>): PricingInput {
   return {
     ...inputs, units, hours: inputs.minutes / 60, printer, energy,
-    materials: inputs.materials.map(material => ({ ...material, price: FILAMENT_PRICE_PER_KG })),
+    materials: inputs.materials.map(material => ({ ...material, price: inputs.filament?.pricePerKg ?? FILAMENT_PRICE_PER_KG })),
     fee: rate.fee, fixed: rate.fixed
   };
 }

@@ -3,7 +3,8 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Copy, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs } from '../data';
-import { defaultDirect, FILAMENT_PRICE_PER_KG, makePricingInput, registerQuote } from '../catalog';
+import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, makePricingInput,
+  MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, type FilamentType } from '../catalog';
 import { decimal, money, text, today } from '../format';
 import { calculate, evaluateSale, printingMinutes, profitPerPrintHour, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
@@ -21,6 +22,9 @@ const legacyShopPayments = new Map<string, NuvemshopPayment>([
   ['Nuvemshop · Cartão', 'card'], ['Nuvemshop · Pix', 'pix'], ['Nuvemshop · Boleto', 'boleto'],
   ['Nuvemshop · Outro pagamento', 'external']
 ]);
+const filamentOptions = filamentTypes.map(id => ({
+  id, name: id === 'other' ? filamentNames[id] : `${filamentNames[id]} · R$ ${filamentPresetPrices[id]}/kg`
+}));
 const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
@@ -42,6 +46,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       : legacyPayment ? 'nuvemshop' : matchingChannel ? `custom:${matchingChannel.id}` : ''
   );
   const [where, setWhere] = useState(initialWhere);
+  const [filamentType, setFilamentType] = useState<FilamentType>(restored?.filament?.type ?? 'pla');
   const [editedShopProfile, setShopProfile] = useState<NuvemshopProfile | null>(null);
   const shopProfile = editedShopProfile ?? restoredShop?.profile ?? currentShop;
   const [selectedPayment, setShopPayment] = useState<NuvemshopPayment>(
@@ -52,6 +57,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     .map((_, index) => String(index)));
   const [fields, setFields] = useState<Record<string, string>>(() => ({
     units: String(repriceProduct?.units ?? 1),
+    filamentPrice: restored?.filament?.type === 'other' ? String(restored.filament.pricePerKg) : '',
     hours: restored ? String(Math.floor(restored.minutes / 60)) : '',
     minutes: restored ? String(restored.minutes % 60) : '',
     ...(restored && { printer: restored.printerId }),
@@ -125,6 +131,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const inputs: QuoteInputs = {
       printerId: printer.id, channelId: activeChannel,
       minutes,
+      filament: quoteFilament(filamentType, fields.filamentPrice),
       materials: rows.map(id => ({ grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0) })),
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
       labor: Number(fields.labor), packaging: Number(fields.packaging ?? defaults.packaging),
@@ -207,9 +214,15 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               </div>
             </fieldset>
           </div>
-          <Select label="Onde vai vender?" value={activeChannel} required
-            options={activeChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}
-            onChange={event => setWhere(event.target.value)} />
+          <div className="fields">
+            <Select label="Filamento" value={filamentType} options={filamentOptions}
+              onChange={event => setFilamentType(event.target.value as FilamentType)} />
+            <Select label="Onde vai vender?" value={activeChannel} required
+              options={activeChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}
+              onChange={event => setWhere(event.target.value)} />
+          </div>
+          {filamentType === 'other' && <Numeric label="Valor do filamento (R$/kg)" {...bind('filamentPrice')}
+            min={0.01} max={MAX_FILAMENT_PRICE_PER_KG} step={0.01} />}
           {activeChannel === 'nuvemshop' && <Select label="Como o cliente vai pagar?" value={shopPayment}
             options={nuvemshopPaymentOptions(shopProfile.plan)}
             onChange={event => setShopPayment(event.target.value as NuvemshopPayment)} />}
@@ -271,7 +284,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             {printer && data.printers.length > 1 &&
               <Select label="Impressora" {...bind('printer')} options={data.printers} />}
           </div>
-          <p>Informe o peso total do fatiador com suportes e purga. Filamento a {money(FILAMENT_PRICE_PER_KG)}/kg.</p>
+          <p>Informe o peso total do fatiador com suportes e purga. O valor por kg vale para todas as cores do lote.</p>
           {activeChannel === 'nuvemshop' && <NuvemshopFees profile={shopProfile} method={shopPayment}
             installment={fields.installment} externalPercent={fields['external-percent']}
             externalFixed={fields['external-fixed']} externalConfirmed={externalConfirmed} onInput={updateField}
@@ -322,7 +335,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
 function QuoteDetails({ result: r, inputs, units }: { result: PricingResult; inputs: QuoteInputs; units: number }) {
   return <dl>{[
     ['Preço de tabela (un. / lote)', `${money(r.unitList)} / ${money(r.list)}`],
-    ['Receita do lote', money(r.revenue)], ['Material com purga', money(r.material)], ['Energia', money(r.electricity)],
+    ['Receita do lote', money(r.revenue)],
+    ...(inputs.filament ? [['Filamento (por kg)', `${filamentNames[inputs.filament.type]} · ${money(inputs.filament.pricePerKg)}`]] : []),
+    ['Material com purga', money(r.material)], ['Energia', money(r.electricity)],
     ['Depreciação', money(r.depreciation)], ['Reserva', money(r.reserve)], ['Embalagens do lote', money(inputs.packaging * units)],
     ['Acabamento do lote', money((inputs.finishing ?? 0) * units)], ['Custo do lote', money(r.cost)],
     ['Custo por unidade', money(r.unitCost)], ['Taxas do canal', money(r.fees)], ['Lucro por peça', money(r.unitProfit)],

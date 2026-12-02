@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initial, parseData, type Product, type QuoteInputs } from '../src/data.ts';
-import { FILAMENT_PRICE_PER_KG, registerQuote } from '../src/catalog.ts';
+import { FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote } from '../src/catalog.ts';
 import { reviewCatalogPrice } from '../src/catalog-review.ts';
 import { formatQuoteMessage } from '../src/format.ts';
 import { isProductPhoto } from '../src/photos.ts';
@@ -52,6 +52,36 @@ test('revisa a margem no preço salvo com energia e taxas atuais, sem alterar a 
   assert.equal(withDefaults.result.cost.toFixed(2), '30.80');
   assert.equal(withDefaults.inputs.packaging, 2.5);
   assert.equal(stored.inputs.packaging, 1);
+});
+
+test('aplica PLA, PETG e o preço manual ao peso e à purga de todas as cores', () => {
+  const data = initial();
+  const inputs = { ...savedInputs, materials: [{ grams: 100, purge: 10 }, { grams: 30, purge: 10 }] };
+  const quote = { ...oldQuote, inputs };
+  const legacy = reviewCatalogPrice(quote, data);
+  assert.equal(legacy.kind, 'ready');
+  assert.equal(legacy.result.material, 19.5);
+
+  for (const [type, manual, expected] of [
+    ['pla', '', 19.5], ['petg', '', 15], ['other', '80.5', 12.075], ['other', '200', 30]
+  ] as const) {
+    const filament = quoteFilament(type, manual);
+    const product = { ...quote, inputs: { ...inputs, filament } };
+    const restored = parseData(JSON.parse(JSON.stringify({ ...data, products: [product] }))).products[0];
+    assert.deepEqual(restored.inputs?.filament, filament);
+    const review = reviewCatalogPrice(restored, data);
+    assert.equal(review.kind, 'ready');
+    assert.deepEqual(review.inputs.filament, filament);
+    assert.ok(Math.abs(review.result.material - expected) < 1e-9);
+    assert.ok(Math.abs(review.result.unitCost - (legacy.result.unitCost + (expected - 19.5) / quote.units)) < 1e-9);
+  }
+});
+
+test('pede um valor válido em Outro, sem aplicar o preço de PLA por padrão', () => {
+  for (const value of ['', '0', '-20', '7.123', 'Infinity']) {
+    assert.throws(() => quoteFilament('other', value), /Informe um valor por kg/);
+  }
+  assert.deepEqual(quoteFilament('other', '0.01'), { type: 'other', pricePerKg: 0.01 });
 });
 
 test('revê uma cotação Nuvemshop com o plano e o prazo atuais e mantém a forma de pagamento', () => {
