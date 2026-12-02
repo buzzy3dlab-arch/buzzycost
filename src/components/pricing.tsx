@@ -204,8 +204,14 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       </section>
       : <form className="pricing-grid" onSubmit={submitData(saveQuote)} onChange={resetActions}>
         <section className="panel pricing-quick" aria-label="Dados da impressão">
-          <div className="fields quote-inputs">
+          <div className="fields quote-material">
             <Numeric label="Peso do lote (g)" {...bind('grams-0')} />
+            <Select label="Filamento" value={filamentType} options={filamentOptions}
+              onChange={event => setFilamentType(event.target.value as FilamentType)} />
+          </div>
+          {filamentType === 'other' && <Numeric label="Valor do filamento (R$/kg)" {...bind('filamentPrice')}
+            min={0.01} max={MAX_FILAMENT_PRICE_PER_KG} step={0.01} />}
+          <div className="fields quote-inputs">
             <fieldset className="quote-duration">
               <legend>Tempo do lote</legend>
               <div className="fields">
@@ -213,16 +219,10 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 <Numeric label="Minutos" {...bind('minutes')} max={59} step={1} required={false} />
               </div>
             </fieldset>
-          </div>
-          <div className="fields">
-            <Select label="Filamento" value={filamentType} options={filamentOptions}
-              onChange={event => setFilamentType(event.target.value as FilamentType)} />
             <Select label="Onde vai vender?" value={activeChannel} required
               options={activeChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}
               onChange={event => setWhere(event.target.value)} />
           </div>
-          {filamentType === 'other' && <Numeric label="Valor do filamento (R$/kg)" {...bind('filamentPrice')}
-            min={0.01} max={MAX_FILAMENT_PRICE_PER_KG} step={0.01} />}
           {activeChannel === 'nuvemshop' && <Select label="Como o cliente vai pagar?" value={shopPayment}
             options={nuvemshopPaymentOptions(shopProfile.plan)}
             onChange={event => setShopPayment(event.target.value as NuvemshopPayment)} />}

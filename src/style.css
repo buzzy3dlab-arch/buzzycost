@@ -288,7 +288,8 @@ body {
 }
 .pricing-quick { grid-area: quick; display: grid; gap: .75rem; }
 .pricing-quick label, .pricing-quick legend { font-size: .875rem; }
-.pricing-quick .quote-inputs { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: end; }
+.pricing-quick .quote-material { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: end; }
+.pricing-quick .quote-inputs { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: end; }
 .pricing-options { grid-area: options; }
 .pricing-options > summary { cursor: pointer; font-weight: 650; }
 .pricing-options[open] > summary { margin-bottom: .85rem; }
@@ -334,6 +335,6 @@ body {
   .quote-negotiation dd { text-align: right; }
 }
 @media (max-width: 365px) {
-  .pricing-quick .quote-inputs { column-gap: .5rem; }
+  .pricing-quick :is(.quote-material, .quote-inputs) { column-gap: .5rem; }
   .pricing-quick input { padding-inline: .4rem; }
 }
