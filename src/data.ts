@@ -1,0 +1,134 @@
+import * as z from 'zod/mini';
+import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
+import { nuvemshopPlans } from './nuvemshop';
+import { orderStages } from './orders';
+
+const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
+const amount = z.number().check(z.gte(0), z.lte(1e12));
+const units = z.int().check(z.gte(1), z.lte(1_000_000));
+const date = z.iso.date();
+const profile = z.enum(['Pessoa física', 'Pessoa jurídica']);
+const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.check(z.positive()), estimated: z.boolean(), archived: z.optional(z.boolean()) });
+const filament = z.object({ id: text, name: text, price: amount, color: z.string().check(z.regex(/^#[0-9a-f]{6}$/i)) });
+const channel = z.object({ id: text, name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean(), archived: z.optional(z.boolean()) });
+const nuvemshop = z.object({ plan: z.enum(nuvemshopPlans),
+  days: z.union([z.literal(30), z.literal(14), z.literal(2)]), confirmed: z.boolean() });
+
+const quoteShop = z.object({ profile: nuvemshop,
+  payment: z.enum(['card', 'pix', 'boleto', 'external']),
+  additional: amount.check(z.lt(100)), fixed: amount, externalConfirmed: z.boolean(), customProfile: z.optional(z.boolean()) })
+  .check(z.refine(value => value.payment !== 'external' || value.profile.plan !== 'comeco'));
+
+const quoteInputs = z.object({
+  printerId: text, channelId: z.string().check(z.minLength(1), z.maxLength(167)),
+  minutes: z.int().check(z.gte(0), z.lte(60_000_000_059)),
+  materials: z.array(z.object({ grams: amount, purge: amount })).check(z.minLength(1), z.maxLength(32)),
+  filament: z.optional(z.object({ type: z.enum(filamentTypes),
+    pricePerKg: amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG)) })),
+  labor: amount, packaging: amount, finishing: z.optional(amount), extras: amount, waste: amount.check(z.lte(100)),
+  mode: z.enum(['margin', 'markup']), target: amount.check(z.lte(10000)), discount: amount.check(z.lt(100)),
+  shop: z.optional(quoteShop)
+});
+const product = z.object({ id: text, name: text, channel: text, units, cost: amount, price: amount, fees: amount,
+  estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date, inputs: z.optional(quoteInputs),
+  description: z.optional(z.string().check(z.maxLength(500))) });
+const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date })
+  .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
+const orderProfitReview = z.object({
+  units, inputs: quoteInputs, printer, energy: amount,
+  rate: z.object({ name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean() })
+});
+const productionPlan = z.object({ units, inputs: quoteInputs });
+const order = z.object({
+  id: text, productId: z.optional(text), name: text, customer: z.optional(text), units, total: amount,
+  dueDate: z.optional(date), status: z.enum(orderStages), updatedAt: z.iso.datetime(),
+  productionPlan: z.optional(productionPlan),
+  profitReview: z.optional(orderProfitReview)
+});
+const proposal = z.object({
+  id: text, productId: z.optional(text), name: text, customer: text, units, unitPrice: amount,
+  total: z.optional(amount.check(z.refine(value => value === Math.round(value * 100) / 100))),
+  description: z.optional(z.string().check(z.maxLength(500))), issuedOn: date, validUntil: date, dueDate: date,
+  productionPlan: z.optional(productionPlan), orderId: z.optional(text)
+}).check(z.refine(item => (item.total ?? item.unitPrice * item.units) <= 1e12 &&
+  item.issuedOn <= item.validUntil && item.validUntil <= item.dueDate));
+const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
+  grams: z.number().check(z.positive(), z.lte(1e9), z.refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-5)),
+  direction: z.enum(['in', 'out']), note: text });
+
+function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
+  return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
+}
+
+const schema = z.object({
+  version: z.literal(1),
+  settings: z.object({ energy: amount, target: amount.check(z.lt(100)),
+    minimumMargin: z.optional(amount.check(z.lt(100))), profile,
+    defaultPackaging: z.optional(amount), defaultFinishing: z.optional(amount),
+    defaultPrinterId: z.optional(text),
+    marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
+  printers: records(printer), filaments: records(filament), channels: records(channel),
+  products: records(product), sales: records(sale), stock: z._default(records(movement), []),
+  orders: z._default(records(order), []), proposals: z._default(records(proposal), [])
+});
+
+export type Data = z.infer<typeof schema>;
+export type Printer = z.infer<typeof printer>;
+export type Filament = z.infer<typeof filament>;
+export type Channel = z.infer<typeof channel>;
+export type Product = z.infer<typeof product>;
+export type QuoteInputs = z.infer<typeof quoteInputs>;
+export type Sale = z.infer<typeof sale>;
+export type Order = z.infer<typeof order>;
+export type Proposal = z.infer<typeof proposal>;
+export type OrderProfitReview = z.infer<typeof orderProfitReview>;
+export type Movement = z.infer<typeof movement>;
+export type Profile = z.infer<typeof profile>;
+
+export const initial = (): Data => ({
+  version: 1,
+  settings: { energy: 1, target: DEFAULT_MARGIN, profile: 'Pessoa física', marginVersion: 1 },
+  printers: [{ id: 'creality-hi', name: 'Creality Hi', price: 3000, watts: 150, life: 5000, estimated: true }],
+  filaments: [{ id: 'pla', name: 'PLA · Amarelo', price: FILAMENT_PRICE_PER_KG, color: '#facc15' }],
+  channels: [{ id: 'direct', name: 'Venda direta', fee: 0, fixed: 0, confirmed: false }],
+  products: [],
+  sales: [],
+  stock: [],
+  orders: [],
+  proposals: []
+});
+
+export function stockBalances(movements: Movement[]) {
+  // Represent grams in hundredths to avoid negative balances caused by binary decimals.
+  const balances = new Map<string, number>();
+  const chronological = movements.every((item, i) => i === 0 || movements[i - 1].date <= item.date)
+    ? movements : [...movements].sort((a, b) => a.date.localeCompare(b.date));
+  for (const item of chronological) {
+    const delta = Math.round(item.grams * 100) * (item.direction === 'in' ? 1 : -1);
+    const balance = (balances.get(item.filamentId) ?? 0) + delta;
+    if (!Number.isSafeInteger(balance) || balance < 0) {
+      throw new Error('O movimento deixaria o saldo de filamento negativo ou fora do limite.');
+    }
+    balances.set(item.filamentId, balance);
+  }
+  return new Map([...balances].map(([id, value]) => [id, value / 100]));
+}
+
+export function parseData(value: unknown): Data {
+  const parsed = z.safeParse(schema, value);
+  if (!parsed.success) throw new Error('Dados inválidos ou incompatíveis. Confira os campos preenchidos.');
+  stockBalances(parsed.data.stock);
+  const data = parsed.data;
+  if (!data.settings.marginVersion) {
+    data.settings = { ...data.settings, target: Math.max(data.settings.target, DEFAULT_MARGIN), marginVersion: 1 };
+  }
+  return data;
+}
+
+export function csv(rows: (string | number)[][]) {
+  return '\uFEFF' + rows.map(row => row.map(value => {
+    const source = typeof value === 'number' ? String(value).replace('.', ',') : value;
+    const safe = typeof value === 'string' && /^[\s\uFEFF]*[=+\-@\t\r\n]/.test(source) ? "'" + source : source;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  }).join(';')).join('\r\n');
+}

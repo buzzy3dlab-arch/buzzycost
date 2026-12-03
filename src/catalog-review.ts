@@ -1,0 +1,95 @@
+import { defaultDirect, makePricingInput } from './catalog';
+import type { Data, Product, QuoteInputs } from './data';
+import { defaultNuvemshop, nuvemshopRate } from './nuvemshop';
+import { calculateQuote, DEFAULT_MINIMUM_MARGIN, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
+import type { ProposalPricing } from './proposals';
+
+function quoteRate(inputs: QuoteInputs, data: Data) {
+  if (inputs.channelId === 'direct') return data.channels.find(item => item.id === 'direct') ?? defaultDirect;
+  if (inputs.channelId === 'nuvemshop') {
+    const shop = inputs.shop;
+    if (!shop) return;
+    const profile = shop.payment === 'external' ? { ...shop.profile, confirmed: shop.externalConfirmed } : shop.profile;
+    return { id: 'nuvemshop', ...nuvemshopRate(profile, shop.payment, shop.additional, shop.fixed) };
+  }
+  return data.channels.find(item => `custom:${item.id}` === inputs.channelId);
+}
+
+function savedCatalogRate(product: Product, data: Data) {
+  if (product.inputs) return quoteRate(product.inputs, data);
+  const matching = data.channels.filter(channel => channel.name === product.channel);
+  if (matching.length === 1) return matching[0];
+  if (matching.length === 0 && product.channel === defaultDirect.name) return defaultDirect;
+}
+
+export function catalogTaxPending(product: Product, data: Data) {
+  try {
+    return !savedCatalogRate(product, data)?.confirmed;
+  } catch {
+    return true;
+  }
+}
+
+export function catalogProposalPricing(product: Product, data: Data, review?: ReturnType<typeof reviewCatalogPrice>): ProposalPricing {
+  const minimumMargin = data.settings.minimumMargin ?? DEFAULT_MINIMUM_MARGIN;
+  if (review?.kind === 'ready') return { cost: review.result.cost, rate: review.rate, minimumMargin, currentCosts: true };
+  try {
+    const rate = savedCatalogRate(product, data);
+    if (rate) return { cost: product.cost, rate, minimumMargin };
+  } catch {
+    // A previous payment profile may no longer be available.
+  }
+  return { cost: product.cost, rate: { fee: 0, fixed: product.fees, confirmed: false }, minimumMargin, feesFromSavedQuote: true };
+}
+
+export function roundSavedCatalogPrice(product: Product, data: Data) {
+  const price = roundCommercialPrice(product.price);
+  if (price === product.price) return { kind: 'same' } as const;
+  const blocked = { kind: 'blocked' } as const;
+  if (product.inputs && !hasPrintedWeight(product.inputs.materials)) return blocked;
+
+  try {
+    const rate = savedCatalogRate(product, data);
+    if (!rate) return blocked;
+    const previous = evaluateSale(product.price, product.units, product.cost, rate, 0);
+    // A changed or unavailable fee schedule requires an explicit requote.
+    if (Math.abs(previous.fees - product.fees) > 1e-7) return blocked;
+    const next = evaluateSale(price, product.units, product.cost, rate, 0);
+    if (next.revenue > 1e12 || next.fees > 1e12 || next.profit < previous.profit - 1e-7) return blocked;
+    return { kind: 'ready', product: { ...product, price, fees: next.fees } } as const;
+  } catch {
+    return blocked;
+  }
+}
+
+export function reviewCatalogPrice(product: Product, data: Data, useCurrentDefaults = false) {
+  const saved = product.inputs;
+  if (!saved) return { kind: 'blocked', reason: 'Informe peso e tempo em Recalcular.' } as const;
+  if (!hasPrintedWeight(saved.materials)) return { kind: 'blocked', reason: 'Informe o peso da peça em Recalcular.' } as const;
+  if (saved.minutes === 0) return { kind: 'blocked', reason: 'Informe o tempo de impressão em Recalcular.' } as const;
+
+  const printer = data.printers.find(item => item.id === saved.printerId);
+  if (!printer) return { kind: 'blocked', reason: 'Selecione uma impressora em Recalcular.' } as const;
+
+  const profile = saved.shop?.customProfile ? saved.shop.profile : data.settings.nuvemshop ?? defaultNuvemshop;
+  const shop = saved.shop && { ...saved.shop, profile,
+    externalConfirmed: saved.shop.externalConfirmed && saved.shop.profile.plan === profile.plan };
+  const inputs = {
+    ...saved, shop,
+    packaging: useCurrentDefaults ? data.settings.defaultPackaging ?? saved.packaging : saved.packaging,
+    finishing: useCurrentDefaults ? data.settings.defaultFinishing ?? saved.finishing : saved.finishing
+  };
+
+  try {
+    if (inputs.channelId === 'nuvemshop' && !shop) return { kind: 'blocked', reason: 'Confira a forma de pagamento em Recalcular.' } as const;
+    const rate = quoteRate(inputs, data);
+    if (!rate) return { kind: 'blocked', reason: 'Selecione um canal em Recalcular.' } as const;
+
+    const result = calculateQuote(makePricingInput(inputs, product.units, printer, data.settings.energy, rate),
+      data.settings.minimumMargin);
+    const savedSale = evaluateSale(product.price, product.units, result.cost, rate, result.minimumMargin);
+    return { kind: 'ready', inputs, result, savedSale, rate, estimated: printer.estimated, taxPending: !rate.confirmed } as const;
+  } catch (error) {
+    return { kind: 'blocked', reason: error instanceof Error ? error.message : 'Confira os dados em Recalcular.' } as const;
+  }
+}
