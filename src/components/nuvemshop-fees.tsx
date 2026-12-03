@@ -31,6 +31,7 @@ export function NuvemshopFees({ profile, method, installment, externalPercent, e
   externalConfirmed, onInput, onExternalConfirmed, onMethod, onProfile }: Props) {
   const rate = nuvemshopRate(profile, method);
   return <div className="nuvemshop-fees">
+    <p>Os ajustes abaixo valem para esta cotação. Altere o padrão em Canais de venda.</p>
     {method === 'card' && <Select label="Receber no cartão em" value={profile.days} options={nuvemshopPayoutOptions}
       onChange={event => onProfile({ ...profile, days: Number(event.target.value) as NuvemshopDays, confirmed: false })} />}
     <p>{method === 'external' ? 'Comissão da Nuvemshop' : 'Taxa base do Nuvem Pago'} <strong>{feeLabel(rate)}</strong> por pedido.

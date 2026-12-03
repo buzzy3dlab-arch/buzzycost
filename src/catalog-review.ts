@@ -1,7 +1,7 @@
 import { defaultDirect, makePricingInput } from './catalog';
 import type { Data, Product, QuoteInputs } from './data';
 import { defaultNuvemshop, nuvemshopRate } from './nuvemshop';
-import { calculateQuote, evaluateSale, roundCommercialPrice } from './pricing';
+import { calculateQuote, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
 
 function quoteRate(inputs: QuoteInputs, data: Data) {
   if (inputs.channelId === 'direct') return data.channels.find(item => item.id === 'direct') ?? defaultDirect;
@@ -18,6 +18,7 @@ export function roundSavedCatalogPrice(product: Product, data: Data) {
   const price = roundCommercialPrice(product.price);
   if (price === product.price) return { kind: 'same' } as const;
   const blocked = { kind: 'blocked' } as const;
+  if (product.inputs && !hasPrintedWeight(product.inputs.materials)) return blocked;
 
   try {
     const matching = product.inputs ? [] : data.channels.filter(channel => channel.name === product.channel);
@@ -39,12 +40,13 @@ export function roundSavedCatalogPrice(product: Product, data: Data) {
 export function reviewCatalogPrice(product: Product, data: Data, useCurrentDefaults = false) {
   const saved = product.inputs;
   if (!saved) return { kind: 'blocked', reason: 'Informe peso e tempo em Recalcular.' } as const;
+  if (!hasPrintedWeight(saved.materials)) return { kind: 'blocked', reason: 'Informe o peso da peça em Recalcular.' } as const;
   if (saved.minutes === 0) return { kind: 'blocked', reason: 'Informe o tempo de impressão em Recalcular.' } as const;
 
   const printer = data.printers.find(item => item.id === saved.printerId);
   if (!printer) return { kind: 'blocked', reason: 'Selecione uma impressora em Recalcular.' } as const;
 
-  const profile = data.settings.nuvemshop ?? defaultNuvemshop;
+  const profile = saved.shop?.customProfile ? saved.shop.profile : data.settings.nuvemshop ?? defaultNuvemshop;
   const shop = saved.shop && { ...saved.shop, profile,
     externalConfirmed: saved.shop.externalConfirmed && saved.shop.profile.plan === profile.plan };
   const inputs = {

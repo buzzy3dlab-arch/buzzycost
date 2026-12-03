@@ -1,17 +1,16 @@
 'use client';
 
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Copy, ImagePlus, Package, Plus, ScanText, X } from 'lucide-react';
+import { Copy, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, type FilamentType } from '../catalog';
 import { decimal, money, text, today } from '../format';
-import { calculateQuote, evaluateSale, printingMinutes, profitPerPrintHour, type PricingResult } from '../pricing';
+import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import { CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
-import { SlicerImport, slicerImageTypes } from './slicer-import';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
@@ -77,12 +76,16 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   }));
   const [externalConfirmed, setExternalConfirmed] = useState(restoredShop?.externalConfirmed ?? false);
   const channels = [{ id: 'direct', name: 'Venda direta' }, { id: 'nuvemshop', name: 'Nuvemshop' },
-    ...data.channels.filter(item => item.id !== 'direct').map(item => ({
-      id: `custom:${item.id}`, name: item.name === 'Nuvemshop' ? 'Nuvemshop (personalizado)' : item.name
+    ...data.channels.filter(item => item.id !== 'direct' && (!item.archived ||
+      initialWhere === `custom:${item.id}`)).map(item => ({
+      id: `custom:${item.id}`,
+      name: (item.name === 'Nuvemshop' ? 'Nuvemshop (personalizado)' : item.name) + (item.archived ? ' (arquivado)' : '')
     }))];
   const activeChannel = channels.some(channel => channel.id === where) ? where : '';
-  const printerId = fields.printer ?? data.printers[0]?.id ?? '';
-  const printer = data.printers.find(printer => printer.id === printerId);
+  const printers = data.printers.filter(item => !item.archived || item.id === restored?.printerId);
+  const printerOptions = printers.map(item => ({ ...item, name: item.archived ? `${item.name} (arquivada)` : item.name }));
+  const printerId = fields.printer ?? printers[0]?.id ?? '';
+  const printer = printers.find(item => item.id === printerId);
   const defaults: Record<string, string> = {
     printer: printerId, target: String(data.settings.target), packaging: String(data.settings.defaultPackaging ?? 0),
     finishing: String(data.settings.defaultFinishing ?? 0)
@@ -91,10 +94,6 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const [copyStatus, setCopyStatus] = useState('');
   const [quoteName, setQuoteName] = useState(repriceProduct?.name ?? '');
   const nameInput = useRef<HTMLInputElement>(null);
-  const printInput = useRef<HTMLInputElement>(null);
-  const [slicerPrint, setSlicerPrint] = useState<File | null>(null);
-  const hasExtraMaterial = rows.some(id => Number(fields[`purge-${id}`]) > 0 ||
-    (id !== rows[0] && Number(fields[`grams-${id}`]) > 0));
 
   function resetActions() {
     setSaveState(null);
@@ -110,16 +109,6 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     return { name, value: fields[name] ?? defaults[name] ?? '0', onChange: updateField };
   }
 
-  function applySlicerValues(grams: number, minutes: number) {
-    resetActions();
-    setRows(['0']);
-    setFields(current => ({
-      ...Object.fromEntries(Object.entries(current).filter(([key]) => !/^(?:grams|purge)-/.test(key))),
-      'grams-0': String(grams), 'purge-0': '0',
-      hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60)
-    }));
-  }
-
   function estimateShop() {
     const external = shopPayment === 'external';
     if (external && (!fields['external-percent'] || !fields['external-fixed'])) {
@@ -129,13 +118,16 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const fixed = external ? Number(fields['external-fixed']) : 0;
     const paymentProfile = external ? { ...shopProfile, confirmed: externalConfirmed } : shopProfile;
     const rate = nuvemshopRate(paymentProfile, shopPayment, additional, fixed);
-    return { rate, options: { profile: shopProfile, payment: shopPayment, additional, fixed, externalConfirmed } };
+    return { rate, options: { profile: shopProfile, payment: shopPayment, additional, fixed, externalConfirmed,
+      customProfile: Boolean(editedShopProfile || restoredShop?.customProfile) } };
   }
 
   function estimate() {
     const target = fields.target ?? defaults.target;
     if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !target ||
         (!fields.hours && !fields.minutes)) return null;
+    const materials = rows.map(id => ({ grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0) }));
+    if (!hasPrintedWeight(materials)) throw new Error('Informe um peso maior que zero para calcular.');
     const minutes = printingMinutes(fields.hours, fields.minutes);
     const shop = activeChannel === 'nuvemshop' ? estimateShop() : undefined;
     const channel = shop ? shop.rate
@@ -147,7 +139,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       printerId: printer.id, channelId: activeChannel,
       minutes,
       filament: quoteFilament(filamentType, fields.filamentPrice),
-      materials: rows.map(id => ({ grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0) })),
+      materials,
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
       labor: Number(fields.labor), packaging: Number(fields.packaging ?? defaults.packaging),
       finishing: Number(fields.finishing ?? defaults.finishing),
@@ -186,10 +178,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     }, crypto.randomUUID(), repriceProduct?.id);
     const draft: SaveState = { product, snapshot, status: 'saving' };
     setSaveState(draft);
-    const profile = inputs.shop?.profile;
-    const settings = profile && (!restoredShop || editedShopProfile)
-      ? { ...data.settings, nuvemshop: profile } : data.settings;
-    const saved = await save({ ...data, settings, products }, 'Cotação salva no catálogo.');
+    const saved = await save({ ...data, products }, 'Cotação salva no catálogo.');
     setSaveState(current => current === draft ? { ...draft, status: saved ? 'saved' : 'retry' } : current);
   }
 
@@ -213,8 +202,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       : 'Informe o peso, o tempo e onde vai vender.'}>
       <Button onClick={newPrice} disabled={busy}><Plus aria-hidden="true" /> Nova cotação</Button>
     </PageTitle>
-    {!data.printers.length
-      ? <section className="panel"><p>Cadastre pelo menos uma impressora para calcular.</p>
+    {!printers.length
+      ? <section className="panel"><p>Cadastre ou reative uma impressora para calcular.</p>
         <Button onClick={showPrinters}>Ir para Impressoras</Button>
       </section>
       : <form className="pricing-grid" onSubmit={submitData(saveQuote)} onChange={resetActions}>
@@ -238,19 +227,11 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               options={activeChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}
               onChange={event => setWhere(event.target.value)} />
           </div>
-          <div className="row slicer-tools">
-            <Button onClick={() => printInput.current?.click()}><ScanText aria-hidden="true" /> Importar print do fatiador</Button>
-            <input ref={printInput} type="file" hidden accept={slicerImageTypes} onChange={event => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file) setSlicerPrint(file);
-            }} />
-          </div>
           {activeChannel === 'nuvemshop' && <Select label="Como o cliente vai pagar?" value={shopPayment}
             options={nuvemshopPaymentOptions(shopProfile.plan)}
             onChange={event => setShopPayment(event.target.value as NuvemshopPayment)} />}
           {!printer && <Select label="Impressora" {...bind('printer')} value="" required
-            options={[{ id: '', name: 'Selecione uma impressora' }, ...data.printers]} />}
+            options={[{ id: '', name: 'Selecione uma impressora' }, ...printerOptions]} />}
         </section>
         <section className="panel quote" aria-label="Resultado da cotação">
           <h2>Resultado da cotação</h2>
@@ -306,8 +287,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           <summary>Mais opções</summary>
           <div className="fields">
             <Numeric label="Quantidade de peças" {...bind('units')} min={1} max={1e6} step={1} />
-            {printer && data.printers.length > 1 &&
-              <Select label="Impressora" {...bind('printer')} options={data.printers} />}
+            {printer && printerOptions.length > 1 &&
+              <Select label="Impressora" {...bind('printer')} options={printerOptions} />}
           </div>
           <p>Informe o peso total do fatiador com suportes e purga. O valor por kg vale para todas as cores do lote.</p>
           {activeChannel === 'nuvemshop' && <NuvemshopFees profile={shopProfile} method={shopPayment}
@@ -354,8 +335,6 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           </details>
         </details>
       </form>}
-    {active && slicerPrint && <SlicerImport file={slicerPrint} hasExtraMaterial={hasExtraMaterial}
-      onApply={applySlicerValues} onClose={() => setSlicerPrint(null)} />}
   </>;
 }
 

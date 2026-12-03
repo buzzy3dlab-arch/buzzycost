@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { BackupPhotos } from './backup';
 import { initial, parseData, type Data } from './data';
 import { isProductPhoto, type Photos, type ReadCatalogPhotos } from './photos';
 
@@ -25,11 +26,13 @@ export function useWorkspace() {
   const inFlight = useRef(false);
   const demoPhotos = useRef(new Map<string, string>());
 
-  const load = useCallback(async (userId: string | null) => {
+  const load = useCallback(async (userId: string | null, preserveWorkspace = false) => {
     const current = ++generation.current;
     user.current = userId;
     if (!userId) demoPhotos.current.clear();
-    setAccount({ ...baseAccount, userId, loading: Boolean(userId) });
+    setAccount(previous => preserveWorkspace && previous.userId === userId
+      ? { ...previous, loading: Boolean(userId) }
+      : { ...baseAccount, userId, loading: Boolean(userId) });
     setStatus({ message: '' });
     if (!userId || !client.current) return;
     try {
@@ -39,9 +42,10 @@ export function useWorkspace() {
       if (error) throw error;
       const snapshot = row ? { data: parseData(row.data), revision: Number(row.revision) } : { data: initial(), revision: null };
       setAccount({ userId, loading: false, snapshot, conflict: false });
+      if (preserveWorkspace) setStatus({ message: 'Dados recarregados. Você pode tentar salvar novamente.' });
     } catch {
       if (current !== generation.current) return;
-      setAccount({ userId, loading: false, snapshot: null, conflict: false });
+      setAccount(previous => ({ ...previous, loading: false, conflict: Boolean(previous.snapshot) }));
       setStatus({ message: 'Não foi possível carregar os dados da conta. Tente novamente.', error: true });
     }
   }, []);
@@ -84,27 +88,35 @@ export function useWorkspace() {
     }
   }
 
-  function save(value: Data, message: string) {
+  function save(value: Data, message: string, photos?: BackupPhotos) {
     return run(async () => {
       const data = parseData(value);
-      const { snapshot, userId, conflict } = account;
-      if (!snapshot || conflict) throw new Error('Recarregue os dados da conta antes de continuar.');
+      const { snapshot, userId, conflict, loading } = account;
+      if (!snapshot || conflict || loading) throw new Error('Recarregue os dados da conta antes de continuar.');
       if (new TextEncoder().encode(JSON.stringify(data)).length > 1_800_000) throw new Error('A base excede o limite de armazenamento.');
       const current = generation.current;
       let revision = snapshot.revision;
       if (userId && client.current) {
-        const query = client.current.from('buzzy_data');
-        const result = revision === null
-          ? await query.insert({ user_id: userId, data }).select('revision').single()
-          : await query.update({ data, revision: revision + 1 })
-            .eq('user_id', userId).eq('revision', revision).select('revision').maybeSingle();
+        const instance = client.current;
+        const query = instance.from('buzzy_data');
+        const result = photos !== undefined
+          ? await instance.rpc('buzzy_restore_backup', { expected_revision: revision, backup_data: data, backup_photos: photos })
+          : revision === null
+            ? await query.insert({ user_id: userId, data }).select('revision').single()
+            : await query.update({ data, revision: revision + 1 })
+              .eq('user_id', userId).eq('revision', revision).select('revision').maybeSingle();
         if (current !== generation.current) throw new Error('A sessão foi alterada durante a operação.');
-        if (result.error?.code === '23505' || (!result.error && !result.data)) {
+        if (result.error?.code === '23505' || result.error?.code === '40001' || (!result.error && result.data == null)) {
           setAccount(previous => ({ ...previous, conflict: true }));
           throw new Error('Os dados mudaram em outra sessão. Recarregue os dados antes de salvar.');
         }
-        if (result.error || !result.data) throw new Error('Não foi possível gravar os dados. Tente novamente.');
-        revision = Number(result.data.revision);
+        if (result.error) throw new Error(photos === undefined
+          ? 'Não foi possível gravar os dados. Tente novamente.'
+          : 'Não foi possível restaurar o backup. Os dados atuais foram preservados.');
+        revision = Number(photos === undefined ? result.data.revision : result.data);
+      } else if (photos !== undefined) {
+        for (const { id } of data.products) demoPhotos.current.delete(id);
+        for (const [id, image] of Object.entries(photos)) demoPhotos.current.set(id, image);
       }
       setAccount(previous => ({ ...previous, snapshot: { data, revision } }));
       setStatus({ message: userId ? message : message + ' Dados temporários nesta sessão.' });
@@ -178,7 +190,9 @@ export function useWorkspace() {
   return {
     data: account.snapshot?.data, userId: account.userId, loading: account.loading, conflict: account.conflict,
     busy, configured, status, setStatus, login, logout, save, readPhoto, readCatalogPhotos, writePhoto,
-    reload: () => void load(account.userId),
+    reload: () => {
+      if (!account.loading && !inFlight.current && account.userId) void load(account.userId, Boolean(account.snapshot));
+    },
     startDemo: () => {
       if (!configured) setAccount({ ...baseAccount, snapshot: { data: initial(), revision: null } });
     }

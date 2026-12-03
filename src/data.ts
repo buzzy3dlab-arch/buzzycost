@@ -7,15 +7,15 @@ const amount = z.number().check(z.gte(0), z.lte(1e12));
 const units = z.int().check(z.gte(1), z.lte(1_000_000));
 const date = z.iso.date();
 const profile = z.enum(['Pessoa física', 'Pessoa jurídica']);
-const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.check(z.positive()), estimated: z.boolean() });
+const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.check(z.positive()), estimated: z.boolean(), archived: z.optional(z.boolean()) });
 const filament = z.object({ id: text, name: text, price: amount, color: z.string().check(z.regex(/^#[0-9a-f]{6}$/i)) });
-const channel = z.object({ id: text, name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean() });
+const channel = z.object({ id: text, name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean(), archived: z.optional(z.boolean()) });
 const nuvemshop = z.object({ plan: z.enum(nuvemshopPlans),
   days: z.union([z.literal(30), z.literal(14), z.literal(2)]), confirmed: z.boolean() });
 
 const quoteShop = z.object({ profile: nuvemshop,
   payment: z.enum(['card', 'pix', 'boleto', 'external']),
-  additional: amount.check(z.lt(100)), fixed: amount, externalConfirmed: z.boolean() })
+  additional: amount.check(z.lt(100)), fixed: amount, externalConfirmed: z.boolean(), customProfile: z.optional(z.boolean()) })
   .check(z.refine(value => value.payment !== 'external' || value.profile.plan !== 'comeco'));
 
 const quoteInputs = z.object({

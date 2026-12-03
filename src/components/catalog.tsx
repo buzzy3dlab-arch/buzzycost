@@ -8,7 +8,7 @@ import { reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
-import { profitPerPrintHour } from '../pricing';
+import { hasPrintedWeight, profitPerPrintHour } from '../pricing';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CopyQuote } from './copy-quote';
@@ -22,9 +22,9 @@ const SocialPost = dynamic(() => import('./catalog-publication').then(module => 
 type Overlay = { type: 'options' | 'pdf' | 'round' } | { type: 'product' | 'social' | 'rename'; product: Product };
 type Review = ReturnType<typeof reviewCatalogPrice>;
 
-export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, readPhotos, photoRevision }: {
+export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, readPhotos, photoRevision, active }: {
   data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => void;
-  readPhotos: ReadCatalogPhotos; photoRevision: number;
+  readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
@@ -47,7 +47,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
     .map(({ product }) => product), [indexed, search, activeChannel]);
 
   useEffect(() => {
-    if (!pageItems.length) return;
+    if (!active || !pageItems.length) return;
     const request = new AbortController();
     void readPhotos(pageItems.map(item => item.id), request.signal).then(images => {
       if (!request.signal.aborted) setPhotos(images);
@@ -55,7 +55,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
       if (!request.signal.aborted) setPhotos(new Map());
     });
     return () => request.abort();
-  }, [pageItems, photoRevision, readPhotos]);
+  }, [active, pageItems, photoRevision, readPhotos]);
 
   function openMenu(event: MouseEvent<HTMLButtonElement>, menu: Overlay) {
     opener.current = event.currentTarget;
@@ -72,6 +72,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
   }
 
   const productInMenu = overlay?.type === 'product' ? overlay.product : null;
+  const missingWeight = productInMenu?.inputs && !hasPrintedWeight(productInMenu.inputs.materials);
   const menuReview = productInMenu && reviewPrices ? reviewCatalogPrice(productInMenu, data, useDefaults) : undefined;
   const rounding = useMemo(() => {
     if (overlay?.type !== 'round') return null;
@@ -89,7 +90,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
   }, [overlay, products, data]);
 
   return <>
-    <PageTitle className="catalog-title" title="Catálogo">
+    <PageTitle className="catalog-title" title="Catálogo" active={active}>
       <div className="row catalog-page-actions">
         <Button onClick={event => openMenu(event, { type: 'options' })} aria-haspopup="dialog" aria-label="Opções do catálogo">
           <MoreHorizontal aria-hidden="true" /><span>Opções</span>
@@ -178,8 +179,8 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
         {rounding.updates.size > rounding.samples.length && <p>Mais {rounding.updates.size - rounding.samples.length} peças receberão o ajuste.</p>}
       </> : <p>Nenhum preço disponível para arredondar.</p>}
       {rounding.blocked > 0 && <p>{rounding.blocked === 1
-        ? '1 peça precisa ser recalculada para conferir as taxas.'
-        : `${rounding.blocked} peças precisam ser recalculadas para conferir as taxas.`}</p>}
+        ? '1 peça precisa ser recalculada para validar o preço.'
+        : `${rounding.blocked} peças precisam ser recalculadas para validar o preço.`}</p>}
       <div className="row publication-actions">
         <Button variant="primary" disabled={busy || !rounding.updates.size} onClick={() => {
           const count = rounding.updates.size;
@@ -194,7 +195,9 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
         <Button disabled={busy} onClick={() => setOverlay({ type: 'rename', product: productInMenu })}>
           <Pencil aria-hidden="true" /> Editar nome
         </Button>
-        <CopyQuote name={productInMenu.name} units={productInMenu.units} unitPrice={productInMenu.price} />
+        {missingWeight
+          ? <p>Informe o peso em Recalcular para copiar o orçamento.</p>
+          : <CopyQuote name={productInMenu.name} units={productInMenu.units} unitPrice={productInMenu.price} />}
         <Button onClick={() => setOverlay({ type: 'social', product: productInMenu })}>
           <Images aria-hidden="true" /> Criar post
         </Button>

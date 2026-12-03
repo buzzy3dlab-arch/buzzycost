@@ -2,7 +2,7 @@
 
 **Ideas in Motion**
 
-Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas e permite filtrar por período. O catálogo pode ser filtrado por nome e canal. Cada consulta salva automaticamente o preço, o custo e as taxas no catálogo. Recalcular com o mesmo nome, canal e quantidade atualiza a cotação anterior e conserva a foto. Para registrar uma venda a partir do catálogo, revise os valores preenchidos para o lote antes de salvar.
+Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas e permite filtrar por período. O catálogo pode ser filtrado por nome e canal. Use **Salvar no catálogo** para guardar o preço, o custo e as taxas. Use **Recalcular** no catálogo para atualizar a cotação anterior, conservando a foto. A busca e os filtros são preservados ao voltar ao catálogo.
 
 A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
 
@@ -10,7 +10,7 @@ A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em *
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
 2. Copie `.env.example` para `.env.local` e preencha `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `NEXT_PUBLIC_SUPABASE_URL` para informar a URL do projeto.
-3. Aplique a migração em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. A primeira migração atualiza a tabela inicial `buzzy_data` do projeto Buzzy Cost, acrescentando a revisão e mantendo os registros existentes. A segunda cria uma tabela separada para as fotos. Em outras instalações com uma tabela homônima, confira o esquema e as políticas antes de aplicar.
+3. Aplique as migrações em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Elas adicionam a revisão à tabela `buzzy_data`, criam a tabela privada das fotos e habilitam a restauração de cadastros e fotos em uma única transação.
 4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
 5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
 
@@ -18,7 +18,7 @@ A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em *
 
 Importe o repositório como projeto Next.js e configure as duas variáveis públicas nos ambientes aplicáveis antes de iniciar o build. `npm run build` gera a exportação estática em `out`. Para prévias sem acesso aos dados de produção, use um projeto Supabase separado ou mantenha as duas variáveis vazias. Use exclusivamente a chave publicável no frontend. Nunca coloque chaves `sb_secret_…` ou `service_role` em variáveis `NEXT_PUBLIC_*`.
 
-A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente e a tela permite recarregar antes de tentar salvar novamente. O JSON exportado contém os dados comerciais da conta e deve ser guardado em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
+A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente. A tela permite recarregar os dados da conta e tentar salvar novamente com o rascunho atual. Guarde o backup e as fotos da conta em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
 
 ## Instalação como app
 
@@ -28,13 +28,13 @@ No iPhone, abra o endereço privado no Safari, toque em Compartilhar e selecione
 
 ## Fotos do catálogo e filamento
 
-O botão **Foto** abre a imagem sob demanda. É possível escolher, trocar ou remover uma foto por cotação. As fotos são compactadas no aparelho e salvas na tabela privada `buzzy_product_photos`. O backup JSON guarda os identificadores. Ao restaurar na mesma conta, a cotação recupera a foto já salva nesse identificador. O arquivo JSON não carrega as imagens.
+Toque na miniatura para abrir, trocar ou remover a foto. As fotos são compactadas no aparelho e salvas na tabela privada `buzzy_product_photos`. O backup JSON inclui as fotos vinculadas às peças. A restauração de arquivos antigos mantém as fotos salvas na conta.
 
 Selecione PLA (R$ 130/kg), PETG (R$ 100/kg) ou Outro para informar o valor por kg. A escolha fica salva na cotação e vale para todas as cores do lote. Inclua o peso das peças, suportes e purga. Os cadastros de filamento e os movimentos antigos continuam no backup para preservar os registros históricos.
 
 ## Cotação rápida
 
-Informe o peso total, o tempo em horas e minutos e o canal. O lote precisa ter pelo menos um minuto de impressão. A calculadora mostra na hora o custo de produção, o preço ideal e o preço de negociação por peça. Por padrão, a margem fica em pelo menos 40% a partir do preço de negociação, incluindo as taxas do canal e seu arredondamento. Ajuste esse percentual em **Configurações**. Use **Mais opções** para mudar a quantidade ou incluir mão de obra, embalagem, outros custos, desconto ou material extra.
+Informe o peso total, o tempo em horas e minutos e o canal. O lote precisa ter peso maior que zero e pelo menos um minuto de impressão. A calculadora mostra na hora o custo de produção, o preço ideal e o preço de negociação por peça. Por padrão, a margem fica em pelo menos 40% a partir do preço de negociação, incluindo as taxas do canal e seu arredondamento. Ajuste esse percentual em **Configurações**. Use **Mais opções** para mudar a quantidade ou incluir mão de obra, embalagem, outros custos, desconto ou material extra.
 
 Em **Configurações**, informe a embalagem e o acabamento padrão por peça. Os padrões começam em zero e entram nas novas cotações após configurar. Você pode ajustar esses dois valores em **Mais opções**. As cotações já salvas com dados de impressão recuperam os próprios custos.
 
@@ -52,7 +52,9 @@ Em **Catálogo → Revisar preços**, compare o preço salvo com o ideal calcula
 
 Em **Canais de venda → Nuvemshop**, consulte as taxas base de cartão, Pix e boleto, e configure o plano da loja e o prazo do cartão para novas cotações. O cartão começa com a referência do plano Começo em 30 dias.
 
-Na Calculadora, escolha **Venda direta** ou **Nuvemshop** em **Onde vai vender?**. A opção Nuvemshop usa cartão por padrão. Em **Mais opções**, também é possível escolher Pix ou boleto. Abra **Plano da loja e taxas** para informar uma taxa extra de parcelamento quando a loja arcar com esse custo. Alterações no plano e no prazo feitas na calculadora também são salvas ao guardar uma cotação Nuvemshop.
+Na Calculadora, escolha **Venda direta** ou **Nuvemshop** em **Onde vai vender?**. A opção Nuvemshop usa cartão por padrão. Você também pode escolher Pix ou boleto. Abra **Plano da loja e taxas** para informar uma taxa extra de parcelamento quando a loja arcar com esse custo. Alterações no plano e no prazo feitas na Calculadora valem apenas para a cotação.
+
+Impressoras e canais personalizados podem ser arquivados e reativados em seus cadastros. As cotações vinculadas continuam disponíveis para recálculo.
 
 Nos planos Essencial, Impulso e Escala, a opção de outro provedor soma o percentual da Nuvemshop às taxas que você informar. A tarifa fixa é cobrada uma vez por pedido. A cobrança de saque é por transferência e pode ser rateada em **Outros custos do lote**. As referências oficiais ficam disponíveis no formulário.
 

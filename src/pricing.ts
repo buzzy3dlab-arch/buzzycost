@@ -18,6 +18,10 @@ export type PricingInput = {
   discount: number;
 };
 
+export function hasPrintedWeight(materials: readonly { grams: number }[]) {
+  return materials.some(({ grams }) => grams > 0);
+}
+
 export function printingMinutes(hours: string, minutes: string) {
   const h = Number(hours);
   const m = Number(minutes);

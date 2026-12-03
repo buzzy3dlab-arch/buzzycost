@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createBackup, parseBackup } from '../src/backup.ts';
 import { initial, parseData, type Product, type QuoteInputs } from '../src/data.ts';
 import { FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote } from '../src/catalog.ts';
 import { reviewCatalogPrice, roundSavedCatalogPrice } from '../src/catalog-review.ts';
@@ -125,6 +126,49 @@ test('revê uma cotação Nuvemshop com o plano e o prazo atuais e mantém a for
   assert.equal(revision.taxPending, true);
   assert.equal(reviewCatalogPrice(oldQuote, data).kind, 'blocked');
   assert.equal(reviewCatalogPrice(stored, { ...data, printers: [] }).kind, 'blocked');
+});
+
+test('preserva condições específicas da cotação Nuvemshop e os vínculos com cadastros arquivados', () => {
+  const data = initial();
+  data.printers[0].archived = true;
+  data.channels.push({ id: 'old-shop', name: 'Loja antiga', fee: 5, fixed: 0, confirmed: true, archived: true });
+  data.settings.nuvemshop = { plan: 'impulso', days: 14, confirmed: false };
+  const shop = { profile: { plan: 'essencial', days: 2, confirmed: true }, payment: 'card', additional: 0,
+    fixed: 0, externalConfirmed: false, customProfile: true } as const;
+  const stored = parseData({ ...data, products: [
+    { ...oldQuote, inputs: { ...savedInputs, channelId: 'nuvemshop', shop } },
+    { ...oldQuote, id: 'archived', inputs: { ...savedInputs, channelId: 'custom:old-shop' } }
+  ] });
+  const custom = reviewCatalogPrice(stored.products[0], stored);
+  assert.equal(custom.kind, 'ready');
+  assert.equal(custom.inputs.shop?.profile.days, 2);
+  assert.equal(reviewCatalogPrice(stored.products[1], stored).kind, 'ready');
+});
+
+test('pede correção do peso em cotações antigas, mesmo quando há purga', () => {
+  const zeroWeight = { ...oldQuote, price: 15.04, inputs: { ...savedInputs, materials: [{ grams: 0, purge: 20 }] } };
+  assert.deepEqual(reviewCatalogPrice(zeroWeight, initial()), {
+    kind: 'blocked', reason: 'Informe o peso da peça em Recalcular.'
+  });
+  assert.equal(roundSavedCatalogPrice(zeroWeight, initial()).kind, 'blocked');
+});
+
+test('exporta e importa fotos vinculadas e aceita o formato antigo de backup', async () => {
+  const data = { ...initial(), products: Array.from({ length: 15 }, (_, index) => ({ ...oldQuote, id: String(index) })) };
+  const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const calls: string[][] = [];
+  const backup = await createBackup(data, async ids => {
+    calls.push(ids);
+    return new Map([[ids[0], image]]);
+  }, new AbortController().signal);
+
+  assert.deepEqual(calls.flat(), data.products.map(product => product.id));
+  assert.ok(calls.length > 1);
+  assert.deepEqual(parseBackup(JSON.parse(JSON.stringify(backup))), { data, photos: { 0: image, 12: image } });
+  assert.deepEqual(parseBackup(data), { data });
+  assert.throws(() => parseBackup({ ...backup, photos: { unknown: image } }), /foto inválida/);
+  assert.throws(() => parseBackup({ ...backup, photos: { 0: 'invalid' } }), /foto inválida/);
+  assert.throws(() => parseBackup({ ...backup, version: 2 }), /Formato de backup inválido/);
 });
 
 test('formata o orçamento do cliente com quantidade, valor final por peça e total', () => {

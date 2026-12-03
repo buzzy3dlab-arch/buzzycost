@@ -1,17 +1,50 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import { csv, parseData, type Data, type Profile } from '../data';
+import { createBackup, parseBackup } from '../backup';
+import { csv, type Data, type Profile } from '../data';
 import { csvMoney, download, number, text, today } from '../format';
+import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN } from '../pricing';
 import type { Notify, Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
-export function Settings({ data, busy, save, notify, installApp }: {
+export function Settings({ data, busy, save, notify, installApp, readPhotos, onPhotosRestored }: {
   data: Data; busy: boolean; save: Save; notify: Notify; installApp?: () => Promise<void>;
+  readPhotos: ReadCatalogPhotos; onPhotosRestored: () => void;
 }) {
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [preparedBackup, setPreparedBackup] = useState<Blob | null>(null);
+  const exportRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => exportRequest.current?.abort(), []);
+
+  function downloadBackup(file: Blob) {
+    return download(`buzzy-backup-${today()}.json`, file, 'application/json');
+  }
+
+  async function exportBackup() {
+    if (exportRequest.current || backupBusy || busy) return;
+    const request = new AbortController();
+    exportRequest.current = request;
+    setBackupBusy(true);
+    setPreparedBackup(null);
+    try {
+      const backup = await createBackup(data, readPhotos, request.signal);
+      const file = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+      if ((navigator as Navigator & { standalone?: boolean }).standalone) setPreparedBackup(file);
+      else await downloadBackup(file);
+    } catch {
+      if (!request.signal.aborted) notify({ message: 'Não foi possível baixar o backup completo. Tente novamente.', error: true });
+    } finally {
+      exportRequest.current = null;
+      if (!request.signal.aborted) setBackupBusy(false);
+    }
+  }
+
   function exportSales() {
     download('buzzy-vendas.csv', csv([
       ['Data', 'Produto', 'Unidades', 'Receita (BRL)', 'Custo (BRL)', 'Taxas (BRL)', 'Lucro (BRL)'],
@@ -29,20 +62,33 @@ export function Settings({ data, busy, save, notify, installApp }: {
   }
 
   async function restore(values: FormData, form: HTMLFormElement) {
+    if (backupBusy || busy) return;
     const file = values.get('backup');
-    if (!(file instanceof File) || file.size === 0 || file.size > 4_000_000) {
-      notify({ message: 'Selecione um backup JSON de até 4 MB.', error: true });
+    if (!(file instanceof File) || file.size === 0) {
+      notify({ message: 'Selecione um backup JSON.', error: true });
       return;
     }
-    let backup: Data;
+    setBackupBusy(true);
+    let backup: ReturnType<typeof parseBackup>;
     try {
-      backup = parseData(JSON.parse(await file.text()));
+      backup = parseBackup(JSON.parse(await file.text()));
     } catch {
+      setBackupBusy(false);
       notify({ message: 'O arquivo não contém um backup válido da Buzzy Cost.', error: true });
       return;
     }
-    if (window.confirm('Substituir todos os dados atuais pelo backup selecionado?') &&
-      await save(backup, 'Backup restaurado.')) form.reset();
+    try {
+      if (!form.isConnected || !window.confirm(backup.photos === undefined
+        ? 'Restaurar os cadastros e configurações deste backup antigo? As fotos atuais serão mantidas.'
+        : 'Restaurar os cadastros, configurações e fotos do backup selecionado?')) return;
+      if (await save(backup.data, 'Backup restaurado.', backup.photos)) {
+        if (backup.photos !== undefined) onPhotosRestored();
+        setPreparedBackup(null);
+        form.reset();
+      }
+    } finally {
+      setBackupBusy(false);
+    }
   }
 
   return <>
@@ -71,16 +117,19 @@ export function Settings({ data, busy, save, notify, installApp }: {
         </form>
       </section>
       <section className="panel"><h2>Exportação e backup</h2>
-        <p>O backup em JSON inclui cadastros, preços, vendas e configurações. As fotos ficam armazenadas separadamente na sua conta.</p>
+        <p>O backup em JSON inclui cadastros, preços, vendas, configurações e fotos do catálogo.</p>
         <div className="row">
           <Button onClick={exportSales}><Download /> Vendas CSV</Button>
           <Button onClick={exportCatalog}><Download /> Catálogo CSV</Button>
-          <Button onClick={() => download(`buzzy-backup-${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}><Download /> Baixar backup</Button>
+          {preparedBackup
+            ? <Button onClick={() => void downloadBackup(preparedBackup)} disabled={busy || backupBusy}><Download /> Salvar arquivo de backup</Button>
+            : <Button onClick={() => void exportBackup()} disabled={busy || backupBusy}><Download /> Baixar backup</Button>}
+          {exportRequest.current && <span role="status">Preparando backup…</span>}
         </div>
         <form className="section" onSubmit={submitData(restore)}>
           <Field label="Restaurar backup" type="file" name="backup" accept=".json,application/json" required />
-          <p>A restauração substitui os cadastros, as configurações e as vendas. As fotos existentes na conta continuam associadas ao identificador de cada produto.</p>
-          <Submit busy={busy}>Restaurar dados</Submit>
+          <p>A restauração substitui os dados atuais pelos do arquivo. Backups antigos continuam aceitos e preservam as fotos da conta.</p>
+          <Submit busy={busy || backupBusy}>Restaurar dados</Submit>
         </form>
       </section>
     </div>

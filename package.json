@@ -7,17 +7,13 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "predev": "node scripts/prepare-ocr.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/prepare-ocr.mjs",
     "build": "next build",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",
-    "@tesseract.js-data/eng": "1.0.0",
-    "@tesseract.js-data/por": "1.0.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "jspdf": "4.2.1",
@@ -26,7 +22,6 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.1",
-    "tesseract.js": "7.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

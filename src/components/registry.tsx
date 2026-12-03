@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import type { Data } from '../data';
+import { defaultDirect } from '../catalog';
+import type { Channel, Data } from '../data';
 import { decimal, money, number, text } from '../format';
 import { defaultNuvemshop, nuvemshopPlanNames, nuvemshopRate, nuvemshopRatesUrl,
   type NuvemshopDays, type NuvemshopPlan } from '../nuvemshop';
@@ -24,7 +25,9 @@ export function Registry({ kind, data, busy, save }: {
   kind: RegistryKey; data: Data; busy: boolean; save: Save;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
-  const selected = data[kind].find(item => item.id === editing);
+  const channels: Channel[] = data.channels.some(item => item.id === 'direct') ? data.channels : [defaultDirect, ...data.channels];
+  const items = kind === 'printers' ? data.printers : channels;
+  const selected = items.find(item => item.id === editing);
   const labelsForKind = labels[kind];
 
   async function saveItem(form: FormData) {
@@ -34,28 +37,35 @@ export function Registry({ kind, data, busy, save }: {
     const next = { ...data };
     if (kind === 'printers') next.printers = replace(data.printers, {
       ...base, price: number(form, 'price'), watts: number(form, 'watts'),
-      life: number(form, 'life'), estimated: form.has('estimated')
+      life: number(form, 'life'), estimated: form.has('estimated'), archived: selected?.archived
     });
-    if (kind === 'channels') next.channels = replace(data.channels, {
-      ...base, fee: number(form, 'fee'), fixed: number(form, 'fixed'), confirmed: form.has('confirmed')
+    if (kind === 'channels') next.channels = replace(channels, {
+      ...base, fee: number(form, 'fee'), fixed: number(form, 'fixed'), confirmed: form.has('confirmed'),
+      archived: base.id === 'direct' ? undefined : selected?.archived
     });
     if (await save(next, 'Cadastro salvo.')) setEditing(null);
   }
 
-  async function remove(id: string) {
-    if (!window.confirm('Excluir este cadastro?')) return;
-    const next = { ...data, [kind]: data[kind].filter(item => item.id !== id) };
-    if (await save(next, 'Cadastro excluído.') && editing === id) setEditing(null);
+  async function toggleArchive(item: Data[RegistryKey][number]) {
+    if (busy || (kind === 'channels' && item.id === 'direct')) return;
+    const archived = !item.archived;
+    const next = { ...data, [kind]: data[kind].map(record => record.id === item.id ? { ...record, archived } : record) };
+    if (await save(next, archived ? 'Cadastro arquivado.' : 'Cadastro reativado.') && editing === item.id) setEditing(null);
   }
 
   function rowCells(item: Data[RegistryKey][number]) {
+    const builtIn = kind === 'channels' && item.id === 'direct';
+    const name = <>{!builtIn && item.name === 'Nuvemshop' && kind === 'channels' ? 'Nuvemshop (personalizado)' : item.name}
+      {!builtIn && item.archived && <> <Tag neutral>Arquivado</Tag></>}</>;
     const values = 'watts' in item
-      ? [item.name, money(item.price), `${decimal(item.watts)} W`, `${decimal(item.life)} h`, <Tag neutral={!item.estimated}>{item.estimated ? 'Estimativa' : 'Informado'}</Tag>]
-      : [item.id !== 'direct' && item.name === 'Nuvemshop' ? 'Nuvemshop (personalizado)' : item.name, `${decimal(item.fee)}%`, money(item.fixed),
+      ? [name, money(item.price), `${decimal(item.watts)} W`, `${decimal(item.life)} h`, <Tag neutral={!item.estimated}>{item.estimated ? 'Estimativa' : 'Informado'}</Tag>]
+      : [name, `${decimal(item.fee)}%`, money(item.fixed),
         <Tag neutral={item.confirmed}>{item.confirmed ? 'Confirmada' : 'Não confirmada'}</Tag>];
     return [...values, <div className="row">
       <Button size="small" disabled={busy} onClick={() => setEditing(item.id)}>Editar</Button>
-      <Button size="small" disabled={busy} onClick={() => void remove(item.id)}>Excluir</Button>
+      {!builtIn && <Button size="small" disabled={busy} onClick={() => void toggleArchive(item)}>
+        {item.archived ? 'Reativar' : 'Arquivar'}
+      </Button>}
     </div>];
   }
 
@@ -88,7 +98,7 @@ export function Registry({ kind, data, busy, save }: {
         </div>
         <div className="row"><Submit busy={busy}>Salvar cadastro</Submit><Button onClick={() => setEditing(null)}>Cancelar</Button></div>
       </form>}
-      <Table columns={labelsForKind.columns} items={data[kind]} cells={rowCells} empty="Nenhum cadastro encontrado." />
+      <Table columns={labelsForKind.columns} items={items} cells={rowCells} empty="Nenhum cadastro encontrado." />
     </section>
   </>;
 }

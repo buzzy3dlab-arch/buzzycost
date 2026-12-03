@@ -117,7 +117,9 @@ function Status({ model }: { model: ReturnType<typeof useWorkspace> }) {
 
 function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; installApp?: () => Promise<void> }) {
   const [page, setPage] = useState<Page>('pricing');
+  const [catalogVisited, setCatalogVisited] = useState(false);
   const [menu, setMenu] = useState(false);
+  const catalogScroll = useRef(0);
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [quote, setQuote] = useState<{ version: number; product: Product | null }>({ version: 0, product: null });
@@ -129,11 +131,18 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     if (menu) sidebar.current?.querySelector<HTMLButtonElement>('button[aria-current]')?.focus({ preventScroll: true });
   }, [menu]);
 
+  useEffect(() => {
+    if (page === 'products') window.scrollTo({ top: catalogScroll.current });
+  }, [page]);
+
   function navigate(next: Page) {
-    model.setStatus({ message: '' });
-    setPage(next);
     setMenu(false);
-    window.scrollTo({ top: 0 });
+    if (next === page) return;
+    model.setStatus({ message: '' });
+    if (page === 'products') catalogScroll.current = window.scrollY;
+    if (next === 'products') setCatalogVisited(true);
+    else window.scrollTo({ top: 0 });
+    setPage(next);
   }
 
   function toggleMenu() {
@@ -152,7 +161,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   };
 
   const newPrice = () => startQuote(null);
-  const context = { data, busy: model.busy || model.conflict, save: model.save, notify: model.setStatus };
+  const context = { data, busy: model.busy || model.loading || model.conflict, save: model.save, notify: model.setStatus };
 
   return <div className="shell">
     <a href="#main" className="skip-link">Ir para o conteúdo</a>
@@ -177,18 +186,23 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
       </header>
       <main className="content" id="main" tabIndex={-1}>
         <Status model={model} />
-        {model.conflict && <Button onClick={model.reload} className="reload-button">Recarregar dados</Button>}
+        {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
+          {model.loading ? 'Recarregando…' : 'Recarregar dados'}
+        </Button>}
         {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} />}
         <div hidden={page !== 'pricing'}>
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
             showPrinters={() => navigate('printers')} newPrice={newPrice} />
         </div>
-        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
-          photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} />}
+        {catalogVisited && <div hidden={page !== 'products'}>
+          <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
+            photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} />
+        </div>}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
-        {page === 'settings' && <Settings {...context} installApp={installApp} />}
+        {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}
+          onPhotosRestored={() => setPhotoRevision(revision => revision + 1)} />}
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
       </main>
