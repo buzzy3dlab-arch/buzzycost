@@ -122,6 +122,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const menuButton = useRef<HTMLButtonElement>(null);
   const [quote, setQuote] = useState<{ version: number; product: Product | null }>({ version: 0, product: null });
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
+  const [photoRevision, setPhotoRevision] = useState(0);
   const data = model.data!;
 
   useEffect(() => {
@@ -144,6 +145,11 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     setQuote(current => ({ version: current.version + 1, product }));
     navigate('pricing');
   }
+
+  const writePhoto = async (productId: string, image: string | null) => {
+    await model.writePhoto(productId, image);
+    setPhotoRevision(revision => revision + 1);
+  };
 
   const newPrice = () => startQuote(null);
   const context = { data, busy: model.busy || model.conflict, save: model.save, notify: model.setStatus };
@@ -178,12 +184,13 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
             showPrinters={() => navigate('printers')} newPrice={newPrice} />
         </div>
-        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} newPrice={newPrice} recalculate={startQuote} />}
+        {page === 'products' && <Catalog {...context} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
+          photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} />}
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
-          read={model.readPhoto} write={model.writePhoto} onClose={() => setPhotoProduct(null)} />}
+          read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
       </main>
     </div>
     <nav className="mobile-tabs" aria-label="Atalhos">

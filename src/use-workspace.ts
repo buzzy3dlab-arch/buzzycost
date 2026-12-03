@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { initial, parseData, type Data } from './data';
-import { isProductPhoto, type Photos } from './photos';
+import { isProductPhoto, type Photos, type ReadCatalogPhotos } from './photos';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -122,6 +122,27 @@ export function useWorkspace() {
     return isProductPhoto(data?.image) ? data.image : null;
   }, []);
 
+  const readCatalogPhotos = useCallback<ReadCatalogPhotos>(async (productIds, signal) => {
+    const images = new Map<string, string>();
+    if (!configured) {
+      for (const id of productIds) {
+        const image = demoPhotos.current.get(id);
+        if (image) images.set(id, image);
+      }
+      return images;
+    }
+    const userId = user.current;
+    const instance = client.current;
+    if (!userId || !instance) throw new Error('Entre na sua conta para acessar as fotos.');
+    const { data, error } = await instance.from('buzzy_product_photos').select('product_id,image')
+      .eq('user_id', userId).in('product_id', productIds).abortSignal(signal);
+    if (user.current !== userId || error) throw new Error('Não foi possível carregar as fotos.');
+    for (const { product_id, image } of data) {
+      if (typeof product_id === 'string' && isProductPhoto(image)) images.set(product_id, image);
+    }
+    return images;
+  }, []);
+
   const writePhoto = useCallback<Photos['write']>(async (productId, image) => {
     if (image !== null && !isProductPhoto(image)) throw new Error('O arquivo de foto é inválido.');
     if (!configured) {
@@ -156,7 +177,7 @@ export function useWorkspace() {
 
   return {
     data: account.snapshot?.data, userId: account.userId, loading: account.loading, conflict: account.conflict,
-    busy, configured, status, setStatus, login, logout, save, readPhoto, writePhoto,
+    busy, configured, status, setStatus, login, logout, save, readPhoto, readCatalogPhotos, writePhoto,
     reload: () => void load(account.userId),
     startDemo: () => {
       if (!configured) setAccount({ ...baseAccount, snapshot: { data: initial(), revision: null } });

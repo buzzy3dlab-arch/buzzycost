@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Calculator, ImagePlus, Plus } from 'lucide-react';
 import { filamentNames } from '../catalog';
 import { reviewCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
+import type { ReadCatalogPhotos } from '../photos';
 import { profitPerPrintHour } from '../pricing';
 import type { Save } from '../use-workspace';
 import { CopyQuote } from './copy-quote';
@@ -13,21 +14,37 @@ import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Select } from './ui/form';
 
-export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: {
+export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, readPhotos, photoRevision }: {
   data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => void;
+  readPhotos: ReadCatalogPhotos; photoRevision: number;
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
   const [reviewPrices, setReviewPrices] = useState(false);
   const [useDefaults, setUseDefaults] = useState(false);
+  const [pageItems, setPageItems] = useState<Product[]>([]);
+  const [photos, setPhotos] = useState<Map<string, string>>(() => new Map());
   const channels = useMemo(() => [...new Set(data.products.map(product => product.channel))]
     .sort((a, b) => a.localeCompare(b, 'pt-BR')), [data.products]);
   const indexed = useMemo(() => data.products.slice().reverse().map(product => ({ product, key: searchKey(product.name) })), [data.products]);
   const search = searchKey(query.trim());
   const activeChannel = channels.length > 1 && channels.includes(channel) ? channel : '';
   const hasCostDefaults = data.settings.defaultPackaging !== undefined || data.settings.defaultFinishing !== undefined;
-  const products = indexed.filter(({ product, key }) => key.includes(search) && (!activeChannel || activeChannel === product.channel))
-    .map(({ product }) => product);
+  const products = useMemo(() => indexed.filter(({ product, key }) =>
+    key.includes(search) && (!activeChannel || activeChannel === product.channel))
+    .map(({ product }) => product), [indexed, search, activeChannel]);
+
+  useEffect(() => {
+    if (!pageItems.length) return;
+    const request = new AbortController();
+    void readPhotos(pageItems.map(item => item.id), request.signal).then(images => {
+      if (!request.signal.aborted) setPhotos(images);
+    }).catch(() => {
+      if (!request.signal.aborted) setPhotos(new Map());
+    });
+    return () => request.abort();
+  }, [pageItems, photoRevision, readPhotos]);
+
   return <>
     <PageTitle title="Catálogo" description="Encontre uma peça e use Recalcular para aproveitar os dados da cotação.">
       <div className="row">
@@ -47,7 +64,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
         {channels.length > 1 && <Select label="Canal" value={activeChannel} onChange={event => setChannel(event.target.value)}
           options={[{ id: '', name: 'Todos os canais' }, ...channels.map(name => ({ id: name, name }))]} />}
       </div>
-      <Table cardsOnMobile columns={['Produto', 'Por peça', 'Ações']}
+      <Table cardsOnMobile columns={['Produto', 'Por peça', 'Ações']} onPageItems={setPageItems}
         empty={data.products.length ? 'Nenhum produto corresponde aos filtros.' : 'Nenhum produto salvo. Use a calculadora para adicionar ao catálogo.'}
         items={products} filter={JSON.stringify([search, activeChannel])}
         cells={product => {
@@ -56,11 +73,20 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
           const difference = current && Math.round((current.result.unitSale - product.price) * 100) / 100;
           const savedProfit = product.price * product.units - product.cost - product.fees;
           const filament = product.inputs?.filament;
+          const photo = photos.get(product.id);
+          const photoAction = photo ? 'Abrir foto' : 'Adicionar foto';
           const hourlyProfit = review?.kind === 'blocked' ? null
             : profitPerPrintHour(current?.savedSale.profit ?? savedProfit, (product.inputs?.minutes ?? 0) / 60);
           return [
             <div className="catalog-name">
-              <strong>{product.name}</strong>
+              <div className="catalog-product">
+                <Button className="catalog-thumbnail" aria-label={`${photoAction} de ${product.name}`}
+                  title={photoAction} onClick={() => openPhoto(product)}>
+                  {photo ? <img src={photo} width={54} height={54} alt="" decoding="async" />
+                    : <ImagePlus aria-hidden="true" />}
+                </Button>
+                <strong>{product.name}</strong>
+              </div>
               <small>{product.channel} · {product.units} un.</small>
               {filament && <small>{filamentNames[filament.type]} · {money(filament.pricePerKg)}/kg</small>}
               <small>Precificado em {displayDate(product.date)}</small>
@@ -85,7 +111,6 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate }: 
                 <Calculator /> Recalcular
               </Button>
               <CopyQuote size="small" name={product.name} units={product.units} unitPrice={product.price} />
-              <Button size="small" onClick={() => openPhoto(product)}><ImagePlus /> Foto</Button>
               <Button className="catalog-delete" size="small" disabled={busy} onClick={() => {
                 if (window.confirm('Excluir esta cotação do catálogo?')) {
                   void save({ ...data, products: data.products.filter(item => item.id !== product.id) }, 'Produto excluído.');

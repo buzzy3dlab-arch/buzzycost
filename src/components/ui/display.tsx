@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from './button';
 
 export function PageTitle({ title, description, children, active = true, className = '' }: {
@@ -25,20 +25,23 @@ export function Table<T extends { id: string }>({ filter = '', ...props }: Table
 
 type TableProps<T> = {
   columns: string[]; items: T[]; cells: (item: T) => ReactNode[]; empty: string; cardsOnMobile?: boolean;
+  onPageItems?: (items: T[]) => void;
 };
 
-function TablePage<T extends { id: string }>({ columns, items, cells, empty, cardsOnMobile }: TableProps<T>) {
+function TablePage<T extends { id: string }>({ columns, items, cells, empty, cardsOnMobile, onPageItems }: TableProps<T>) {
   const [selected, setSelected] = useState(1);
-  if (!items.length) return <p className="empty">{empty}</p>;
   const pages = Math.ceil(items.length / pageSize);
-  const page = Math.min(selected, pages);
+  const page = Math.min(selected, Math.max(1, pages));
   const start = (page - 1) * pageSize;
+  const pageItems = useMemo(() => items.slice(start, start + pageSize), [items, start]);
+  useEffect(() => { onPageItems?.(pageItems); }, [onPageItems, pageItems]);
+  if (!items.length) return <p className="empty">{empty}</p>;
   return <>
     <div className={cardsOnMobile ? 'table-scroll table-cards' : 'table-scroll'}
       tabIndex={0} role="region" aria-label="Tabela de registros">
       <table role="table"><thead role="rowgroup"><tr role="row">{columns.map((column, index) =>
         <th scope="col" role="columnheader" key={index}>{column}</th>)}</tr></thead>
-      <tbody role="rowgroup">{items.slice(start, start + pageSize).map(item => <tr key={item.id} role="row">
+      <tbody role="rowgroup">{pageItems.map(item => <tr key={item.id} role="row">
         {cells(item).map((cell, index) => <td role="cell" key={index}>{cell}</td>)}
       </tr>)}</tbody></table>
     </div>

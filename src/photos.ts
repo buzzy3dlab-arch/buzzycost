@@ -5,6 +5,8 @@ export type Photos = {
   write: (productId: string, image: string | null) => Promise<void>;
 };
 
+export type ReadCatalogPhotos = (productIds: string[], signal: AbortSignal) => Promise<Map<string, string>>;
+
 export function isProductPhoto(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 28 && value.length <= PHOTO_MAX_BYTES &&
     /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
