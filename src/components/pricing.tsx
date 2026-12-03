@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Copy, ImagePlus, Package, Plus, X } from 'lucide-react';
+import { Copy, FileText, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, type FilamentType } from '../catalog';
@@ -9,6 +9,7 @@ import { decimal, formatQuoteMessage, money, text, today } from '../format';
 import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import type { QuoteDraft } from '../quote-draft';
+import type { ProposalSeed } from '../proposals';
 import { allowQuoteCopy, CopyQuote, QuoteCopyFeedback } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
@@ -30,10 +31,11 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
 
-export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, newPrice, restoredDraft, onDraftChange }: {
+export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, newPrice, restoredDraft, onDraftChange, createProposal }: {
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
   repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
   restoredDraft: QuoteDraft | null; onDraftChange: (draft: QuoteDraft | null) => void;
+  createProposal: (seed: ProposalSeed) => void;
 }) {
   const restored = repriceProduct?.inputs;
   const restoredShop = restored?.shop;
@@ -186,6 +188,16 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     quote.channel, quote.result.minimumMargin)) : 'loss';
   const editTarget = data.products.find(item => item.id === targetId);
 
+  function startProposal() {
+    if (busy || !quote || !allowQuoteCopy(copySafety)) return;
+    const product = saveState?.status === 'saved' ? saveState.product : editTarget;
+    createProposal({
+      name: quoteName.trim(), unitPrice: quote.result.unitSale, units: quote.units,
+      productId: product?.id, description: product?.description,
+      productionPlan: { units: quote.units, inputs: quote.inputs }
+    });
+  }
+
   async function saveQuote(form: FormData, _form: HTMLFormElement, submitter: HTMLElement | null) {
     const action = submitter instanceof HTMLButtonElement ? submitter.value : 'save';
     const makeNew = action === 'new';
@@ -331,6 +343,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 {targetId && <Button type="submit" value="new" disabled={busy || saveState?.status === 'saving'}>
                   Salvar como nova cotação
                 </Button>}
+                <Button disabled={busy || copySafety === 'loss' || saveState?.status === 'saving'} onClick={startProposal}>
+                  <FileText aria-hidden="true" /> Gerar orçamento
+                </Button>
               </div>
               {targetId && !editTarget && <p>Esta cotação saiu do catálogo. Você pode salvar o rascunho como nova cotação.</p>}
               {saveState?.status === 'retry' && <p role="status">Cotação ainda não salva. Tente novamente.</p>}

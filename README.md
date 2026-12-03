@@ -6,6 +6,12 @@ Gestão e precificação de produtos de impressão 3D, em português brasileiro.
 
 A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
 
+## Orçamentos profissionais
+
+Use **Gerar orçamento** na Calculadora ou no Catálogo. Confira o cliente, a descrição, a entrega prevista e a validade. A proposta guarda a quantidade e o preço definidos na cotação. Quando vinculada ao Catálogo, o PDF reaproveita a foto disponível da peça.
+
+Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em aparelhos compatíveis. Quando o cliente responder que aprovou, use **Registrar aprovação**. O sistema cria uma única encomenda em **A produzir**, com o cliente, a quantidade, o prazo e o valor total. O orçamento e a encomenda ficam no backup da conta.
+
 ## Encomendas
 
 Use **Encomendas → Nova encomenda** para cadastrar uma peça avulsa ou **Catálogo → Mais ações → Criar encomenda** para aproveitar nome, foto e preço da peça. O valor total confirmado fica registrado na encomenda. A foto aparece no cartão enquanto está vinculada à peça no catálogo.

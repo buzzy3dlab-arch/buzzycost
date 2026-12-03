@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, ClipboardList, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
+import { Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Order, Product } from '../data';
 import { text } from '../format';
+import type { ProposalSeed } from '../proposals';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { useWorkspace } from '../use-workspace';
 import { Pricing } from './pricing';
@@ -18,6 +19,9 @@ const Catalog = dynamic(() => import('./catalog').then(module => module.Catalog)
 const Orders = dynamic(() => import('./orders').then(module => module.Orders), { loading: sectionLoading });
 const OrderDialog = dynamic(() => import('./order-dialog').then(module => module.OrderDialog));
 const OrderProfitDialog = dynamic(() => import('./order-profit-dialog').then(module => module.OrderProfitDialog));
+const Proposals = dynamic(() => import('./proposals').then(module => module.Proposals), { loading: sectionLoading });
+const ProposalEditor = dynamic(() => import('./proposal-dialogs').then(module => module.ProposalEditor));
+const ProposalDetail = dynamic(() => import('./proposal-dialogs').then(module => module.ProposalDetail));
 const Dashboard = dynamic(() => import('./dashboard').then(module => module.Dashboard), { loading: sectionLoading });
 const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
@@ -26,6 +30,7 @@ const navigation = [
   { key: 'pricing', icon: Calculator, name: 'Calculadora' },
   { key: 'products', icon: Package, name: 'Catálogo' },
   { key: 'orders', icon: ClipboardList, name: 'Encomendas' },
+  { key: 'proposals', icon: FileText, name: 'Orçamentos' },
   { key: 'printers', icon: Printer, name: 'Impressoras' },
   { key: 'channels', icon: Percent, name: 'Canais de venda' },
   { key: 'settings', icon: SettingsIcon, name: 'Configurações' },
@@ -136,9 +141,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product } | null>(null);
   const [profitOrderId, setProfitOrderId] = useState<string | null>(null);
+  const [proposalSeed, setProposalSeed] = useState<ProposalSeed | null>(null);
+  const [proposalId, setProposalId] = useState<string | null>(null);
   const [photoRevision, setPhotoRevision] = useState(0);
   const data = model.data!;
   const profitOrder = data.orders.find(order => order.id === profitOrderId);
+  const proposal = data.proposals.find(item => item.id === proposalId);
   const userId = model.userId;
   const saveDraft = useCallback((draft: QuoteDraft | null) => {
     hasDraft.current = draft !== null;
@@ -183,6 +191,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
 
   const newPrice = () => startQuote(null);
   const context = { data, busy: model.busy || model.loading || model.conflict, save: model.save, notify: model.setStatus };
+  const reload = model.conflict && !model.loading && !model.busy ? model.reload : undefined;
 
   return <div className="shell">
     <a href="#main" className="skip-link">Ir para o conteúdo</a>
@@ -216,15 +225,17 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
             restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
-            showPrinters={() => navigate('printers')} newPrice={newPrice} />
+            showPrinters={() => navigate('printers')} newPrice={newPrice} createProposal={setProposalSeed} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
             photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote}
-            createOrder={product => setOrderEditor({ product })} />
+            createOrder={product => setOrderEditor({ product })} createProposal={setProposalSeed} />
         </div>}
         {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos}
           onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} onProfit={setProfitOrderId} />}
+        {page === 'proposals' && <Proposals proposals={data.proposals}
+          onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}
@@ -232,9 +243,20 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
         {orderEditor && <OrderDialog {...context} {...orderEditor} onClose={() => setOrderEditor(null)}
-          reload={model.conflict && !model.loading && !model.busy ? model.reload : undefined} />}
+          reload={reload} />}
         {profitOrder && <OrderProfitDialog key={profitOrder.id} {...context} order={profitOrder} onClose={() => setProfitOrderId(null)}
-          reload={model.conflict && !model.loading && !model.busy ? model.reload : undefined} />}
+          reload={reload} />}
+        {proposalSeed && <ProposalEditor {...context} seed={proposalSeed} reload={reload} onClose={() => setProposalSeed(null)}
+          onSaved={id => {
+            setProposalSeed(null);
+            setProposalId(id);
+            navigate('proposals');
+          }} />}
+        {proposal && <ProposalDetail key={proposal.id} {...context} proposal={proposal} reload={reload} readPhotos={model.readCatalogPhotos}
+          onClose={() => setProposalId(null)} onViewOrders={() => {
+            setProposalId(null);
+            navigate('orders');
+          }} />}
       </main>
     </div>
     <nav className="mobile-tabs" aria-label="Atalhos">

@@ -242,9 +242,18 @@ body {
 .order-profit-loss { color: #ffb6a9; }
 .order-profit-notice { color: var(--accent-text); font-size: .83rem; }
 .order-card :is(.order-profit-gain, .order-profit-loss) { font-size: .82rem; }
+.proposal-search { max-width: 30rem; }
+.proposal-identity { display: grid; justify-items: start; gap: .22rem; min-width: 0; overflow-wrap: anywhere; }
+.proposal-identity small { color: var(--muted); }
+.proposal-detail-heading { margin-top: .7rem; }
+.proposal-detail-heading p { margin-top: 0; }
+.proposal-approval { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.proposal-form { margin-top: .85rem; }
 
 @media (max-width: 1100px) { .orders-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) {
+  .proposal-list .table-cards td:last-child { grid-column: 1 / -1; }
+  .proposal-list .table-cards button { min-height: 44px; }
   .orders-mobile-filter { display: block; margin-bottom: .65rem; }
   .orders-board { grid-template-columns: minmax(0, 1fr); }
   .orders-column.orders-mobile-hidden { display: none; }

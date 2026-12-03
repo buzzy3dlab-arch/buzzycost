@@ -37,7 +37,7 @@ export function socialFilename(product: Product) {
   return `buzzy-${slug || 'peca'}.png`;
 }
 
-function fitImage(width: number, height: number, x: number, y: number, boxWidth: number, boxHeight: number) {
+export function fitImage(width: number, height: number, x: number, y: number, boxWidth: number, boxHeight: number) {
   const scale = Math.min(boxWidth / width, boxHeight / height);
   const w = width * scale;
   const h = height * scale;
@@ -130,20 +130,24 @@ export async function createSocialImage(product: Product, photo: string | null, 
   }, 'image/png'));
 }
 
-function pdfText(text: string) {
+export function pdfText(text: string) {
   return text.replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/\s/g, ' ').replace(/[^\x20-\xFF]/g, '');
 }
 
-export async function createCatalogPdf(products: Product[], includePrices: boolean, readPhotos: ReadCatalogPhotos, signal: AbortSignal) {
-  const [{ jsPDF }, logo] = await Promise.all([import('jspdf'), loadImage(brandLogo)]);
+export async function loadPdfBrand() {
+  const logo = await loadImage(brandLogo);
   const logoCanvas = document.createElement('canvas');
   logoCanvas.width = 480;
   logoCanvas.height = Math.round(480 * logo.naturalHeight / logo.naturalWidth);
   const logoContext = logoCanvas.getContext('2d');
   if (!logoContext) throw new Error('O navegador não conseguiu preparar o PDF.');
   logoContext.drawImage(logo, 0, 0, logoCanvas.width, logoCanvas.height);
-  const logoData = logoCanvas.toDataURL('image/png');
+  return { data: logoCanvas.toDataURL('image/png'), width: logoCanvas.width, height: logoCanvas.height };
+}
+
+export async function createCatalogPdf(products: Product[], includePrices: boolean, readPhotos: ReadCatalogPhotos, signal: AbortSignal) {
+  const [{ jsPDF }, logo] = await Promise.all([import('jspdf'), loadPdfBrand()]);
   const doc = new jsPDF({ format: 'a4', unit: 'mm', compress: true });
   doc.setProperties({ title: 'Catálogo Buzzy 3D Lab', author: 'Buzzy 3D Lab' });
   const hasDescriptions = products.some(product => product.description?.trim());
@@ -158,7 +162,7 @@ export async function createCatalogPdf(products: Product[], includePrices: boole
     doc.rect(0, 0, 210, 45, 'F');
     doc.setFillColor(accent);
     doc.rect(0, 43.5, 210, 1.5, 'F');
-    doc.addImage(logoData, 'PNG', ...fitImage(logoCanvas.width, logoCanvas.height, 13, 9, 55, 25), 'buzzy-brand', 'FAST');
+    doc.addImage(logo.data, 'PNG', ...fitImage(logo.width, logo.height, 13, 9, 55, 25), 'buzzy-brand', 'FAST');
     doc.setFont('helvetica', 'bold');
     doc.setTextColor('#ffffff');
     doc.setFontSize(22);

@@ -2,16 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, ClipboardList, FileDown, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Calculator, ClipboardList, FileDown, FileText, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { filamentNames } from '../catalog';
 import { catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopySafety } from '../pricing';
+import { proposalSeed, type ProposalSeed } from '../proposals';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
-import { CopyQuote } from './copy-quote';
+import { allowQuoteCopy, CopyQuote } from './copy-quote';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Select, Submit, submitData } from './ui/form';
@@ -28,9 +29,10 @@ const reviewFilters = [
   { id: 'incomplete', name: 'Dados incompletos' }
 ];
 
-export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, readPhotos, photoRevision, active }: {
+export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active }: {
   data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => void;
-  createOrder: (product: Product) => void; readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean;
+  createOrder: (product: Product) => void; createProposal: (seed: ProposalSeed) => void;
+  readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
@@ -219,6 +221,11 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
     </CatalogDialog>}
     {productInMenu && <CatalogDialog title={productInMenu.name} onClose={closeMenu}>
       <div className="catalog-menu-actions">
+        <Button disabled={busy || missingWeight || copySafety === 'loss'} onClick={() => {
+          if (!allowQuoteCopy(copySafety)) return;
+          closeMenu();
+          createProposal(proposalSeed(productInMenu));
+        }}><FileText aria-hidden="true" /> Gerar orçamento</Button>
         <Button disabled={busy} onClick={() => {
           closeMenu();
           createOrder(productInMenu);
