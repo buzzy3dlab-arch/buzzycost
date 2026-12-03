@@ -3,16 +3,16 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Share2 } from 'lucide-react';
 import type { Data, Proposal } from '../data';
-import { displayDate, download, money, text, today } from '../format';
+import { decimal, displayDate, download, money, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { createProposalPdf } from '../proposal-pdf';
-import { addDays, approveProposal, proposalMessage, proposalNumber, proposalStatus, proposalTotal, type ProposalSeed } from '../proposals';
+import { addDays, approveProposal, evaluateProposalPrice, proposalMessage, proposalNumber, proposalStatus, proposalTotal, type ProposalSeed } from '../proposals';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { QuoteCopyFeedback } from './copy-quote';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
-import { Field, Submit, submitData } from './ui/form';
+import { Field, Numeric, Submit, submitData } from './ui/form';
 
 type CommonProps = { data: Data; busy: boolean; save: Save; onClose: () => void; reload?: () => void };
 
@@ -23,19 +23,23 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   const [dueDate, setDueDate] = useState('');
   const [validUntil, setValidUntil] = useState(() => addDays(createdOn, 7));
   const [error, setError] = useState('');
-  const total = proposalTotal(seed);
+  const { pricing, ...reference } = seed;
+  const suggestedTotal = proposalTotal(reference);
+  const [agreed, setAgreed] = useState(() => suggestedTotal.toFixed(2));
+  const price = evaluateProposalPrice(agreed, pricing);
 
   async function saveProposal(values: FormData) {
     if (busy) return;
     const customer = text(values, 'customer');
     const name = text(values, 'name');
-    if (!customer || !name || !dueDate || !validUntil || validUntil < createdOn || validUntil > dueDate ||
-        !Number.isFinite(total) || total > 1e12) {
+    if (!customer || !name || !dueDate || !validUntil || validUntil < createdOn || validUntil > dueDate || !price) {
       setError('Confira o cliente, a peça, os valores e as datas do orçamento.');
       return;
     }
+    if (price.safety === 'loss') return;
+    if (price.safety === 'below-margin' && !window.confirm('Este valor está abaixo da sua margem mínima. Salvar o orçamento mesmo assim?')) return;
     const proposal: Proposal = {
-      ...seed, id: crypto.randomUUID(), name, customer, dueDate, validUntil, issuedOn: createdOn,
+      ...reference, total: price.revenue, id: crypto.randomUUID(), name, customer, dueDate, validUntil, issuedOn: createdOn,
       description: text(values, 'description') || undefined
     };
     setError('');
@@ -44,11 +48,22 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   }
 
   return <CatalogDialog title="Gerar orçamento" onClose={onClose}>
-    <p><strong>{money(total)}</strong> · {seed.units} un. · {money(seed.unitPrice)} por peça</p>
+    <p>{seed.units} un. · Valor de referência <strong>{money(suggestedTotal)}</strong></p>
     {!seed.productId && <p>Para usar a foto da peça no PDF, gere o orçamento a partir do Catálogo.</p>}
     <form className="proposal-form" onSubmit={submitData(saveProposal)}>
       <Field label="Nome do cliente" name="customer" maxLength={160} required />
       <Field label="Peça" name="name" maxLength={160} defaultValue={seed.name} required />
+      <Numeric label="Valor final do orçamento (R$)" name="total" max={1e12} step={0.01} value={agreed}
+        onChange={event => setAgreed(event.target.value)} />
+      {price && <div className="proposal-price-preview" aria-live="polite">
+        <p>{pricing.currentCosts ? 'Custo atualizado do lote' : 'Custo de produção do lote'} <strong>{money(pricing.cost)}</strong></p>
+        <p>Lucro estimado <strong>{money(price.profit)}</strong>{price.revenue > 0 && <> · Margem {decimal(price.margin)}%</>}</p>
+        {price.safety === 'loss' && <p className="order-profit-loss">Este valor gera prejuízo estimado.</p>}
+        {price.safety === 'below-margin' &&
+          <p className="order-profit-notice">Abaixo da margem mínima de {decimal(pricing.minimumMargin)}%.</p>}
+        {!pricing.rate.confirmed &&
+          <p>{pricing.feesFromSavedQuote ? 'Taxas estimadas pelo valor salvo na cotação.' : 'Taxas a confirmar.'}</p>}
+      </div>}
       <label className="publication-caption">Descrição para o cliente (opcional)
         <textarea name="description" defaultValue={seed.description} maxLength={500} rows={3} />
       </label>
@@ -63,7 +78,7 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
           onChange={event => setValidUntil(event.target.value)} />
       </div>
       {reload ? <ReloadProposal reload={reload} /> : error && <p className="status error" role="alert">{error}</p>}
-      <Submit busy={busy}>Salvar orçamento</Submit>
+      <Submit busy={busy || !price || price.safety === 'loss'}>Salvar orçamento</Submit>
     </form>
   </CatalogDialog>;
 }

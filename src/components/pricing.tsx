@@ -189,12 +189,13 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const editTarget = data.products.find(item => item.id === targetId);
 
   function startProposal() {
-    if (busy || !quote || !allowQuoteCopy(copySafety)) return;
+    if (busy || !quote) return;
     const product = saveState?.status === 'saved' ? saveState.product : editTarget;
     createProposal({
       name: quoteName.trim(), unitPrice: quote.result.unitSale, units: quote.units,
       productId: product?.id, description: product?.description,
-      productionPlan: { units: quote.units, inputs: quote.inputs }
+      productionPlan: { units: quote.units, inputs: quote.inputs },
+      pricing: { cost: quote.result.cost, rate: quote.channel, minimumMargin: quote.result.minimumMargin }
     });
   }
 
@@ -343,7 +344,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 {targetId && <Button type="submit" value="new" disabled={busy || saveState?.status === 'saving'}>
                   Salvar como nova cotação
                 </Button>}
-                <Button disabled={busy || copySafety === 'loss' || saveState?.status === 'saving'} onClick={startProposal}>
+                <Button disabled={busy || saveState?.status === 'saving'} onClick={startProposal}>
                   <FileText aria-hidden="true" /> Gerar orçamento
                 </Button>
               </div>

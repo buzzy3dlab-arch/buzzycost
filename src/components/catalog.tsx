@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { Calculator, ClipboardList, FileDown, FileText, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { filamentNames } from '../catalog';
-import { catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
+import { catalogProposalPricing, catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
@@ -12,7 +12,7 @@ import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopy
 import { proposalSeed, type ProposalSeed } from '../proposals';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
-import { allowQuoteCopy, CopyQuote } from './copy-quote';
+import { CopyQuote } from './copy-quote';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Select, Submit, submitData } from './ui/form';
@@ -149,7 +149,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
         {hasCostDefaults && <label className="check"><input type="checkbox" checked={useDefaults} onChange={event => setUseDefaults(event.target.checked)} />
           Usar embalagem e acabamento padrão</label>}
       </div>}
-      <Table cardsOnMobile columns={['Peça', 'Preço por peça', 'Ações']} onPageItems={setPageItems}
+      <Table cardsOnMobile columns={['Peça', 'Valores por peça', 'Ações']} onPageItems={setPageItems}
         empty={data.products.length ? 'Nenhuma peça encontrada.' : 'Salve uma cotação para adicionar a primeira peça.'}
         items={products} filter={JSON.stringify([search, activeChannel, reviewFilter])}
         cells={product => {
@@ -167,7 +167,8 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
               </div>
             </div>,
             <div className="catalog-price">
-              <div><strong>{money(product.price)}</strong><small>{review ? 'salvo' : 'por peça'}</small></div>
+              <div><strong>{money(product.price)}</strong><small>{review ? 'Venda salva por peça' : 'Venda por peça'}</small></div>
+              <small className="catalog-cost">Custo salvo por peça <span>{money(product.cost / product.units)}</span></small>
               {review?.kind === 'ready' && <>
                 <div><strong>{money(review.result.unitSale)}</strong><small>ideal hoje</small></div>
                 {!review.savedSale.meetsMargin && <small className="catalog-review-warning">Abaixo da margem</small>}
@@ -221,10 +222,11 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
     </CatalogDialog>}
     {productInMenu && <CatalogDialog title={productInMenu.name} onClose={closeMenu}>
       <div className="catalog-menu-actions">
-        <Button disabled={busy || missingWeight || copySafety === 'loss'} onClick={() => {
-          if (!allowQuoteCopy(copySafety)) return;
+        <Button disabled={busy || missingWeight} onClick={() => {
+          const quotedProduct = menuReview?.kind === 'ready' ? { ...productInMenu, inputs: menuReview.inputs } : productInMenu;
+          const pricing = catalogProposalPricing(productInMenu, data, menuReview);
           closeMenu();
-          createProposal(proposalSeed(productInMenu));
+          createProposal(proposalSeed(quotedProduct, pricing));
         }}><FileText aria-hidden="true" /> Gerar orçamento</Button>
         <Button disabled={busy} onClick={() => {
           closeMenu();
@@ -322,6 +324,7 @@ function ProductDetails({ product, review }: { product: Product; review?: Review
     <dl>
       <div><dt>Canal</dt><dd>{product.channel}</dd></div>
       <div><dt>Quantidade</dt><dd>{product.units} un.</dd></div>
+      <div><dt>Custo de produção do lote</dt><dd>{money(product.cost)}</dd></div>
       <div><dt>Data da cotação</dt><dd>{displayDate(product.date)}</dd></div>
       {filament && <div><dt>Filamento</dt><dd>{filamentNames[filament.type]} · {money(filament.pricePerKg)}/kg</dd></div>}
       <div><dt>Lucro por peça no preço salvo</dt><dd>{money((current?.savedSale.profit ?? savedProfit) / product.units)}</dd></div>

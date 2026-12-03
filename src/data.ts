@@ -47,9 +47,10 @@ const order = z.object({
 });
 const proposal = z.object({
   id: text, productId: z.optional(text), name: text, customer: text, units, unitPrice: amount,
+  total: z.optional(amount.check(z.refine(value => value === Math.round(value * 100) / 100))),
   description: z.optional(z.string().check(z.maxLength(500))), issuedOn: date, validUntil: date, dueDate: date,
   productionPlan: z.optional(productionPlan), orderId: z.optional(text)
-}).check(z.refine(item => item.unitPrice * item.units <= 1e12 &&
+}).check(z.refine(item => (item.total ?? item.unitPrice * item.units) <= 1e12 &&
   item.issuedOn <= item.validUntil && item.validUntil <= item.dueDate));
 const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
   grams: z.number().check(z.positive(), z.lte(1e9), z.refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-5)),

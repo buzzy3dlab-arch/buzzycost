@@ -76,9 +76,7 @@ export async function createProposalPdf(proposal: Proposal, readPhotos: ReadCata
   doc.text(itemName, 16, itemTop + 14);
   const detailsTop = Math.max(itemTop + 29, itemTop + 20 + itemName.length * nameSize * 0.4);
   label('QUANTIDADE', 16, detailsTop);
-  label('VALOR POR PEÇA', 63, detailsTop);
   value(`${proposal.units} un.`, 16, detailsTop + 7);
-  value(money(proposal.unitPrice), 63, detailsTop + 7);
 
   let bottom = Math.max(detailsTop + 15, photoIncluded ? itemTop + 58 : 0);
   if (proposal.description) {

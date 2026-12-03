@@ -1,7 +1,8 @@
 import { defaultDirect, makePricingInput } from './catalog';
 import type { Data, Product, QuoteInputs } from './data';
 import { defaultNuvemshop, nuvemshopRate } from './nuvemshop';
-import { calculateQuote, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
+import { calculateQuote, DEFAULT_MINIMUM_MARGIN, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
+import type { ProposalPricing } from './proposals';
 
 function quoteRate(inputs: QuoteInputs, data: Data) {
   if (inputs.channelId === 'direct') return data.channels.find(item => item.id === 'direct') ?? defaultDirect;
@@ -27,6 +28,18 @@ export function catalogTaxPending(product: Product, data: Data) {
   } catch {
     return true;
   }
+}
+
+export function catalogProposalPricing(product: Product, data: Data, review?: ReturnType<typeof reviewCatalogPrice>): ProposalPricing {
+  const minimumMargin = data.settings.minimumMargin ?? DEFAULT_MINIMUM_MARGIN;
+  if (review?.kind === 'ready') return { cost: review.result.cost, rate: review.rate, minimumMargin, currentCosts: true };
+  try {
+    const rate = savedCatalogRate(product, data);
+    if (rate) return { cost: product.cost, rate, minimumMargin };
+  } catch {
+    // A previous payment profile may no longer be available.
+  }
+  return { cost: product.cost, rate: { fee: 0, fixed: product.fees, confirmed: false }, minimumMargin, feesFromSavedQuote: true };
 }
 
 export function roundSavedCatalogPrice(product: Product, data: Data) {
@@ -75,7 +88,7 @@ export function reviewCatalogPrice(product: Product, data: Data, useCurrentDefau
     const result = calculateQuote(makePricingInput(inputs, product.units, printer, data.settings.energy, rate),
       data.settings.minimumMargin);
     const savedSale = evaluateSale(product.price, product.units, result.cost, rate, result.minimumMargin);
-    return { kind: 'ready', inputs, result, savedSale, estimated: printer.estimated, taxPending: !rate.confirmed } as const;
+    return { kind: 'ready', inputs, result, savedSale, rate, estimated: printer.estimated, taxPending: !rate.confirmed } as const;
   } catch (error) {
     return { kind: 'blocked', reason: error instanceof Error ? error.message : 'Confira os dados em Recalcular.' } as const;
   }

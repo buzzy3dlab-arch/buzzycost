@@ -249,6 +249,8 @@ body {
 .proposal-detail-heading p { margin-top: 0; }
 .proposal-approval { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--line); }
 .proposal-form { margin-top: .85rem; }
+.proposal-price-preview { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .5rem; }
+.proposal-price-preview p { margin: .25rem 0; }
 
 @media (max-width: 1100px) { .orders-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) {
@@ -305,6 +307,7 @@ body {
 .catalog-price { display: grid; gap: .2rem; }
 .catalog-price > div { display: grid; }
 .catalog-price strong { color: var(--accent); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.catalog-cost span { color: #e1e1e1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .catalog-price .catalog-review-warning { color: var(--accent-text); }
 .catalog-panel th:last-child { text-align: right; }
 .catalog-actions { display: flex; gap: .35rem; align-items: center; justify-content: flex-end; }

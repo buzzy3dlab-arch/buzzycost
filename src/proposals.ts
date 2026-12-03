@@ -1,17 +1,34 @@
 import type { Data, Order, Product, Proposal } from './data';
 import { displayDate, money } from './format';
+import { evaluateRevenue, quoteCopySafety } from './pricing';
 
-export type ProposalSeed = Pick<Proposal, 'productId' | 'name' | 'units' | 'unitPrice' | 'description' | 'productionPlan'>;
+export type ProposalPricing = {
+  cost: number;
+  rate: { fee: number; fixed: number; confirmed: boolean };
+  minimumMargin: number;
+  currentCosts?: boolean;
+  feesFromSavedQuote?: boolean;
+};
+export type ProposalSeed = Pick<Proposal, 'productId' | 'name' | 'units' | 'unitPrice' | 'description' | 'productionPlan'> & {
+  pricing: ProposalPricing;
+};
 
 export const proposalNumber = (id: string) => `BZ-${id.slice(0, 8).toUpperCase()}`;
-export const proposalTotal = (proposal: Pick<Proposal, 'unitPrice' | 'units'>) =>
-  Math.round(proposal.unitPrice * 100) * proposal.units / 100;
+export const proposalTotal = (proposal: Pick<Proposal, 'unitPrice' | 'units' | 'total'>) =>
+  proposal.total ?? Math.round(proposal.unitPrice * 100) * proposal.units / 100;
 
-export function proposalSeed(product: Product): ProposalSeed {
+export function proposalSeed(product: Product, pricing: ProposalPricing): ProposalSeed {
   return {
     productId: product.id, name: product.name, units: product.units, unitPrice: Math.round(product.price * 100) / 100,
-    description: product.description, productionPlan: product.inputs ? { units: product.units, inputs: product.inputs } : undefined
+    description: product.description, productionPlan: product.inputs ? { units: product.units, inputs: product.inputs } : undefined, pricing
   };
+}
+
+export function evaluateProposalPrice(value: string, { cost, rate, minimumMargin }: ProposalPricing) {
+  const total = Number(value);
+  if (!value.trim() || !Number.isFinite(total) || total < 0 || total > 1e12 || total !== Math.round(total * 100) / 100) return null;
+  const sale = evaluateRevenue(total, cost, rate, minimumMargin);
+  return { ...sale, safety: quoteCopySafety(sale) };
 }
 
 export function addDays(day: string, days: number) {
