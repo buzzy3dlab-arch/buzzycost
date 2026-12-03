@@ -4,13 +4,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from './button';
 
 export function PageTitle({ title, description, children, active = true, className = '' }: {
-  title: string; description: string; children?: ReactNode; active?: boolean; className?: string;
+  title: string; description?: string; children?: ReactNode; active?: boolean; className?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (active) heading.current?.focus({ preventScroll: true });
   }, [active, title]);
-  return <div className={`page-title ${className}`}><div><h1 tabIndex={-1} ref={heading}>{title}</h1><p>{description}</p></div>{children}</div>;
+  return <div className={`page-title ${className}`}><div><h1 tabIndex={-1} ref={heading}>{title}</h1>{description && <p>{description}</p>}</div>{children}</div>;
 }
 
 export function Tag({ children, neutral = false }: { children: ReactNode; neutral?: boolean }) {

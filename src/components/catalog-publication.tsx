@@ -1,26 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, FileDown } from 'lucide-react';
 import { createCatalogPdf, createSocialImage, publicationPrice, socialCaption, socialFilename } from '../catalog-publication';
 import type { Product } from '../data';
 import { download, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { Button } from './ui/button';
-
-function PublicationDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="publication-dialog" aria-labelledby="publication-title" onClose={onClose}>
-    <section className="panel">
-      <div className="panel-head">
-        <h2 id="publication-title">{title}</h2>
-        <Button onClick={() => dialog.current?.close()}>Fechar</Button>
-      </div>
-      {children}
-    </section>
-  </dialog>;
-}
+import { CatalogDialog } from './catalog-dialog';
 
 export function CatalogPdf({ products, readPhotos, onClose }: {
   products: Product[]; readPhotos: ReadCatalogPhotos; onClose: () => void;
@@ -49,7 +36,7 @@ export function CatalogPdf({ products, readPhotos, onClose }: {
     }
   }
 
-  return <PublicationDialog title="Catálogo em PDF" onClose={onClose}>
+  return <CatalogDialog title="Catálogo em PDF" onClose={onClose}>
     <p>{products.length === 1 ? '1 peça corresponde' : `${products.length} peças correspondem`} aos filtros do catálogo.
       O PDF inclui os nomes, as fotos disponíveis e os materiais identificados.</p>
     <label className="check"><input type="checkbox" checked={includePrice} disabled={busy} onChange={event => {
@@ -65,7 +52,7 @@ export function CatalogPdf({ products, readPhotos, onClose }: {
       </Button>}
       {(busy || file) && <span role="status">{busy ? 'Preparando fotos e páginas.' : 'PDF pronto para baixar.'}</span>}
     </div>
-  </PublicationDialog>;
+  </CatalogDialog>;
 }
 
 type Preview = { image: Blob; url: string; includePrice: boolean };
@@ -139,7 +126,7 @@ export function SocialPost({ product, readPhotos, onClose }: {
     }
   }
 
-  return <PublicationDialog title="Criar post" onClose={onClose}>
+  return <CatalogDialog title="Criar post" onClose={onClose}>
     <p>{product.name}</p>
     <label className="check"><input type="checkbox" checked={includePrice} onChange={event => changePrice(event.target.checked)} />
       Incluir preço salvo por peça</label>
@@ -160,5 +147,5 @@ export function SocialPost({ product, readPhotos, onClose }: {
       <Button disabled={!caption.trim()} onClick={() => void copyCaption()}><Copy aria-hidden="true" /> Copiar legenda</Button>
     </div>
     <p className="publication-feedback" role="status">{feedback}</p>
-  </PublicationDialog>;
+  </CatalogDialog>;
 }
