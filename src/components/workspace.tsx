@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
-import type { Product } from '../data';
+import { Calculator, ClipboardList, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
+import type { Order, Product } from '../data';
 import { text } from '../format';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { useWorkspace } from '../use-workspace';
@@ -15,6 +15,8 @@ import { Field, Submit, submitData } from './ui/form';
 const sectionLoading = () => <p className="panel" role="status">Carregando seção…</p>;
 const ProductPhoto = dynamic(() => import('./product-photo').then(module => module.ProductPhoto));
 const Catalog = dynamic(() => import('./catalog').then(module => module.Catalog), { loading: sectionLoading });
+const Orders = dynamic(() => import('./orders').then(module => module.Orders), { loading: sectionLoading });
+const OrderDialog = dynamic(() => import('./order-dialog').then(module => module.OrderDialog));
 const Dashboard = dynamic(() => import('./dashboard').then(module => module.Dashboard), { loading: sectionLoading });
 const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
@@ -22,6 +24,7 @@ const Settings = dynamic(() => import('./settings').then(module => module.Settin
 const navigation = [
   { key: 'pricing', icon: Calculator, name: 'Calculadora' },
   { key: 'products', icon: Package, name: 'Catálogo' },
+  { key: 'orders', icon: ClipboardList, name: 'Encomendas' },
   { key: 'printers', icon: Printer, name: 'Impressoras' },
   { key: 'channels', icon: Percent, name: 'Canais de venda' },
   { key: 'settings', icon: SettingsIcon, name: 'Configurações' },
@@ -31,7 +34,7 @@ const navigation = [
 type Page = typeof navigation[number]['key'];
 
 const quickNavigation = navigation.filter(item =>
-  item.key === 'pricing' || item.key === 'products');
+  item.key === 'pricing' || item.key === 'products' || item.key === 'orders');
 
 type InstallPrompt = Event & { prompt: () => Promise<unknown> };
 
@@ -130,6 +133,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   });
   const hasDraft = useRef(Boolean(quote.draft));
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
+  const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product } | null>(null);
   const [photoRevision, setPhotoRevision] = useState(0);
   const data = model.data!;
   const userId = model.userId;
@@ -213,14 +217,19 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
-            photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} />
+            photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote}
+            createOrder={product => setOrderEditor({ product })} />
         </div>}
+        {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos}
+          onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}
           onPhotosRestored={() => setPhotoRevision(revision => revision + 1)} />}
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
+        {orderEditor && <OrderDialog {...context} {...orderEditor} onClose={() => setOrderEditor(null)}
+          reload={model.conflict && !model.loading && !model.busy ? model.reload : undefined} />}
       </main>
     </div>
     <nav className="mobile-tabs" aria-label="Atalhos">

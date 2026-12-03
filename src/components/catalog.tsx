@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, FileDown, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Calculator, ClipboardList, FileDown, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { filamentNames } from '../catalog';
 import { catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
@@ -28,9 +28,9 @@ const reviewFilters = [
   { id: 'incomplete', name: 'Dados incompletos' }
 ];
 
-export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, readPhotos, photoRevision, active }: {
+export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, readPhotos, photoRevision, active }: {
   data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => void;
-  readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean;
+  createOrder: (product: Product) => void; readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
@@ -219,6 +219,10 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
     </CatalogDialog>}
     {productInMenu && <CatalogDialog title={productInMenu.name} onClose={closeMenu}>
       <div className="catalog-menu-actions">
+        <Button disabled={busy} onClick={() => {
+          closeMenu();
+          createOrder(productInMenu);
+        }}><ClipboardList aria-hidden="true" /> Criar encomenda</Button>
         <Button disabled={busy} onClick={() => setOverlay({ type: 'edit', product: productInMenu })}>
           <Pencil aria-hidden="true" /> Editar peça
         </Button>

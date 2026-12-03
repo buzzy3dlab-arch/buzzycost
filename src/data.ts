@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
 import { nuvemshopPlans } from './nuvemshop';
+import { orderStages } from './orders';
 
 const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
 const amount = z.number().check(z.gte(0), z.lte(1e12));
@@ -33,6 +34,10 @@ const product = z.object({ id: text, name: text, channel: text, units, cost: amo
   description: z.optional(z.string().check(z.maxLength(500))) });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date })
   .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
+const order = z.object({
+  id: text, productId: z.optional(text), name: text, customer: z.optional(text), units, total: amount,
+  dueDate: z.optional(date), status: z.enum(orderStages), updatedAt: z.iso.datetime()
+});
 const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
   grams: z.number().check(z.positive(), z.lte(1e9), z.refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-5)),
   direction: z.enum(['in', 'out']), note: text });
@@ -49,7 +54,8 @@ const schema = z.object({
     defaultPrinterId: z.optional(text),
     marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
-  products: records(product), sales: records(sale), stock: z._default(records(movement), [])
+  products: records(product), sales: records(sale), stock: z._default(records(movement), []),
+  orders: z._default(records(order), [])
 });
 
 export type Data = z.infer<typeof schema>;
@@ -59,6 +65,7 @@ export type Channel = z.infer<typeof channel>;
 export type Product = z.infer<typeof product>;
 export type QuoteInputs = z.infer<typeof quoteInputs>;
 export type Sale = z.infer<typeof sale>;
+export type Order = z.infer<typeof order>;
 export type Movement = z.infer<typeof movement>;
 export type Profile = z.infer<typeof profile>;
 
@@ -70,7 +77,8 @@ export const initial = (): Data => ({
   channels: [{ id: 'direct', name: 'Venda direta', fee: 0, fixed: 0, confirmed: false }],
   products: [],
   sales: [],
-  stock: []
+  stock: [],
+  orders: []
 });
 
 export function stockBalances(movements: Movement[]) {

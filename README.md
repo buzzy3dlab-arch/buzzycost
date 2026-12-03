@@ -6,6 +6,12 @@ Gestão e precificação de produtos de impressão 3D, em português brasileiro.
 
 A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
 
+## Encomendas
+
+Use **Encomendas → Nova encomenda** para cadastrar uma peça avulsa ou **Catálogo → Mais ações → Criar encomenda** para aproveitar nome, foto e preço da peça. O valor total confirmado fica registrado na encomenda. A foto aparece no cartão enquanto está vinculada à peça no catálogo.
+
+Passe pelos estados **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
+
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
