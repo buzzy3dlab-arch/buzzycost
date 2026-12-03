@@ -34,9 +34,15 @@ const product = z.object({ id: text, name: text, channel: text, units, cost: amo
   description: z.optional(z.string().check(z.maxLength(500))) });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date })
   .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
+const orderProfitReview = z.object({
+  units, inputs: quoteInputs, printer, energy: amount,
+  rate: z.object({ name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean() })
+});
 const order = z.object({
   id: text, productId: z.optional(text), name: text, customer: z.optional(text), units, total: amount,
-  dueDate: z.optional(date), status: z.enum(orderStages), updatedAt: z.iso.datetime()
+  dueDate: z.optional(date), status: z.enum(orderStages), updatedAt: z.iso.datetime(),
+  productionPlan: z.optional(z.object({ units, inputs: quoteInputs })),
+  profitReview: z.optional(orderProfitReview)
 });
 const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
   grams: z.number().check(z.positive(), z.lte(1e9), z.refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-5)),
@@ -66,6 +72,7 @@ export type Product = z.infer<typeof product>;
 export type QuoteInputs = z.infer<typeof quoteInputs>;
 export type Sale = z.infer<typeof sale>;
 export type Order = z.infer<typeof order>;
+export type OrderProfitReview = z.infer<typeof orderProfitReview>;
 export type Movement = z.infer<typeof movement>;
 export type Profile = z.infer<typeof profile>;
 

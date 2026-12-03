@@ -17,6 +17,7 @@ const ProductPhoto = dynamic(() => import('./product-photo').then(module => modu
 const Catalog = dynamic(() => import('./catalog').then(module => module.Catalog), { loading: sectionLoading });
 const Orders = dynamic(() => import('./orders').then(module => module.Orders), { loading: sectionLoading });
 const OrderDialog = dynamic(() => import('./order-dialog').then(module => module.OrderDialog));
+const OrderProfitDialog = dynamic(() => import('./order-profit-dialog').then(module => module.OrderProfitDialog));
 const Dashboard = dynamic(() => import('./dashboard').then(module => module.Dashboard), { loading: sectionLoading });
 const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
@@ -134,8 +135,10 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const hasDraft = useRef(Boolean(quote.draft));
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product } | null>(null);
+  const [profitOrderId, setProfitOrderId] = useState<string | null>(null);
   const [photoRevision, setPhotoRevision] = useState(0);
   const data = model.data!;
+  const profitOrder = data.orders.find(order => order.id === profitOrderId);
   const userId = model.userId;
   const saveDraft = useCallback((draft: QuoteDraft | null) => {
     hasDraft.current = draft !== null;
@@ -221,7 +224,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             createOrder={product => setOrderEditor({ product })} />
         </div>}
         {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos}
-          onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} />}
+          onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} onProfit={setProfitOrderId} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}
@@ -229,6 +232,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
         {orderEditor && <OrderDialog {...context} {...orderEditor} onClose={() => setOrderEditor(null)}
+          reload={model.conflict && !model.loading && !model.busy ? model.reload : undefined} />}
+        {profitOrder && <OrderProfitDialog key={profitOrder.id} {...context} order={profitOrder} onClose={() => setProfitOrderId(null)}
           reload={model.conflict && !model.loading && !model.busy ? model.reload : undefined} />}
       </main>
     </div>

@@ -12,6 +12,8 @@ Use **Encomendas → Nova encomenda** para cadastrar uma peça avulsa ou **Catá
 
 Passe pelos estados **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
 
+Use **Conferir lucro** no cartão para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda no próprio cartão. Inclua no consumo real as reimpressões e ajuste os outros custos quando necessário. A conferência salva aparece no cartão e entra no backup da conta.
+
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.

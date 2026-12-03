@@ -5,6 +5,7 @@ import { nuvemshopPlanNames, nuvemshopPlans, nuvemshopPlansUrl, nuvemshopRate, n
 import { Numeric, Select } from './ui/form';
 
 type Props = {
+  context?: 'cotação' | 'encomenda';
   profile: NuvemshopProfile;
   method: NuvemshopPayment;
   installment: string;
@@ -27,11 +28,11 @@ export const nuvemshopPaymentOptions = (plan: NuvemshopPlan) => plan === 'comeco
 export const nuvemshopPlanOptions = nuvemshopPlans.map(id => ({ id, name: nuvemshopPlanNames[id] }));
 export const nuvemshopPayoutOptions = [30, 14, 2].map(days => ({ id: String(days), name: `${days} dias` }));
 
-export function NuvemshopFees({ profile, method, installment, externalPercent, externalFixed,
+export function NuvemshopFees({ context = 'cotação', profile, method, installment, externalPercent, externalFixed,
   externalConfirmed, onInput, onExternalConfirmed, onMethod, onProfile }: Props) {
   const rate = nuvemshopRate(profile, method);
   return <div className="nuvemshop-fees">
-    <p>Os ajustes abaixo valem para esta cotação. Altere o padrão em Canais de venda.</p>
+    <p>Os ajustes abaixo valem para esta {context}. Altere o padrão em Canais de venda.</p>
     {method === 'card' && <Select label="Receber no cartão em" value={profile.days} options={nuvemshopPayoutOptions}
       onChange={event => onProfile({ ...profile, days: Number(event.target.value) as NuvemshopDays, confirmed: false })} />}
     <p>{method === 'external' ? 'Comissão da Nuvemshop' : 'Taxa base do Nuvem Pago'} <strong>{feeLabel(rate)}</strong> por pedido.

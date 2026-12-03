@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, Pencil, Plus } from 'lucide-react';
 import type { Data, Order } from '../data';
 import { displayDate, money, today } from '../format';
+import { savedOrderProfit } from '../order-profit';
 import { groupOrders, moveOrder, orderDeadline, orderStageNames, orderStages, type OrderStage } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import type { Save } from '../use-workspace';
@@ -14,8 +15,9 @@ import { Select } from './ui/form';
 const stageOptions = orderStages.map(id => ({ id, name: orderStageNames[id] }));
 const cardsPerStage = 12;
 
-export function Orders({ data, busy, save, readPhotos, onNew, onEdit }: {
+export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }: {
   data: Data; busy: boolean; save: Save; readPhotos: ReadCatalogPhotos; onNew: () => void; onEdit: (order: Order) => void;
+  onProfit: (id: string) => void;
 }) {
   const [mobileStage, setMobileStage] = useState<OrderStage>('queued');
   const [visible, setVisible] = useState<Partial<Record<OrderStage, number>>>({});
@@ -98,6 +100,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit }: {
           {orders.length === 0 ? <p className="orders-column-empty">Nenhuma encomenda nesta etapa.</p> : orders.map(order => {
             const deadline = orderDeadline(order, day);
             const photo = order.productId && catalogIds.has(order.productId) ? photos.get(order.productId) : undefined;
+            const profit = savedOrderProfit(order, data.settings.minimumMargin);
             return <article key={order.id} className="order-card" aria-label={order.name}
               draggable={!busy} onDragStart={event => {
                 if (busy) { event.preventDefault(); return; }
@@ -120,6 +123,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit }: {
               </p>}
               <Select label="Status" options={stageOptions}
                 value={order.status} disabled={busy} onChange={event => changeStatus(order.id, event.target.value as OrderStage)} />
+              {profit ? <p className={profit.profit < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
+                Lucro estimado <strong>{money(profit.profit)}</strong>
+              </p> : order.profitReview && <p className="order-profit-notice">Revise a conferência do lote.</p>}
+              <Button size="small" className="order-profit-button" disabled={busy} onClick={() => onProfit(order.id)}>
+                Conferir lucro
+              </Button>
             </article>;
           })}
           {orders.length < groups[id].length && <Button size="small" onClick={() => {

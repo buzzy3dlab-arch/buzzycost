@@ -58,26 +58,33 @@ export function roundCommercialPrice(value: number) {
 
 const feesAt = (revenue: number, rate: number, fixed: number) => round(revenue * rate) + fixed;
 
-export function evaluateSale(unitPrice: number, units: number, cost: number,
+export function evaluateRevenue(total: number, cost: number,
   channel: Pick<PricingInput, 'fee' | 'fixed'>, minimumMargin: number) {
-  const revenue = round(unitPrice * units);
+  const revenue = round(total);
   const fees = feesAt(revenue, channel.fee / 100, channel.fixed);
   const profit = revenue - fees - cost;
   return {
-    revenue, fees, profit, unitProfit: profit / units,
+    revenue, fees, profit,
     margin: revenue ? profit / revenue * 100 : 0,
     meetsMargin: revenue > 0 && profit + 1e-9 >= revenue * minimumMargin / 100
   };
 }
 
-export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_MARGIN, rounding: 'cents' | 'commercial' = 'cents') {
-  const { units, hours, materials, printer, energy, labor, packaging, finishing = 0, extras, waste,
-    fee, fixed, target, mode, discount } = input;
+export function evaluateSale(unitPrice: number, units: number, cost: number,
+  channel: Pick<PricingInput, 'fee' | 'fixed'>, minimumMargin: number) {
+  const result = evaluateRevenue(unitPrice * units, cost, channel, minimumMargin);
+  return { ...result, unitProfit: result.profit / units };
+}
+
+type ProductionInput = Pick<PricingInput,
+  'units' | 'hours' | 'materials' | 'printer' | 'energy' | 'labor' | 'packaging' | 'finishing' | 'extras' | 'waste'>;
+
+export function calculateProductionCosts(input: ProductionInput) {
+  const { units, hours, materials, printer, energy, labor, packaging, finishing = 0, extras, waste } = input;
   const numbers = [hours, printer.price, printer.watts, energy, labor, packaging, extras,
-    finishing, waste, fee, fixed, target, discount, minimumMargin, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
+    finishing, waste, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
   if (!Number.isSafeInteger(units) || units < 1 || !Number.isFinite(printer.life) || printer.life <= 0 ||
-      numbers.some(value => !Number.isFinite(value) || value < 0) ||
-      fee >= 100 || discount >= 100 || waste > 100 || minimumMargin >= 100 || !['margin', 'markup'].includes(mode)) {
+      numbers.some(value => !Number.isFinite(value) || value < 0) || waste > 100) {
     throw new Error('Confira os valores informados e os limites dos percentuais.');
   }
   const material = materials.reduce((sum, m) => sum + (m.grams + m.purge) * m.price / 1000, 0);
@@ -85,6 +92,17 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
   const depreciation = hours * printer.price / printer.life;
   const reserve = (material + electricity + depreciation) * waste / 100;
   const cost = material + electricity + depreciation + reserve + labor + (packaging + finishing) * units + extras;
+  return { material, electricity, depreciation, reserve, cost, unitCost: cost / units };
+}
+
+export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_MARGIN, rounding: 'cents' | 'commercial' = 'cents') {
+  const { units, fee, fixed, target, mode, discount } = input;
+  if ([fee, fixed, target, discount, minimumMargin].some(value => !Number.isFinite(value) || value < 0) ||
+      fee >= 100 || discount >= 100 || minimumMargin >= 100 || !['margin', 'markup'].includes(mode)) {
+    throw new Error('Confira os valores informados e os limites dos percentuais.');
+  }
+  const production = calculateProductionCosts(input);
+  const { cost } = production;
   const channelRate = fee / 100;
   const margin = mode === 'margin' ? target / 100 : 0;
   if (channelRate + margin >= 1) throw new Error('A soma da taxa e da margem deve ser menor que 100%.');
@@ -113,7 +131,7 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
     fees = feesAt(revenue, channelRate, fixed);
   }
   const profit = revenue - fees - cost;
-  const result = { material, electricity, depreciation, reserve, cost, unitCost: cost / units,
+  const result = { ...production,
     unitList, unitSale, list: round(unitList * units), revenue, fees, profit,
     margin: revenue ? profit / revenue * 100 : 0, markup: cost ? profit / cost * 100 : 0 };
   if (Object.values(result).some(value => !Number.isFinite(value) || Math.abs(value) > 1e12)) {

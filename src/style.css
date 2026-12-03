@@ -230,13 +230,25 @@ body {
 .order-deadline { border-radius: .32rem; padding: .13rem .4rem; background: var(--accent-panel); color: var(--accent-text); font-size: .73rem; }
 .order-deadline[data-deadline="late"] { background: #3a2521; color: #ffb6a9; }
 .order-card select { min-height: 2.2rem; padding: .35rem .5rem; }
+.order-profit-button { justify-self: start; }
+@media (min-width: 366px) { .order-profit-form .order-profit-material { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
+.order-profit-form .order-profit-channel label:only-child { grid-column: 1 / -1; }
+.order-profit-form > p { margin: 0; }
+.order-profit-form details > .fields { margin-top: .65rem; }
+.order-profit-summary { border: 1px solid var(--line); border-radius: .55rem; padding: .2rem .65rem .55rem; }
+.order-profit-summary dl { margin: 0 0 .45rem; }
+.order-profit-summary dt { color: inherit; }
+.order-profit-gain { color: #b9d8c5; }
+.order-profit-loss { color: #ffb6a9; }
+.order-profit-notice { color: var(--accent-text); font-size: .83rem; }
+.order-card :is(.order-profit-gain, .order-profit-loss) { font-size: .82rem; }
 
 @media (max-width: 1100px) { .orders-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) {
   .orders-mobile-filter { display: block; margin-bottom: .65rem; }
   .orders-board { grid-template-columns: minmax(0, 1fr); }
   .orders-column.orders-mobile-hidden { display: none; }
-  .order-card select, .order-edit { min-height: 44px; }
+  .order-card select, .order-edit, .order-profit-button { min-height: 44px; }
   .order-edit { width: 44px; }
 }
 

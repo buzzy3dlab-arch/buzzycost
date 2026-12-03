@@ -30,10 +30,12 @@ export function OrderDialog({ order, product, data, busy, save, onClose, reload 
       return;
     }
     const next: Order = {
+      ...current,
       id: current?.id ?? crypto.randomUUID(), productId: current?.productId ?? product?.id,
       name, customer: text(form, 'customer') || undefined, dueDate: text(form, 'dueDate') || undefined,
       units: number(form, 'units'), total: number(form, 'total'), status: current?.status ?? 'queued',
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      productionPlan: current?.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined)
     };
     const orders = current ? data.orders.map(item => item.id === current.id ? next : item) : [...data.orders, next];
     setError('');
