@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Channel } from '../data';
 import { decimal, money } from '../format';
-import { calculate, evaluateSale, profitPerPrintHour, type PricingInput, type PricingResult } from '../pricing';
+import { calculateQuote, evaluateSale, profitPerPrintHour, type PricingInput, type PricingResult } from '../pricing';
 import { CopyQuote } from './copy-quote';
 import { Tag } from './ui/display';
 import { Field } from './ui/form';
@@ -75,7 +75,7 @@ function ChannelComparison({ rate, input, result, unitPrice }: {
   const profit = evaluateSale(unitPrice, input.units, result.cost, rate, result.minimumMargin).unitProfit;
   let ideal: number | undefined;
   try {
-    ideal = calculate({ ...input, fee: rate.fee, fixed: rate.fixed }, result.minimumMargin).unitSale;
+    ideal = calculateQuote({ ...input, fee: rate.fee, fixed: rate.fixed }, result.minimumMargin).unitSale;
   } catch {
     // A target can be infeasible in one channel while a sale at the offered price can still be evaluated.
   }

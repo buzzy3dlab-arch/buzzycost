@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, evaluateSale, printingMinutes, profitPerPrintHour, type PricingInput } from '../src/pricing.ts';
+import { calculate, calculateQuote, evaluateSale, printingMinutes, profitPerPrintHour, roundCommercialPrice, type PricingInput } from '../src/pricing.ts';
 import { csv, initial, parseData } from '../src/data.ts';
 
 const printer = { price: 3000, watts: 150, life: 5000 };
@@ -10,6 +10,41 @@ const base: PricingInput = {
   labor: 5, packaging: 1, extras: 0.5, waste: 0,
   fee: 10, fixed: 2, target: 50, mode: 'margin', discount: 20
 };
+
+test('arredonda para cima em degraus comerciais, conservando os preços já redondos', () => {
+  const examples = [[0, 0], [0.01, 0.5], [2.2, 2.5], [5.18, 5.5], [9.5, 9.5], [9.51, 10], [10, 10], [10.01, 11],
+    [92.04, 93], [105.39, 106], [160.69, 161], [85.17, 86], [33.6, 34], [131.05, 132], [149.77, 150],
+    [77.84, 78], [42.83, 43]];
+  for (const [value, expected] of examples) assert.equal(roundCommercialPrice(value), expected);
+});
+
+test('arredonda o preço final e conserva a meta com desconto e taxa por pedido', () => {
+  const exact = calculate(base);
+  const rounded = calculateQuote(base);
+  assert.equal(rounded.unitCost, exact.unitCost);
+  assert.equal(rounded.unitSale, 23);
+  assert.equal(rounded.unitList, 28.75);
+  assert.equal(rounded.revenue, 92);
+  assert.equal(rounded.fees, 11.2);
+  assert.ok(rounded.margin >= base.target);
+  assert.equal(rounded.profit, evaluateSale(23, base.units, rounded.cost, base, 40).profit);
+  for (const discount of [0, 0.1, 7.45, 33.33, 52.17, 99.99]) {
+    for (const mode of ['margin', 'markup'] as const) {
+      const quote = calculateQuote({ ...base, mode, discount });
+      assert.equal(Math.round(quote.unitList * (1 - discount / 100) * 100) / 100, quote.unitSale);
+      assert.ok((mode === 'margin' ? quote.margin : quote.markup) >= base.target);
+    }
+  }
+});
+
+test('arredonda o piso de negociação preservando a margem mínima', () => {
+  const input = { ...base, units: 1, hours: 1, materials: [{ grams: 21, purge: 0, price: 130 }],
+    labor: 0, packaging: 0, extras: 0, fee: 4.69, fixed: 0.35, target: 55, discount: 0 };
+  const result = calculateQuote(input, 40);
+  assert.equal(result.negotiationUnit, 7);
+  assert.ok(evaluateSale(7, input.units, result.cost, input, 40).meetsMargin);
+  assert.equal(result.unitSale, 10);
+});
 
 test('aceita a duração do fatiador em horas e minutos inteiros', () => {
   assert.equal(printingMinutes('1', '35'), 95);

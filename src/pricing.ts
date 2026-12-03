@@ -39,6 +39,12 @@ export type PricingResult = ReturnType<typeof calculate>;
 const round = (value: number) => Math.round(value * 100 + 1e-9) / 100;
 const ceil = (value: number) => Math.ceil(value * 100 - 1e-9) / 100;
 
+export function roundCommercialPrice(value: number) {
+  const cents = Math.ceil(value * 100 - 1e-9);
+  const step = cents < 1000 ? 50 : 100;
+  return Math.max(0, Math.ceil(cents / step) * step) / 100;
+}
+
 const feesAt = (revenue: number, rate: number, fixed: number) => round(revenue * rate) + fixed;
 
 export function evaluateSale(unitPrice: number, units: number, cost: number,
@@ -53,7 +59,7 @@ export function evaluateSale(unitPrice: number, units: number, cost: number,
   };
 }
 
-export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_MARGIN) {
+export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_MARGIN, rounding: 'cents' | 'commercial' = 'cents') {
   const { units, hours, materials, printer, energy, labor, packaging, finishing = 0, extras, waste,
     fee, fixed, target, mode, discount } = input;
   const numbers = [hours, printer.price, printer.watts, energy, labor, packaging, extras,
@@ -73,18 +79,25 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
   if (channelRate + margin >= 1) throw new Error('A soma da taxa e da margem deve ser menor que 100%.');
   const markup = mode === 'markup' ? target / 100 : 0;
   const minimum = (cost * (1 + markup) + fixed) / (1 - channelRate - margin);
-  // Discount is anticipated in the list price. Round the unit price up and charge per lot.
+  // Commercial rounding applies to the amount the customer actually pays.
+  // Reverse the discount to retain the advertised rate at cent precision.
   const discountFactor = 1 - discount / 100;
-  let unitList = ceil(minimum / units / discountFactor);
-  let unitSale = ceil(unitList * discountFactor);
+  function pricesAt(minimumLot: number) {
+    if (rounding === 'commercial') {
+      const unitSale = roundCommercialPrice(minimumLot / units);
+      return { unitSale, unitList: round(unitSale / discountFactor) };
+    }
+    const unitList = ceil(minimumLot / units / discountFactor);
+    return { unitList, unitSale: ceil(unitList * discountFactor) };
+  }
+  let { unitList, unitSale } = pricesAt(minimum);
   let revenue = round(unitSale * units);
   let fees = feesAt(revenue, channelRate, fixed);
   const goal = mode === 'margin' ? revenue * margin : cost * markup;
   if (revenue - fees - cost + 1e-9 < goal) {
     // A percentage fee rounded to cents can exceed its exact value by half a cent.
     const feeRoundingReserve = 0.005 / (1 - channelRate - margin);
-    unitList = ceil((minimum + feeRoundingReserve) / units / discountFactor);
-    unitSale = ceil(unitList * discountFactor);
+    ({ unitList, unitSale } = pricesAt(minimum + feeRoundingReserve));
     revenue = round(unitSale * units);
     fees = feesAt(revenue, channelRate, fixed);
   }
@@ -110,11 +123,11 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
   let negotiationUnit: number | null = null;
   if (floorFactor > 0 && revenue > 0 && profit + 1e-9 >= revenue * minimumMargin / 100) {
     // Above this bound, even a fee rounded up by half a cent preserves the margin.
-    const rounding = channelRate ? 0.005 : 0;
-    const guaranteedCents = Math.max(1, Math.round(ceil((cost + fixed + rounding) / floorFactor / units) * 100));
+    const feeRounding = channelRate ? 0.005 : 0;
+    const guaranteedCents = Math.max(1, Math.round(ceil((cost + fixed + feeRounding) / floorFactor / units) * 100));
     const idealCents = Math.round(unitSale * 100);
     if (guaranteedCents <= idealCents + 32) {
-      const earliestCents = Math.round(ceil(Math.max(0, cost + fixed - rounding) / floorFactor / units) * 100);
+      const earliestCents = Math.round(ceil(Math.max(0, cost + fixed - feeRounding) / floorFactor / units) * 100);
       const scanLimit = Math.max(1, earliestCents, guaranteedCents - 32);
       let floorCents = guaranteedCents;
       // A fee rounding up can drop the margin at the next cent. Search down until the first gap.
@@ -122,8 +135,13 @@ export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_M
         if (!evaluateSale(candidate / 100, units, cost, input, minimumMargin).meetsMargin) break;
         floorCents = candidate;
       }
-      if (floorCents <= idealCents) negotiationUnit = floorCents / 100;
+      if (floorCents <= idealCents) negotiationUnit = rounding === 'commercial'
+        ? roundCommercialPrice(floorCents / 100) : floorCents / 100;
     }
   }
   return { ...result, breakEvenUnit: low / 100, unitProfit: profit / units, negotiationUnit, minimumMargin };
+}
+
+export function calculateQuote(input: PricingInput, minimumMargin?: number) {
+  return calculate(input, minimumMargin, 'commercial');
 }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { Calculator, FileDown, ImagePlus, Images, ListFilter, MoreHorizontal, Plus, Search, Trash2 } from 'lucide-react';
 import { filamentNames } from '../catalog';
-import { reviewCatalogPrice } from '../catalog-review';
+import { reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
@@ -19,7 +19,7 @@ import { Select } from './ui/form';
 const CatalogPdf = dynamic(() => import('./catalog-publication').then(module => module.CatalogPdf));
 const SocialPost = dynamic(() => import('./catalog-publication').then(module => module.SocialPost));
 
-type Overlay = { type: 'options' | 'pdf' } | { type: 'product' | 'social'; product: Product };
+type Overlay = { type: 'options' | 'pdf' | 'round' } | { type: 'product' | 'social'; product: Product };
 type Review = ReturnType<typeof reviewCatalogPrice>;
 
 export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, readPhotos, photoRevision }: {
@@ -73,6 +73,20 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
 
   const productInMenu = overlay?.type === 'product' ? overlay.product : null;
   const menuReview = productInMenu && reviewPrices ? reviewCatalogPrice(productInMenu, data, useDefaults) : undefined;
+  const rounding = useMemo(() => {
+    if (overlay?.type !== 'round') return null;
+    const updates = new Map<string, Product>();
+    const samples: { id: string; name: string; from: number; to: number }[] = [];
+    let blocked = 0;
+    for (const product of products) {
+      const result = roundSavedCatalogPrice(product, data);
+      if (result.kind === 'blocked') blocked += 1;
+      if (result.kind !== 'ready') continue;
+      updates.set(product.id, result.product);
+      if (samples.length < 5) samples.push({ id: product.id, name: product.name, from: product.price, to: result.product.price });
+    }
+    return { updates, samples, blocked };
+  }, [overlay, products, data]);
 
   return <>
     <PageTitle className="catalog-title" title="Catálogo">
@@ -151,6 +165,28 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
         <Button disabled={!data.products.length} onClick={() => { setReviewPrices(current => !current); closeMenu(); }}>
           <Calculator aria-hidden="true" /> {reviewPrices ? 'Encerrar revisão' : 'Revisar preços'}
         </Button>
+        <Button disabled={!products.length || busy} onClick={() => setOverlay({ type: 'round' })}>
+          <Calculator aria-hidden="true" /> Arredondar preços salvos
+        </Button>
+      </div>
+    </CatalogDialog>}
+    {rounding && <CatalogDialog title="Arredondar preços salvos" onClose={closeMenu}>
+      <p>Os preços das peças filtradas sobem para o próximo múltiplo de R$ 0,50 abaixo de R$ 10 e para o próximo real a partir de R$ 10.</p>
+      {rounding.updates.size > 0 ? <>
+        <dl>{rounding.samples.map(item => <div key={item.id}><dt>{item.name}</dt>
+          <dd>{money(item.from)} para {money(item.to)}</dd></div>)}</dl>
+        {rounding.updates.size > rounding.samples.length && <p>Mais {rounding.updates.size - rounding.samples.length} peças receberão o ajuste.</p>}
+      </> : <p>Nenhum preço disponível para arredondar.</p>}
+      {rounding.blocked > 0 && <p>{rounding.blocked === 1
+        ? '1 peça precisa ser recalculada para conferir as taxas.'
+        : `${rounding.blocked} peças precisam ser recalculadas para conferir as taxas.`}</p>}
+      <div className="row publication-actions">
+        <Button variant="primary" disabled={busy || !rounding.updates.size} onClick={() => {
+          const count = rounding.updates.size;
+          const updates = data.products.map(product => rounding.updates.get(product.id) ?? product);
+          closeMenu();
+          void save({ ...data, products: updates }, count === 1 ? '1 preço arredondado.' : `${count} preços arredondados.`);
+        }}>{rounding.updates.size === 1 ? 'Arredondar 1 preço' : `Arredondar ${rounding.updates.size} preços`}</Button>
       </div>
     </CatalogDialog>}
     {productInMenu && <CatalogDialog title={productInMenu.name} onClose={closeMenu}>

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initial, parseData, type Product, type QuoteInputs } from '../src/data.ts';
 import { FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote } from '../src/catalog.ts';
-import { reviewCatalogPrice } from '../src/catalog-review.ts';
+import { reviewCatalogPrice, roundSavedCatalogPrice } from '../src/catalog-review.ts';
 import { formatQuoteMessage } from '../src/format.ts';
 import { isProductPhoto } from '../src/photos.ts';
 
@@ -12,6 +12,22 @@ const savedInputs: QuoteInputs = {
   printerId: 'creality-hi', channelId: 'direct', minutes: 120, materials: [{ grams: 100, purge: 0 }],
   labor: 4, packaging: 1, finishing: 0, extras: 0, waste: 0, mode: 'margin', target: 55, discount: 0
 };
+
+test('arredonda o preço salvo com a taxa do pedido correspondente e preserva a cotação', () => {
+  const data = initial();
+  data.channels[0] = { ...data.channels[0], fee: 5, fixed: 2 };
+  const product = { ...oldQuote, inputs: savedInputs, price: 92.04, units: 2, fees: 11.2 };
+  const rounded = roundSavedCatalogPrice(product, data);
+  assert.equal(rounded.kind, 'ready');
+  assert.deepEqual(rounded.product, { ...product, price: 93, fees: 11.3 });
+  assert.deepEqual(roundSavedCatalogPrice(rounded.product, data), { kind: 'same' });
+  const legacy = { ...oldQuote, price: 2.2, fees: 0 };
+  const legacyRounded = roundSavedCatalogPrice(legacy, initial());
+  assert.equal(legacyRounded.kind, 'ready');
+  assert.deepEqual(legacyRounded.product, { ...legacy, price: 2.5 });
+  assert.equal(roundSavedCatalogPrice(product, initial()).kind, 'blocked');
+  assert.equal(roundSavedCatalogPrice({ ...legacy, channel: 'Canal antigo' }, initial()).kind, 'blocked');
+});
 
 test('mantém o identificador da foto ao recalcular e conserva canais e lotes distintos', () => {
   const { product, products } = registerQuote([oldQuote], { ...oldQuote, name: 'suporte  3d', price: 20 }, 'novo');

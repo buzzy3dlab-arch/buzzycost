@@ -6,7 +6,7 @@ import type { Data, Product, QuoteInputs } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, type FilamentType } from '../catalog';
 import { decimal, money, text, today } from '../format';
-import { calculate, evaluateSale, printingMinutes, profitPerPrintHour, type PricingResult } from '../pricing';
+import { calculateQuote, evaluateSale, printingMinutes, profitPerPrintHour, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import { CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
@@ -156,7 +156,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       shop: shop?.options
     };
     const pricingInput = makePricingInput(inputs, units, printer, data.settings.energy, channel);
-    const result = calculate(pricingInput, data.settings.minimumMargin);
+    const result = calculateQuote(pricingInput, data.settings.minimumMargin);
     return { inputs, pricingInput, result, units, channel, estimated: printer.estimated };
   }
 
@@ -260,7 +260,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 <div><dt>Custo de produção por peça</dt><dd>{money(quote.result.unitCost)}</dd></div>
                 <div className="quote-price"><dt>Preço ideal por peça</dt>
                   <dd>{money(quote.result.unitSale)}<small>Lucro estimado {money(quote.result.unitProfit)}</small></dd></div>
-                <div className="quote-negotiation"><dt>Pode baixar para</dt><dd>{negotiation == null ? '—' : money(negotiation)}
+                <div className="quote-negotiation"><dt>{negotiation === quote.result.unitSale ? 'Limite para negociar' : 'Pode baixar para'}</dt><dd>{negotiation == null ? '—' : money(negotiation)}
                   {negotiationProfit !== null && <small>Por peça · lucro estimado {money(negotiationProfit)}</small>}</dd></div>
               </dl>
             </div>
@@ -285,7 +285,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             </div>
             <p className="quote-margin">{quote.result.negotiationUnit === null
               ? `Sem faixa de negociação para a margem de ${decimal(quote.result.minimumMargin)}%.`
-              : `O limite para negociar preserva pelo menos ${decimal(quote.result.minimumMargin)}% de margem, já com as taxas.`}</p>
+              : negotiation === quote.result.unitSale
+                ? `O preço ideal já é o menor preço arredondado que preserva ${decimal(quote.result.minimumMargin)}% de margem.`
+                : `O limite para negociar preserva pelo menos ${decimal(quote.result.minimumMargin)}% de margem, já com as taxas.`}</p>
             {hourlyProfit !== null && <dl className="quote-hourly"><div><dt>Lucro por hora de impressão</dt>
               <dd>{money(hourlyProfit)}/h<small>No preço ideal</small></dd></div></dl>}
             <p>{quote.channel.name} · {quote.units} {quote.units === 1 ? 'peça' : 'peças'} · {feeLabel(quote.channel)} por pedido</p>
