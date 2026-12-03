@@ -205,11 +205,14 @@ body {
 .material-color { margin-top: .9rem; padding: .7rem; border: 1px solid var(--line); border-radius: .5rem; }
 .material-color legend { padding: 0 .3rem; color: var(--muted); font-size: .85rem; }
 .material-color .row { justify-content: flex-end; margin-top: .6rem; }
-.photo-dialog { width: min(95vw, 34rem); max-height: 88dvh; margin: auto; padding: 0; color: #f5f5f5; background: #202020; border: 1px solid var(--line); border-radius: 1rem; }
-.photo-dialog::backdrop { background: #000b; }
-.photo-dialog .panel { border: 0; }
+.photo-dialog, .slicer-dialog { width: min(95vw, 34rem); max-height: 88dvh; margin: auto; padding: 0; color: #f5f5f5; background: #202020; border: 1px solid var(--line); border-radius: 1rem; }
+:is(.photo-dialog, .slicer-dialog)::backdrop { background: #000b; }
+:is(.photo-dialog, .slicer-dialog) .panel { border: 0; }
 .photo-dialog .product-photo { display: block; width: 100%; max-height: 45dvh; object-fit: contain; border-radius: .5rem; margin: .75rem 0; background: #111; }
 .photo-dialog .row { margin-top: .75rem; }
+.slicer-review { display: grid; gap: .65rem; margin-top: .65rem; }
+.slicer-review p { margin: 0; }
+.slicer-tools button { min-height: 44px; }
 
 .quote-options { border-top: 1px solid var(--line); padding: .65rem 0; }
 .quote-options > summary { cursor: pointer; font-weight: 650; min-height: 2rem; align-content: center; }

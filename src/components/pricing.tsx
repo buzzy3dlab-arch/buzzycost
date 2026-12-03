@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Copy, ImagePlus, Package, Plus, X } from 'lucide-react';
+import { Copy, ImagePlus, Package, Plus, ScanText, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, type FilamentType } from '../catalog';
@@ -11,6 +11,7 @@ import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopP
 import { CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
+import { SlicerImport, slicerImageTypes } from './slicer-import';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
@@ -90,6 +91,10 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const [copyStatus, setCopyStatus] = useState('');
   const [quoteName, setQuoteName] = useState(repriceProduct?.name ?? '');
   const nameInput = useRef<HTMLInputElement>(null);
+  const printInput = useRef<HTMLInputElement>(null);
+  const [slicerPrint, setSlicerPrint] = useState<File | null>(null);
+  const hasExtraMaterial = rows.some(id => Number(fields[`purge-${id}`]) > 0 ||
+    (id !== rows[0] && Number(fields[`grams-${id}`]) > 0));
 
   function resetActions() {
     setSaveState(null);
@@ -103,6 +108,16 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
 
   function bind(name: string) {
     return { name, value: fields[name] ?? defaults[name] ?? '0', onChange: updateField };
+  }
+
+  function applySlicerValues(grams: number, minutes: number) {
+    resetActions();
+    setRows(['0']);
+    setFields(current => ({
+      ...Object.fromEntries(Object.entries(current).filter(([key]) => !/^(?:grams|purge)-/.test(key))),
+      'grams-0': String(grams), 'purge-0': '0',
+      hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60)
+    }));
   }
 
   function estimateShop() {
@@ -223,6 +238,14 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               options={activeChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}
               onChange={event => setWhere(event.target.value)} />
           </div>
+          <div className="row slicer-tools">
+            <Button onClick={() => printInput.current?.click()}><ScanText aria-hidden="true" /> Importar print do fatiador</Button>
+            <input ref={printInput} type="file" hidden accept={slicerImageTypes} onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) setSlicerPrint(file);
+            }} />
+          </div>
           {activeChannel === 'nuvemshop' && <Select label="Como o cliente vai pagar?" value={shopPayment}
             options={nuvemshopPaymentOptions(shopProfile.plan)}
             onChange={event => setShopPayment(event.target.value as NuvemshopPayment)} />}
@@ -329,6 +352,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           </details>
         </details>
       </form>}
+    {active && slicerPrint && <SlicerImport file={slicerPrint} hasExtraMaterial={hasExtraMaterial}
+      onApply={applySlicerValues} onClose={() => setSlicerPrint(null)} />}
   </>;
 }
 
