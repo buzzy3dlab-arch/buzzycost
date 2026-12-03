@@ -70,6 +70,17 @@ test('revisa a margem no preço salvo com energia e taxas atuais, sem alterar a 
   assert.equal(stored.inputs.packaging, 1);
 });
 
+test('recalcula a peça selecionada quando dois itens do catálogo têm o mesmo nome', () => {
+  const selected = { ...oldQuote, name: 'Suporte de mesa', inputs: savedInputs };
+  const other = { ...selected, id: 'outro', price: 22 };
+  const updated = registerQuote([selected, other], { ...selected, price: 17 }, 'novo', selected.id);
+  assert.equal(updated.product.id, selected.id);
+  assert.equal(updated.products.length, 2);
+  assert.equal(updated.products.find(item => item.id === other.id)?.price, 22);
+  const otherLot = registerQuote(updated.products, { ...selected, units: 1 }, 'lote-novo', selected.id);
+  assert.equal(otherLot.product.id, 'lote-novo');
+});
+
 test('aplica PLA, PETG e o preço manual ao peso e à purga de todas as cores', () => {
   const data = initial();
   const inputs = { ...savedInputs, materials: [{ grams: 100, purge: 10 }, { grams: 30, purge: 10 }] };

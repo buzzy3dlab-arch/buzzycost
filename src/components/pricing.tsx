@@ -183,7 +183,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const { product, products } = registerQuote(data.products, {
       name, units, channel: channel.name, estimated, taxPending: !channel.confirmed,
       date: today(), cost: result.cost, price: result.unitSale, fees: result.fees, inputs
-    }, crypto.randomUUID());
+    }, crypto.randomUUID(), repriceProduct?.id);
     const draft: SaveState = { product, snapshot, status: 'saving' };
     setSaveState(draft);
     const profile = inputs.shop?.profile;

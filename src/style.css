@@ -253,6 +253,8 @@ body {
 .catalog-actions .catalog-more { min-width: 44px; padding: 0; }
 .catalog-menu-actions { display: grid; gap: .5rem; margin-top: .85rem; }
 .catalog-menu-actions button { justify-content: flex-start; min-height: 44px; }
+.catalog-rename-form { margin-top: .85rem; }
+.catalog-rename-form button { min-height: 44px; }
 .catalog-menu-actions + .catalog-details { margin-top: .9rem; }
 .catalog-menu-footer { padding-top: .7rem; border-top: 1px solid var(--line); }
 .catalog-delete { color: #ffb6a9; }
