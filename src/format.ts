@@ -13,7 +13,7 @@ export function number(form: FormData, key: string) {
   return Number(form.get(key));
 }
 
-export async function download(name: string, content: string, type: string) {
+export async function download(name: string, content: BlobPart, type: string) {
   const file = new File([content], name, { type });
   const installedIOS = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   if (installedIOS && navigator.canShare?.({ files: [file] })) {
