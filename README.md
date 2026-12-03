@@ -2,7 +2,7 @@
 
 **Ideas in Motion**
 
-Gestão e precificação de produtos de impressão 3D, em português brasileiro. O dashboard consolida as vendas registradas e permite filtrar por período. O catálogo pode ser filtrado por nome e canal. Use **Salvar no catálogo** para guardar o preço, o custo e as taxas. Use **Recalcular** no catálogo para atualizar a cotação anterior, conservando a foto. A busca e os filtros são preservados ao voltar ao catálogo.
+Gestão e precificação de produtos de impressão 3D, em português brasileiro. O catálogo pode ser filtrado por nome, canal e situação do preço. Use **Recalcular** no catálogo para abrir uma cotação e **Atualizar cotação** para guardar as mudanças na peça selecionada, preservando a foto. Use **Salvar como nova cotação** para criar uma versão separada. A busca e os filtros são preservados ao voltar ao catálogo.
 
 A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
 
@@ -34,19 +34,21 @@ Selecione PLA (R$ 130/kg), PETG (R$ 100/kg) ou Outro para informar o valor por k
 
 ## Cotação rápida
 
-Informe o peso total, o tempo em horas e minutos e o canal. O lote precisa ter peso maior que zero e pelo menos um minuto de impressão. A calculadora mostra na hora o custo de produção, o preço ideal e o preço de negociação por peça. Por padrão, a margem fica em pelo menos 40% a partir do preço de negociação, incluindo as taxas do canal e seu arredondamento. Ajuste esse percentual em **Configurações**. Use **Mais opções** para mudar a quantidade ou incluir mão de obra, embalagem, outros custos, desconto ou material extra.
+Informe o peso total, o tempo em horas e minutos, a quantidade e o canal. O lote precisa ter peso maior que zero e pelo menos um minuto de impressão. A calculadora mostra o custo de produção, o preço ideal por peça, o total e o preço mínimo para negociar. Por padrão, esse mínimo conserva pelo menos 40% de margem, incluindo as taxas do canal e o arredondamento. Ajuste a margem e a impressora padrão em **Configurações**. Use **Mais opções** para incluir mão de obra, embalagem, outros custos, desconto ou material extra.
 
 Em **Configurações**, informe a embalagem e o acabamento padrão por peça. Os padrões começam em zero e entram nas novas cotações após configurar. Você pode ajustar esses dois valores em **Mais opções**. As cotações já salvas com dados de impressão recuperam os próprios custos.
 
 O preço ideal e o preço de negociação mostram o lucro estimado em reais. O **lucro por hora de impressão** divide o lucro do lote pelo tempo de impressão, descontados os custos e as taxas. Ele aparece no resultado, na simulação de oferta e no catálogo quando a cotação tem um tempo maior que zero. Use **Simular oferta** para conferir lucro e margem no preço final oferecido pelo cliente. **Comparar canais** mostra o preço ideal de Venda direta e Nuvemshop e o lucro se cobrar o mesmo valor nos dois. A comparação usa a oferta preenchida ou o preço ideal da cotação atual.
 
-Use **Copiar preço** para levar o valor por peça para a loja. Com desconto previsto, o botão copia o preço de tabela. Para guardar a cotação, informe o nome da peça e use **Salvar no catálogo**.
+Informe o nome da peça e use **Salvar e copiar orçamento**. A cópia automática ocorre após a gravação, com um campo para copiar manualmente quando necessário. **Salvar no catálogo** guarda a cotação sem copiar. Abra **Ver composição do preço** para copiar o valor por peça ou o preço de tabela antes do desconto.
 
-Use **Copiar orçamento** na calculadora ou no catálogo para obter uma mensagem com nome da peça, quantidade, preço final por peça e total. Na calculadora, informe primeiro o nome da peça. Se houver desconto previsto, o orçamento usa o valor final. Em **Simular oferta**, use **Copiar orçamento da oferta** para mandar um orçamento com o preço digitado nessa simulação.
+O orçamento traz nome, quantidade, preço final por peça e total. Em **Simular oferta**, você pode copiar o orçamento com o preço da oferta. A cópia fica indisponível com prejuízo e pede confirmação se o preço estiver abaixo da margem mínima. A Calculadora guarda o rascunho da conta neste aparelho até você salvar ou descartá-lo.
 
 As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Recalcular** para abrir a calculadora preenchida. Cotações anteriores recuperam os dados disponíveis, como o nome, a quantidade e o canal quando reconhecido. Informe o peso e o tempo uma vez para guardar a cotação completa.
 
 Em **Catálogo → Revisar preços**, compare o preço salvo com o ideal calculado com os custos de impressão e as taxas atuais. A revisão preserva a meta e os custos específicos da cotação, com opção de aplicar a embalagem e o acabamento padrão quando configurados. A margem no preço salvo é comparada com a margem de negociação atual. Use **Recalcular** para levar os dados da revisão à calculadora e salvar se quiser atualizar o catálogo.
+
+Use **Filtrar** para encontrar cotações abaixo da margem, com taxas a confirmar ou dados incompletos. Em **Editar peça**, salve uma descrição comercial para reutilizar no PDF e na legenda da postagem. Em **Catálogo em PDF**, marque as peças da coleção e escolha se deseja incluir os preços.
 
 ## Nuvemshop
 

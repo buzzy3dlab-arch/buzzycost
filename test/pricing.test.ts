@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, calculateQuote, evaluateSale, printingMinutes, profitPerPrintHour, roundCommercialPrice, type PricingInput } from '../src/pricing.ts';
+import { calculate, calculateQuote, evaluateSale, printingMinutes, profitPerPrintHour, quoteCopySafety, roundCommercialPrice, type PricingInput } from '../src/pricing.ts';
 import { csv, initial, parseData } from '../src/data.ts';
 
 const printer = { price: 3000, watts: 150, life: 5000 };
@@ -10,6 +10,13 @@ const base: PricingInput = {
   labor: 5, packaging: 1, extras: 0.5, waste: 0,
   fee: 10, fixed: 2, target: 50, mode: 'margin', discount: 20
 };
+
+test('classifica cópia de orçamento pelo lucro e pela margem após taxas', () => {
+  const rate = { fee: 10, fixed: 2 };
+  assert.equal(quoteCopySafety(evaluateSale(10, 2, 17, rate, 40)), 'loss');
+  assert.equal(quoteCopySafety(evaluateSale(15, 2, 17, rate, 40)), 'below-margin');
+  assert.equal(quoteCopySafety(evaluateSale(20, 2, 17, rate, 40)), 'eligible');
+});
 
 test('arredonda para cima em degraus comerciais, conservando os preços já redondos', () => {
   const examples = [[0, 0], [0.01, 0.5], [2.2, 2.5], [5.18, 5.5], [9.5, 9.5], [9.51, 10], [10, 10], [10.01, 11],

@@ -19,6 +19,8 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
   const [backupBusy, setBackupBusy] = useState(false);
   const [preparedBackup, setPreparedBackup] = useState<Blob | null>(null);
   const exportRequest = useRef<AbortController | null>(null);
+  const activePrinters = data.printers.filter(printer => !printer.archived);
+  const defaultPrinterId = activePrinters.find(printer => printer.id === data.settings.defaultPrinterId)?.id ?? '';
 
   useEffect(() => () => exportRequest.current?.abort(), []);
 
@@ -98,8 +100,11 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
         <form key={JSON.stringify(data.settings)} onSubmit={submitData(async values => {
           await save({ ...data, settings: { ...data.settings, energy: number(values, 'energy'), target: number(values, 'target'),
             minimumMargin: number(values, 'minimumMargin'), defaultPackaging: number(values, 'defaultPackaging'),
-            defaultFinishing: number(values, 'defaultFinishing'), profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
+            defaultFinishing: number(values, 'defaultFinishing'), defaultPrinterId: text(values, 'defaultPrinterId') || undefined,
+            profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
         })}>
+          <Select label="Impressora padrão" name="defaultPrinterId" defaultValue={defaultPrinterId}
+            options={[{ id: '', name: 'Primeira impressora ativa' }, ...activePrinters]} />
           <Numeric label="Energia (R$/kWh)" name="energy" value={data.settings.energy} />
           <Numeric label="Margem padrão (%)" name="target" value={data.settings.target} max={99.99} step={0.01} />
           <Numeric label="Margem para negociar (%)" name="minimumMargin"

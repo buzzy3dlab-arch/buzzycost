@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createBackup, parseBackup } from '../src/backup.ts';
 import { initial, parseData, type Product, type QuoteInputs } from '../src/data.ts';
 import { FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote } from '../src/catalog.ts';
-import { reviewCatalogPrice, roundSavedCatalogPrice } from '../src/catalog-review.ts';
+import { catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../src/catalog-review.ts';
+import { socialCaption } from '../src/catalog-publication.ts';
 import { formatQuoteMessage } from '../src/format.ts';
 import { isProductPhoto } from '../src/photos.ts';
 
@@ -30,19 +31,32 @@ test('arredonda o preço salvo com a taxa do pedido correspondente e preserva a 
   assert.equal(roundSavedCatalogPrice({ ...legacy, channel: 'Canal antigo' }, initial()).kind, 'blocked');
 });
 
-test('mantém o identificador da foto ao recalcular e conserva canais e lotes distintos', () => {
-  const { product, products } = registerQuote([oldQuote], { ...oldQuote, name: 'suporte  3d', price: 20 }, 'novo');
+test('sinaliza taxa sem confirmação atual em cotação de canal antigo', () => {
+  const data = initial();
+  data.channels[0].confirmed = true;
+  assert.equal(catalogTaxPending(oldQuote, data), false);
+  assert.equal(catalogTaxPending({ ...oldQuote, channel: 'Canal antigo', taxPending: false }, data), true);
+});
+
+test('mantém o identificador e a descrição na atualização explícita e cria novas cotações com o mesmo nome', () => {
+  const original = { ...oldQuote, description: 'Suporte para mesa' };
+  const { id, ...originalFields } = original;
+  const { product, products } = registerQuote([original], { ...originalFields, name: 'Suporte 3D', price: 20 }, 'novo', id);
   assert.equal(FILAMENT_PRICE_PER_KG, 130);
   assert.equal(products.length, 1);
   assert.equal(product.id, 'original');
   assert.equal(product.price, 20);
+  assert.equal(product.description, original.description);
+  const same = registerQuote(products, product, 'mesmo-nome');
+  assert.equal(same.products.length, 2);
+  assert.equal(same.product.id, 'mesmo-nome');
   const anotherLot = registerQuote(products, { ...product, units: 8 }, 'segundo');
   assert.equal(anotherLot.products.length, 2);
   assert.equal(anotherLot.product.id, 'segundo');
   const anotherChannel = registerQuote(products, { ...product, channel: 'Loja' }, 'terceiro');
   assert.equal(anotherChannel.products.length, 2);
   const stored = { ...oldQuote, inputs: savedInputs };
-  const renamed = registerQuote([stored], { ...stored, channel: 'Venda direta no Pix' }, 'novo');
+  const renamed = registerQuote([stored], { ...stored, channel: 'Venda direta no Pix' }, 'novo', stored.id);
   assert.equal(renamed.product.id, stored.id);
 });
 
@@ -79,7 +93,17 @@ test('recalcula a peça selecionada quando dois itens do catálogo têm o mesmo 
   assert.equal(updated.products.length, 2);
   assert.equal(updated.products.find(item => item.id === other.id)?.price, 22);
   const otherLot = registerQuote(updated.products, { ...selected, units: 1 }, 'lote-novo', selected.id);
-  assert.equal(otherLot.product.id, 'lote-novo');
+  assert.equal(otherLot.product.id, selected.id);
+  assert.equal(otherLot.product.units, 1);
+  assert.equal(otherLot.products.find(item => item.id === other.id)?.units, 4);
+  assert.throws(() => registerQuote([other], selected, 'novo', selected.id), /saiu do catálogo/);
+});
+
+test('preserva a descrição no backup e reaproveita o texto na legenda', () => {
+  const draft = { ...oldQuote, description: 'Base larga para apoiar o celular.' };
+  const restored = parseData(JSON.parse(JSON.stringify({ ...initial(), products: [draft] }))).products[0];
+  assert.equal(restored.description, draft.description);
+  assert.ok(socialCaption(restored, false).includes(draft.description));
 });
 
 test('aplica PLA, PETG e o preço manual ao peso e à purga de todas as cores', () => {

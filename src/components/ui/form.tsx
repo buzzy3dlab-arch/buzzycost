@@ -26,9 +26,9 @@ export function Submit({ children, busy }: { children: ReactNode; busy?: boolean
   return <Button type="submit" variant="primary" disabled={busy}>{children}</Button>;
 }
 
-export function submitData(handler: (data: FormData, form: HTMLFormElement) => void | Promise<void>) {
+export function submitData(handler: (data: FormData, form: HTMLFormElement, submitter: HTMLElement | null) => void | Promise<void>) {
   return (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void handler(new FormData(event.currentTarget), event.currentTarget);
+    void handler(new FormData(event.currentTarget), event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
   };
 }

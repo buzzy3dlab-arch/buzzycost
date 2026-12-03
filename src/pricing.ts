@@ -22,6 +22,13 @@ export function hasPrintedWeight(materials: readonly { grams: number }[]) {
   return materials.some(({ grams }) => grams > 0);
 }
 
+export function quoteCopySafety({ profit, meetsMargin }: { profit: number; meetsMargin: boolean }) {
+  if (profit < -1e-9) return 'loss';
+  return meetsMargin ? 'eligible' : 'below-margin';
+}
+
+export type QuoteCopySafety = ReturnType<typeof quoteCopySafety>;
+
 export function printingMinutes(hours: string, minutes: string) {
   const h = Number(hours);
   const m = Number(minutes);

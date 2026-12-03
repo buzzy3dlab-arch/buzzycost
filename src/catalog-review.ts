@@ -14,6 +14,21 @@ function quoteRate(inputs: QuoteInputs, data: Data) {
   return data.channels.find(item => `custom:${item.id}` === inputs.channelId);
 }
 
+function savedCatalogRate(product: Product, data: Data) {
+  if (product.inputs) return quoteRate(product.inputs, data);
+  const matching = data.channels.filter(channel => channel.name === product.channel);
+  if (matching.length === 1) return matching[0];
+  if (matching.length === 0 && product.channel === defaultDirect.name) return defaultDirect;
+}
+
+export function catalogTaxPending(product: Product, data: Data) {
+  try {
+    return !savedCatalogRate(product, data)?.confirmed;
+  } catch {
+    return true;
+  }
+}
+
 export function roundSavedCatalogPrice(product: Product, data: Data) {
   const price = roundCommercialPrice(product.price);
   if (price === product.price) return { kind: 'same' } as const;
@@ -21,10 +36,7 @@ export function roundSavedCatalogPrice(product: Product, data: Data) {
   if (product.inputs && !hasPrintedWeight(product.inputs.materials)) return blocked;
 
   try {
-    const matching = product.inputs ? [] : data.channels.filter(channel => channel.name === product.channel);
-    const rate = product.inputs ? quoteRate(product.inputs, data)
-      : matching.length === 1 ? matching[0]
-      : matching.length === 0 && product.channel === defaultDirect.name ? defaultDirect : undefined;
+    const rate = savedCatalogRate(product, data);
     if (!rate) return blocked;
     const previous = evaluateSale(product.price, product.units, product.cost, rate, 0);
     // A changed or unavailable fee schedule requires an explicit requote.

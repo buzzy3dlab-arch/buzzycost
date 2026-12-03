@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Channel } from '../data';
 import { decimal, money } from '../format';
-import { calculateQuote, evaluateSale, profitPerPrintHour, type PricingInput, type PricingResult } from '../pricing';
+import { calculateQuote, evaluateSale, profitPerPrintHour, quoteCopySafety, type PricingInput, type PricingResult } from '../pricing';
 import { CopyQuote } from './copy-quote';
 import { Tag } from './ui/display';
 import { Field } from './ui/form';
@@ -50,7 +50,7 @@ export function QuoteInsights({ input, result, channel, direct, shopRate, quoteN
         </> : typedPrice && <p className="quote-below-margin">Informe um valor com até duas casas decimais, como 29,90.</p>}
       </div>
       {sale && <div className="row">
-        <CopyQuote name={quoteName} units={input.units} unitPrice={offerPrice} label="Copiar orçamento da oferta"
+        <CopyQuote name={quoteName} units={input.units} unitPrice={offerPrice} safety={quoteCopySafety(sale)} label="Copiar orçamento da oferta"
           onMissingName={onMissingName} />
       </div>}
     </details>

@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Calculator, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Product } from '../data';
 import { text } from '../format';
+import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { useWorkspace } from '../use-workspace';
 import { Pricing } from './pricing';
 import { Button } from './ui/button';
@@ -122,10 +123,20 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const catalogScroll = useRef(0);
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const [quote, setQuote] = useState<{ version: number; product: Product | null }>({ version: 0, product: null });
+  const [quote, setQuote] = useState(() => {
+    const draft = readQuoteDraft(model.userId);
+    const product = model.data?.products.find(item => item.id === draft?.productId) ?? null;
+    return { version: 0, product, draft };
+  });
+  const hasDraft = useRef(Boolean(quote.draft));
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const [photoRevision, setPhotoRevision] = useState(0);
   const data = model.data!;
+  const userId = model.userId;
+  const saveDraft = useCallback((draft: QuoteDraft | null) => {
+    hasDraft.current = draft !== null;
+    writeQuoteDraft(userId, draft);
+  }, [userId]);
 
   useEffect(() => {
     if (menu) sidebar.current?.querySelector<HTMLButtonElement>('button[aria-current]')?.focus({ preventScroll: true });
@@ -151,7 +162,10 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   }
 
   function startQuote(product: Product | null) {
-    setQuote(current => ({ version: current.version + 1, product }));
+    if (hasDraft.current && !window.confirm('Descartar o rascunho atual da calculadora?')) return;
+    saveDraft(null);
+    setQuote(current => ({ version: current.version + 1, product, draft: null }));
+    if (page === 'pricing') window.scrollTo({ top: 0 });
     navigate('pricing');
   }
 
@@ -174,6 +188,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
       }}>
       <Brand />
       <nav aria-label="Menu principal">{navigation.map(({ key, icon: Icon, name }) => <Button key={key}
+        className={key === 'dashboard' ? 'nav-sales' : undefined}
         onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}</nav>
     </aside>
     <div className="workspace">
@@ -192,6 +207,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} />}
         <div hidden={page !== 'pricing'}>
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
+            restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
             showPrinters={() => navigate('printers')} newPrice={newPrice} />
         </div>

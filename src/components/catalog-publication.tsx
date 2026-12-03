@@ -13,20 +13,29 @@ export function CatalogPdf({ products, readPhotos, onClose }: {
   products: Product[]; readPhotos: ReadCatalogPhotos; onClose: () => void;
 }) {
   const [includePrice, setIncludePrice] = useState(false);
+  const [selected, setSelected] = useState(() => new Set(products.map(product => product.id)));
+  const [visibleCount, setVisibleCount] = useState(25);
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<Blob>();
   const [error, setError] = useState('');
   const request = useRef<AbortController>(null);
   useEffect(() => () => request.current?.abort(), []);
+  const chosen = products.filter(product => selected.has(product.id));
+
+  function setSelection(ids: Iterable<string>) {
+    setSelected(new Set(ids));
+    setFile(undefined);
+    setError('');
+  }
 
   async function generate() {
-    if (request.current) return;
+    if (request.current || !chosen.length) return;
     const operation = new AbortController();
     request.current = operation;
     setBusy(true);
     setError('');
     try {
-      const pdf = await createCatalogPdf(products, includePrice, readPhotos, operation.signal);
+      const pdf = await createCatalogPdf(chosen, includePrice, readPhotos, operation.signal);
       if (!operation.signal.aborted) setFile(pdf);
     } catch {
       if (!operation.signal.aborted) setError('Não foi possível gerar o PDF. Tente novamente.');
@@ -37,8 +46,27 @@ export function CatalogPdf({ products, readPhotos, onClose }: {
   }
 
   return <CatalogDialog title="Catálogo em PDF" onClose={onClose}>
-    <p>{products.length === 1 ? '1 peça corresponde' : `${products.length} peças correspondem`} aos filtros do catálogo.
-      O PDF inclui os nomes, as fotos disponíveis e os materiais identificados.</p>
+    <details className="quote-options publication-selection">
+      <summary>Escolher peças · {chosen.length} de {products.length} selecionadas</summary>
+      <div className="row">
+        <Button size="small" disabled={busy || chosen.length === products.length} onClick={() => setSelection(products.map(product => product.id))}>Marcar todas</Button>
+        <Button size="small" disabled={busy || !chosen.length} onClick={() => setSelection([])}>Desmarcar todas</Button>
+      </div>
+      <ul className="publication-items">
+        {products.slice(0, visibleCount).map(product => <li key={product.id}>
+          <label className="check">
+            <input type="checkbox" checked={selected.has(product.id)} disabled={busy} onChange={event => {
+              const next = new Set(selected);
+              if (event.target.checked) next.add(product.id);
+              else next.delete(product.id);
+              setSelection(next);
+            }} />
+            <span>{product.name}<small>{product.channel} · {product.units} un.</small></span>
+          </label>
+        </li>)}
+      </ul>
+      {visibleCount < products.length && <Button size="small" onClick={() => setVisibleCount(count => count + 25)}>Mostrar mais peças</Button>}
+    </details>
     <label className="check"><input type="checkbox" checked={includePrice} disabled={busy} onChange={event => {
       setIncludePrice(event.target.checked);
       setFile(undefined);
@@ -47,7 +75,7 @@ export function CatalogPdf({ products, readPhotos, onClose }: {
     <div className="row publication-actions">
       {file ? <Button variant="primary" onClick={() => void download(`catalogo-buzzy-3d-lab-${today()}.pdf`, file, 'application/pdf')}>
         <Download aria-hidden="true" /> Baixar PDF
-      </Button> : <Button variant="primary" disabled={busy} onClick={() => void generate()}>
+      </Button> : <Button variant="primary" disabled={busy || !chosen.length} onClick={() => void generate()}>
         <FileDown aria-hidden="true" /> {busy ? 'Gerando PDF…' : 'Gerar PDF'}
       </Button>}
       {(busy || file) && <span role="status">{busy ? 'Preparando fotos e páginas.' : 'PDF pronto para baixar.'}</span>}

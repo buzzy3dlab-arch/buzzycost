@@ -29,7 +29,8 @@ const quoteInputs = z.object({
   shop: z.optional(quoteShop)
 });
 const product = z.object({ id: text, name: text, channel: text, units, cost: amount, price: amount, fees: amount,
-  estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date, inputs: z.optional(quoteInputs) });
+  estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date, inputs: z.optional(quoteInputs),
+  description: z.optional(z.string().check(z.maxLength(500))) });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date })
   .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
 const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
@@ -45,6 +46,7 @@ const schema = z.object({
   settings: z.object({ energy: amount, target: amount.check(z.lt(100)),
     minimumMargin: z.optional(amount.check(z.lt(100))), profile,
     defaultPackaging: z.optional(amount), defaultFinishing: z.optional(amount),
+    defaultPrinterId: z.optional(text),
     marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale), stock: z._default(records(movement), [])

@@ -25,6 +25,7 @@ export function socialCaption(product: Product, includePrice: boolean) {
   return [
     productName(product),
     material ? `Peça impressa em 3D em ${material} pela Buzzy 3D Lab.` : 'Peça impressa em 3D pela Buzzy 3D Lab.',
+    ...(product.description?.trim() ? [product.description.trim()] : []),
     ...(includePrice ? [publicationPrice(product)] : []),
     'Para saber mais ou encomendar, envie uma mensagem.',
     '#Buzzy3DLab #Impressao3D'
@@ -145,7 +146,9 @@ export async function createCatalogPdf(products: Product[], includePrices: boole
   const logoData = logoCanvas.toDataURL('image/png');
   const doc = new jsPDF({ format: 'a4', unit: 'mm', compress: true });
   doc.setProperties({ title: 'Catálogo Buzzy 3D Lab', author: 'Buzzy 3D Lab' });
-  const perPage = 6;
+  const hasDescriptions = products.some(product => product.description?.trim());
+  const perPage = hasDescriptions ? 4 : 6;
+  const cardHeight = hasDescriptions ? 109 : 72;
   const perBatch = perPage * 4;
   const pageCount = Math.ceil(products.length / perPage);
 
@@ -177,9 +180,9 @@ export async function createCatalogPdf(products: Product[], includePrices: boole
       const slot = position % perPage;
       if (slot === 0) pageHeader(Math.floor(position / perPage) + 1);
       const x = 13 + slot % 2 * 95;
-      const y = 52 + Math.floor(slot / 2) * 78;
+      const y = 52 + Math.floor(slot / 2) * (cardHeight + 6);
       doc.setFillColor('#f5f3f0');
-      doc.roundedRect(x, y, 89, 72, 3, 3, 'F');
+      doc.roundedRect(x, y, 89, cardHeight, 3, 3, 'F');
       const photo = photos.get(product.id);
       let hasPhoto = false;
       if (photo) {
@@ -210,13 +213,32 @@ export async function createCatalogPdf(products: Product[], includePrices: boole
       }
       doc.text(lines, x + 4, y + 47, { lineHeightFactor: 1.1 });
       doc.setFont('helvetica', 'normal');
+      const description = product.description && pdfText(product.description.trim());
+      if (description) {
+        const descriptionTop = y + 52 + (lines.length - 1) * size * 0.39;
+        const space = y + cardHeight - 13 - descriptionTop;
+        let descriptionSize = 9;
+        doc.setFontSize(descriptionSize);
+        let descriptionLines: string[] = doc.splitTextToSize(description, 81);
+        while ((descriptionLines.length - 1) * descriptionSize * 0.39 > space && descriptionSize > 7) {
+          descriptionSize -= 0.5;
+          doc.setFontSize(descriptionSize);
+          descriptionLines = doc.splitTextToSize(description, 81);
+        }
+        const maxLines = Math.max(1, Math.floor(space / (descriptionSize * 0.39)) + 1);
+        if (descriptionLines.length > maxLines) {
+          descriptionLines = descriptionLines.slice(0, maxLines);
+          descriptionLines[maxLines - 1] = descriptionLines[maxLines - 1].slice(0, -3).trimEnd() + '...';
+        }
+        doc.text(descriptionLines, x + 4, descriptionTop, { lineHeightFactor: 1.1 });
+      }
       doc.setFontSize(9);
       const material = materialName(product);
-      if (material) doc.text(material, x + 4, y + 66);
+      if (material) doc.text(material, x + 4, y + cardHeight - 6);
       if (includePrices) {
         doc.setFont('helvetica', 'bold');
         doc.setTextColor('#a13b03');
-        doc.text(pdfText(publicationPrice(product)), x + 85, y + 66, { align: 'right' });
+        doc.text(pdfText(publicationPrice(product)), x + 85, y + cardHeight - 6, { align: 'right' });
       }
     });
   }

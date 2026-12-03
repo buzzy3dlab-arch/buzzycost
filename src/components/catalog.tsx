@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { Calculator, FileDown, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { filamentNames } from '../catalog';
-import { reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
+import { catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
-import { hasPrintedWeight, profitPerPrintHour } from '../pricing';
+import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopySafety } from '../pricing';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CopyQuote } from './copy-quote';
@@ -19,8 +19,14 @@ import { Field, Select, Submit, submitData } from './ui/form';
 const CatalogPdf = dynamic(() => import('./catalog-publication').then(module => module.CatalogPdf));
 const SocialPost = dynamic(() => import('./catalog-publication').then(module => module.SocialPost));
 
-type Overlay = { type: 'options' | 'pdf' | 'round' } | { type: 'product' | 'social' | 'rename'; product: Product };
+type Overlay = { type: 'options' | 'pdf' | 'round' } | { type: 'product' | 'social' | 'edit'; product: Product };
 type Review = ReturnType<typeof reviewCatalogPrice>;
+const reviewFilters = [
+  { id: '', name: 'Todas as situações' },
+  { id: 'margin', name: 'Abaixo da margem' },
+  { id: 'fees', name: 'Taxas a confirmar' },
+  { id: 'incomplete', name: 'Dados incompletos' }
+];
 
 export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, readPhotos, photoRevision, active }: {
   data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => void;
@@ -28,6 +34,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
+  const [reviewFilter, setReviewFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [reviewPrices, setReviewPrices] = useState(false);
   const [useDefaults, setUseDefaults] = useState(false);
@@ -42,9 +49,20 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
   const search = searchKey(query.trim());
   const activeChannel = channels.length > 1 && channels.includes(channel) ? channel : '';
   const hasCostDefaults = data.settings.defaultPackaging !== undefined || data.settings.defaultFinishing !== undefined;
-  const products = useMemo(() => indexed.filter(({ product, key }) =>
+  const matches = useMemo(() => indexed.filter(({ product, key }) =>
     key.includes(search) && (!activeChannel || activeChannel === product.channel))
     .map(({ product }) => product), [indexed, search, activeChannel]);
+  const reviews = useMemo(() => {
+    if (!reviewFilter) return new Map<string, Review>();
+    return new Map(matches.map(product => [product.id, reviewCatalogPrice(product, data, reviewPrices && useDefaults)]));
+  }, [matches, data, reviewPrices, useDefaults, reviewFilter]);
+  const products = useMemo(() => matches.filter(product => {
+    const review = reviews.get(product.id);
+    if (reviewFilter === 'incomplete') return review?.kind === 'blocked';
+    if (reviewFilter === 'margin') return review?.kind === 'ready' && !review.savedSale.meetsMargin;
+    if (reviewFilter === 'fees') return review?.kind === 'ready' ? review.taxPending : catalogTaxPending(product, data);
+    return true;
+  }), [matches, reviewFilter, reviews, data]);
 
   useEffect(() => {
     if (!active || !pageItems.length) return;
@@ -73,7 +91,13 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
 
   const productInMenu = overlay?.type === 'product' ? overlay.product : null;
   const missingWeight = productInMenu?.inputs && !hasPrintedWeight(productInMenu.inputs.materials);
-  const menuReview = productInMenu && reviewPrices ? reviewCatalogPrice(productInMenu, data, useDefaults) : undefined;
+  const menuReview = productInMenu ? reviews.get(productInMenu.id) ?? reviewCatalogPrice(productInMenu, data) : undefined;
+  const savedRevenue = productInMenu ? productInMenu.price * productInMenu.units : 0;
+  const savedProfit = productInMenu ? savedRevenue - productInMenu.cost - productInMenu.fees : 0;
+  const copySafety = quoteCopySafety(menuReview?.kind === 'ready' ? menuReview.savedSale : {
+    profit: savedProfit,
+    meetsMargin: savedRevenue > 0 && savedProfit + 1e-9 >= savedRevenue * (data.settings.minimumMargin ?? DEFAULT_MINIMUM_MARGIN) / 100
+  });
   const rounding = useMemo(() => {
     if (overlay?.type !== 'round') return null;
     const updates = new Map<string, Product>();
@@ -105,14 +129,16 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
           <input ref={searchInput} type="search" aria-label="Buscar produto" placeholder="Buscar peça…" value={query}
             onChange={event => setQuery(event.target.value)} />
         </div>
-        {channels.length > 1 && <Button className={activeChannel ? 'catalog-filter-active' : undefined}
+        <Button className={activeChannel || reviewFilter ? 'catalog-filter-active' : undefined}
           aria-expanded={showFilters} aria-controls="catalog-filters" onClick={() => setShowFilters(current => !current)}>
-          <ListFilter aria-hidden="true" /> {activeChannel ? 'Canal filtrado' : 'Filtrar'}
-        </Button>}
+          <ListFilter aria-hidden="true" /> {activeChannel || reviewFilter ? 'Filtros ativos' : 'Filtrar'}
+        </Button>
       </div>
-      <div className="catalog-filters" id="catalog-filters" hidden={!showFilters || channels.length < 2}>
-        <Select label="Canal" value={activeChannel} onChange={event => setChannel(event.target.value)}
-          options={[{ id: '', name: 'Todos os canais' }, ...channels.map(name => ({ id: name, name }))]} />
+      <div className="catalog-filters fields" id="catalog-filters" hidden={!showFilters}>
+        {channels.length > 1 && <Select label="Canal" value={activeChannel} onChange={event => setChannel(event.target.value)}
+          options={[{ id: '', name: 'Todos os canais' }, ...channels.map(name => ({ id: name, name }))]} />}
+        <Select label="Revisão de preço" value={reviewFilter} options={reviewFilters}
+          onChange={event => setReviewFilter(event.target.value)} />
       </div>
       {reviewPrices && <div className="catalog-review-options">
         <div className="panel-head"><strong>Revisão de preços</strong>
@@ -123,9 +149,9 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
       </div>}
       <Table cardsOnMobile columns={['Peça', 'Preço por peça', 'Ações']} onPageItems={setPageItems}
         empty={data.products.length ? 'Nenhuma peça encontrada.' : 'Salve uma cotação para adicionar a primeira peça.'}
-        items={products} filter={JSON.stringify([search, activeChannel])}
+        items={products} filter={JSON.stringify([search, activeChannel, reviewFilter])}
         cells={product => {
-          const review = reviewPrices ? reviewCatalogPrice(product, data, useDefaults) : undefined;
+          const review = reviews.get(product.id) ?? (reviewPrices ? reviewCatalogPrice(product, data, useDefaults) : undefined);
           const photo = photos.get(product.id);
           const photoAction = photo ? 'Abrir foto' : 'Adicionar foto';
           return [
@@ -139,12 +165,13 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
               </div>
             </div>,
             <div className="catalog-price">
-              <div><strong>{money(product.price)}</strong><small>{reviewPrices ? 'salvo' : 'por peça'}</small></div>
+              <div><strong>{money(product.price)}</strong><small>{review ? 'salvo' : 'por peça'}</small></div>
               {review?.kind === 'ready' && <>
                 <div><strong>{money(review.result.unitSale)}</strong><small>ideal hoje</small></div>
                 {!review.savedSale.meetsMargin && <small className="catalog-review-warning">Abaixo da margem</small>}
               </>}
               {review?.kind === 'blocked' && <small>{review.reason}</small>}
+              {reviewFilter === 'fees' && <small>Taxas a confirmar</small>}
             </div>,
             <div className="catalog-actions">
               <Button size="small" onClick={() => recalculate(review?.kind === 'ready' ? { ...product, inputs: review.inputs } : product)}>
@@ -192,12 +219,12 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
     </CatalogDialog>}
     {productInMenu && <CatalogDialog title={productInMenu.name} onClose={closeMenu}>
       <div className="catalog-menu-actions">
-        <Button disabled={busy} onClick={() => setOverlay({ type: 'rename', product: productInMenu })}>
-          <Pencil aria-hidden="true" /> Editar nome
+        <Button disabled={busy} onClick={() => setOverlay({ type: 'edit', product: productInMenu })}>
+          <Pencil aria-hidden="true" /> Editar peça
         </Button>
         {missingWeight
           ? <p>Informe o peso em Recalcular para copiar o orçamento.</p>
-          : <CopyQuote name={productInMenu.name} units={productInMenu.units} unitPrice={productInMenu.price} />}
+          : <CopyQuote name={productInMenu.name} units={productInMenu.units} unitPrice={productInMenu.price} safety={copySafety} />}
         <Button onClick={() => setOverlay({ type: 'social', product: productInMenu })}>
           <Images aria-hidden="true" /> Criar post
         </Button>
@@ -211,11 +238,11 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
         }}><Trash2 aria-hidden="true" /> Excluir cotação</Button>
       </div>
     </CatalogDialog>}
-    {overlay?.type === 'rename' && <RenameProduct product={overlay.product} busy={busy} onClose={closeMenu}
-      onSave={(id, name) => {
+    {overlay?.type === 'edit' && <EditProduct product={overlay.product} busy={busy} onClose={closeMenu}
+      onSave={(id, name, description) => {
         if (!data.products.some(product => product.id === id)) return Promise.resolve(false);
-        const products = data.products.map(product => product.id === id ? { ...product, name } : product);
-        return save({ ...data, products }, 'Nome da peça atualizado.');
+        const products = data.products.map(product => product.id === id ? { ...product, name, description } : product);
+        return save({ ...data, products }, 'Peça atualizada.');
       }} onSaved={name => {
         if (search && !searchKey(name).includes(search)) setQuery(name);
         closeMenu();
@@ -225,31 +252,32 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, re
   </>;
 }
 
-function RenameProduct({ product, busy, onClose, onSave, onSaved }: {
+function EditProduct({ product, busy, onClose, onSave, onSaved }: {
   product: Product; busy: boolean; onClose: () => void;
-  onSave: (id: string, name: string) => Promise<boolean>; onSaved: (name: string) => void;
+  onSave: (id: string, name: string, description?: string) => Promise<boolean>; onSaved: (name: string) => void;
 }) {
   const [draft, setDraft] = useState(product.name);
+  const [description, setDescription] = useState(product.description ?? '');
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const name = draft.trim();
-  const disabled = busy || saving || !name || name === product.name;
+  const disabled = busy || saving || !name || (name === product.name && description.trim() === (product.description ?? ''));
 
   useEffect(() => {
     input.current?.focus();
     input.current?.select();
   }, []);
 
-  return <CatalogDialog title="Editar nome da peça" onClose={onClose}>
+  return <CatalogDialog title="Editar peça" onClose={onClose}>
     <form className="catalog-rename-form" onSubmit={submitData(async (_data, form) => {
       if (disabled || sending.current) return;
       sending.current = true;
       setSaving(true);
       setFailed(false);
       try {
-        const saved = await onSave(product.id, name);
+        const saved = await onSave(product.id, name, description.trim() || undefined);
         if (!form.isConnected) return;
         if (saved) onSaved(name);
         else setFailed(true);
@@ -260,8 +288,13 @@ function RenameProduct({ product, busy, onClose, onSave, onSaved }: {
     })}>
       <Field ref={input} label="Nome da peça" name="name" required maxLength={160} value={draft} disabled={busy || saving}
         onChange={event => { setDraft(event.target.value); setFailed(false); }} />
-      {failed && <p className="status error" role="alert">Não foi possível salvar o nome. Tente novamente.</p>}
-      <Submit busy={disabled}>{saving ? 'Salvando…' : 'Salvar nome'}</Submit>
+      <label className="publication-caption">Descrição para clientes
+        <textarea maxLength={500} rows={4} value={description} disabled={busy || saving}
+          onChange={event => { setDescription(event.target.value); setFailed(false); }} />
+      </label>
+      <p>A descrição aparece no PDF e na legenda da postagem.</p>
+      {failed && <p className="status error" role="alert">Não foi possível salvar a peça. Tente novamente.</p>}
+      <Submit busy={disabled}>{saving ? 'Salvando…' : 'Salvar peça'}</Submit>
     </form>
   </CatalogDialog>;
 }
@@ -274,6 +307,7 @@ function ProductDetails({ product, review }: { product: Product; review?: Review
   const difference = current && Math.round((current.result.unitSale - product.price) * 100) / 100;
   return <details className="quote-options catalog-details">
     <summary>Detalhes da cotação</summary>
+    {product.description && <p>{product.description}</p>}
     <dl>
       <div><dt>Canal</dt><dd>{product.channel}</dd></div>
       <div><dt>Quantidade</dt><dd>{product.units} un.</dd></div>

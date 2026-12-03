@@ -32,20 +32,9 @@ export function makePricingInput(inputs: QuoteInputs, units: number, printer: Pr
   };
 }
 
-const identity = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
-
-export function registerQuote(products: Product[], quote: Omit<Product, 'id'>, newId: string, preferredId?: string) {
-  const name = identity(quote.name);
-  const channel = identity(quote.channel);
-  function matches(item: Product) {
-    const sameChannelId = item.inputs?.channelId && item.inputs.channelId === quote.inputs?.channelId
-      && item.inputs.shop?.payment === quote.inputs?.shop?.payment;
-    return item.units === quote.units && identity(item.name) === name && (sameChannelId || identity(item.channel) === channel);
-  }
-  let previous = preferredId ? products.find(item => item.id === preferredId && matches(item)) : undefined;
-  for (let i = products.length - 1; i >= 0 && !previous; i--) {
-    if (matches(products[i])) previous = products[i];
-  }
-  const product = { ...quote, id: previous?.id ?? newId };
+export function registerQuote(products: Product[], quote: Omit<Product, 'id'>, newId: string, updateId?: string) {
+  const previous = updateId ? products.find(item => item.id === updateId) : undefined;
+  if (updateId && !previous) throw new Error('Esta cotação saiu do catálogo. Salve como nova cotação.');
+  const product = { description: previous?.description, ...quote, id: previous?.id ?? newId };
   return { product, products: [...products.filter(item => item.id !== product.id), product] };
 }
