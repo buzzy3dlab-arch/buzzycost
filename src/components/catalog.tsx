@@ -13,10 +13,11 @@ import { proposalSeed, type ProposalSeed } from '../proposals';
 import { totalSupplyCost } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
+import { CatalogEditor } from './catalog-editor';
 import { CopyQuote } from './copy-quote';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
-import { Field, Select, Submit, submitData } from './ui/form';
+import { Select } from './ui/form';
 
 const CatalogPdf = dynamic(() => import('./catalog-publication').then(module => module.CatalogPdf));
 const SocialPost = dynamic(() => import('./catalog-publication').then(module => module.SocialPost));
@@ -30,10 +31,10 @@ const reviewFilters = [
   { id: 'incomplete', name: 'Dados incompletos' }
 ];
 
-export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active }: {
-  data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => void;
+export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active, reload }: {
+  data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => boolean;
   createOrder: (product: Product) => void; createProposal: (seed: ProposalSeed) => void;
-  readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean;
+  readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean; reload?: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [channel, setChannel] = useState('');
@@ -93,6 +94,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
   }
 
   const productInMenu = overlay?.type === 'product' ? overlay.product : null;
+  const editingProduct = overlay?.type === 'edit' ? data.products.find(item => item.id === overlay.product.id) : undefined;
   const missingWeight = productInMenu?.inputs && !hasPrintedWeight(productInMenu.inputs.materials);
   const menuReview = productInMenu ? reviews.get(productInMenu.id) ?? reviewCatalogPrice(productInMenu, data) : undefined;
   const savedRevenue = productInMenu ? productInMenu.price * productInMenu.units : 0;
@@ -252,10 +254,9 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
         }}><Trash2 aria-hidden="true" /> Excluir cotação</Button>
       </div>
     </CatalogDialog>}
-    {overlay?.type === 'edit' && <EditProduct product={overlay.product} busy={busy} onClose={closeMenu}
-      onSave={(id, name, description) => {
-        if (!data.products.some(product => product.id === id)) return Promise.resolve(false);
-        const products = data.products.map(product => product.id === id ? { ...product, name, description } : product);
+    {editingProduct && <CatalogEditor product={editingProduct} data={data} busy={busy} reload={reload} onClose={closeMenu}
+      onRecalculate={recalculate} onSave={updated => {
+        const products = data.products.map(product => product.id === updated.id ? updated : product);
         return save({ ...data, products }, 'Peça atualizada.');
       }} onSaved={name => {
         if (search && !searchKey(name).includes(search)) setQuery(name);
@@ -264,53 +265,6 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
     {overlay?.type === 'pdf' && <CatalogPdf products={products} readPhotos={readPhotos} onClose={closeMenu} />}
     {overlay?.type === 'social' && <SocialPost product={overlay.product} readPhotos={readPhotos} onClose={closeMenu} />}
   </>;
-}
-
-function EditProduct({ product, busy, onClose, onSave, onSaved }: {
-  product: Product; busy: boolean; onClose: () => void;
-  onSave: (id: string, name: string, description?: string) => Promise<boolean>; onSaved: (name: string) => void;
-}) {
-  const [draft, setDraft] = useState(product.name);
-  const [description, setDescription] = useState(product.description ?? '');
-  const [failed, setFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const sending = useRef(false);
-  const input = useRef<HTMLInputElement>(null);
-  const name = draft.trim();
-  const disabled = busy || saving || !name || (name === product.name && description.trim() === (product.description ?? ''));
-
-  useEffect(() => {
-    input.current?.focus();
-    input.current?.select();
-  }, []);
-
-  return <CatalogDialog title="Editar peça" onClose={onClose}>
-    <form className="catalog-rename-form" onSubmit={submitData(async (_data, form) => {
-      if (disabled || sending.current) return;
-      sending.current = true;
-      setSaving(true);
-      setFailed(false);
-      try {
-        const saved = await onSave(product.id, name, description.trim() || undefined);
-        if (!form.isConnected) return;
-        if (saved) onSaved(name);
-        else setFailed(true);
-      } finally {
-        sending.current = false;
-        if (form.isConnected) setSaving(false);
-      }
-    })}>
-      <Field ref={input} label="Nome da peça" name="name" required maxLength={160} value={draft} disabled={busy || saving}
-        onChange={event => { setDraft(event.target.value); setFailed(false); }} />
-      <label className="publication-caption">Descrição para clientes
-        <textarea maxLength={500} rows={4} value={description} disabled={busy || saving}
-          onChange={event => { setDescription(event.target.value); setFailed(false); }} />
-      </label>
-      <p>A descrição aparece no PDF e na legenda da postagem.</p>
-      {failed && <p className="status error" role="alert">Não foi possível salvar a peça. Tente novamente.</p>}
-      <Submit busy={disabled}>{saving ? 'Salvando…' : 'Salvar peça'}</Submit>
-    </form>
-  </CatalogDialog>;
 }
 
 function ProductDetails({ product, review }: { product: Product; review?: Review }) {

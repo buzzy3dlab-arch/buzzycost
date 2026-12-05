@@ -179,11 +179,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   }
 
   function startQuote(product: Product | null) {
-    if (hasDraft.current && !window.confirm('Descartar o rascunho atual da calculadora?')) return;
+    if (hasDraft.current && !window.confirm('Descartar o rascunho atual da calculadora?')) return false;
     saveDraft(null);
     setQuote(current => ({ version: current.version + 1, product, draft: null }));
     if (page === 'pricing') window.scrollTo({ top: 0 });
     navigate('pricing');
+    return true;
   }
 
   const writePhoto = async (productId: string, image: string | null) => {
@@ -231,7 +232,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
-            photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote}
+            photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} reload={reload}
             createOrder={product => setOrderEditor({ product })} createProposal={setProposalSeed} />
         </div>}
         {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos}

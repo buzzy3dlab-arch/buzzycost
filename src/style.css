@@ -325,6 +325,11 @@ body {
 .catalog-menu-actions button { justify-content: flex-start; min-height: 44px; }
 .catalog-rename-form { margin-top: .85rem; }
 .catalog-rename-form button { min-height: 44px; }
+.catalog-edit-costs { display: grid; gap: .55rem; border-top: 1px solid var(--line); padding-top: .7rem; }
+.catalog-edit-costs > p { margin: 0; }
+.catalog-edit-costs h3 { font-weight: 650; }
+.catalog-edit-cost-fields { margin-top: .7rem; }
+.catalog-edit-preview label { margin-block: .55rem; }
 .catalog-menu-actions + .catalog-details { margin-top: .9rem; }
 .catalog-menu-footer { padding-top: .7rem; border-top: 1px solid var(--line); }
 .catalog-delete { color: #ffb6a9; }

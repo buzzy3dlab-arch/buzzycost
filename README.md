@@ -70,7 +70,7 @@ As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Reca
 
 Em **Catálogo → Revisar preços**, compare o preço salvo com o ideal calculado com os custos de impressão e as taxas atuais. A revisão preserva a meta e os custos específicos da cotação, com opção de aplicar a embalagem e o acabamento padrão quando configurados. A margem no preço salvo é comparada com a margem de negociação atual. Use **Recalcular** para levar os dados da revisão à calculadora e salvar se quiser atualizar o catálogo.
 
-Use **Filtrar** para encontrar cotações abaixo da margem, com taxas a confirmar ou dados incompletos. Em **Editar peça**, salve uma descrição comercial para reutilizar no PDF e na legenda da postagem. Em **Catálogo em PDF**, marque as peças da coleção e escolha se deseja incluir os preços.
+Use **Filtrar** para encontrar cotações abaixo da margem, com taxas a confirmar ou dados incompletos. Em **Editar peça**, altere a descrição, os insumos e os valores de mão de obra, embalagem, acabamento, reserva e outros custos. Confira o novo custo e escolha se deseja manter o preço salvo ou aplicar o preço sugerido. Para peças antigas com dados incompletos, use **Abrir na Calculadora** e complete os dados da impressão. Em **Catálogo em PDF**, marque as peças da coleção e escolha se deseja incluir os preços.
 
 ## Nuvemshop
 

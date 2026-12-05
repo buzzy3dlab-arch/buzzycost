@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBackup, parseBackup } from '../src/backup.ts';
 import { initial, parseData, type Product, type QuoteInputs } from '../src/data.ts';
 import { FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote } from '../src/catalog.ts';
-import { catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../src/catalog-review.ts';
+import { applyCatalogCostEdit, catalogTaxPending, reviewCatalogCostEdit, reviewCatalogPrice, roundSavedCatalogPrice } from '../src/catalog-review.ts';
 import { socialCaption } from '../src/catalog-publication.ts';
 import { formatQuoteMessage } from '../src/format.ts';
 import { isProductPhoto } from '../src/photos.ts';
@@ -83,6 +83,45 @@ test('revisa a margem no preço salvo com energia e taxas atuais, sem alterar a 
   assert.equal(withDefaults.result.cost.toFixed(2), '30.80');
   assert.equal(withDefaults.inputs.packaging, 2.5);
   assert.equal(stored.inputs.packaging, 1);
+});
+
+test('edita insumos e outros custos mantendo o cadastro e o preço salvo por escolha', () => {
+  const data = initial();
+  data.channels[0] = { ...data.channels[0], fee: 10, fixed: 1, confirmed: true };
+  const piece = { ...oldQuote, price: 14, inputs: savedInputs };
+  const inputs: QuoteInputs = { ...savedInputs, extras: 8, supplies: [
+    { supplyId: 'ring', name: 'Argola', quantity: 2, unitCost: 0.25, basis: 'piece' }
+  ] };
+  const review = reviewCatalogCostEdit(piece, data, inputs);
+  assert.equal(review.kind, 'ready');
+  const kept = applyCatalogCostEdit(piece, review, false);
+  assert.ok(kept);
+  assert.equal(kept.id, piece.id);
+  assert.equal(kept.date, piece.date);
+  assert.equal(kept.price, 14);
+  assert.equal(kept.cost, 32.5);
+  assert.equal(kept.fees, 6.6);
+  assert.deepEqual(kept.inputs?.supplies, inputs.supplies);
+  assert.equal(kept.inputs?.extras, 8);
+  assert.equal(piece.inputs.extras, 0);
+  const loss = reviewCatalogCostEdit(piece, data, { ...inputs, extras: 40 });
+  assert.equal(applyCatalogCostEdit(piece, loss, false), null);
+  const suggested = applyCatalogCostEdit(piece, loss, true);
+  assert.ok(suggested);
+  assert.equal(suggested.price, 47);
+});
+
+test('preserva o plano Nuvemshop gravado quando muda somente custos específicos da peça', () => {
+  const data = initial();
+  data.settings.nuvemshop = { plan: 'escala', days: 2, confirmed: true };
+  const shop = { profile: { plan: 'essencial', days: 30, confirmed: true }, payment: 'card',
+    additional: 0, fixed: 0, externalConfirmed: false, customProfile: false } as const;
+  const inputs = { ...savedInputs, channelId: 'nuvemshop', shop };
+  const piece = { ...oldQuote, inputs };
+  const updated = reviewCatalogCostEdit(piece, data, { ...inputs, extras: 2 });
+  assert.equal(updated.kind, 'ready');
+  assert.deepEqual(updated.inputs.shop, shop);
+  assert.equal(updated.rate.fee, 4.19);
 });
 
 test('recalcula a peça selecionada quando dois itens do catálogo têm o mesmo nome', () => {
