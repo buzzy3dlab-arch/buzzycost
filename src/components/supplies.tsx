@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Copy, Plus } from 'lucide-react';
 import type { Data, Supply, SupplyPurchase } from '../data';
 import { displayDate, money, number, searchKey, text, today } from '../format';
-import { latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock, supplyPurchaseUnitCost, supplyStock, supplyUnitMoney } from '../supplies';
+import { latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock, supplyPurchaseUnitCost, supplyRunningLow, supplyShoppingList,
+  supplyStock, supplyUnitMoney } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
@@ -17,6 +18,8 @@ const stockUnits = new Intl.NumberFormat('pt-BR').format;
 export function Supplies({ data, busy, save, reload }: { data: Data; busy: boolean; save: Save; reload?: () => void }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
+  const [listCopied, setListCopied] = useState('');
+  const shopping = supplyShoppingList(data.supplies);
   const pending = data.supplies.filter(item => !item.archived && !item.stockCounts?.length);
   const shown = onlyPending ? pending : data.supplies;
   const selected = editor?.mode !== 'new' && editor ? data.supplies.find(item => item.id === editor.id) : undefined;
@@ -36,7 +39,8 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
       return Promise.resolve('Já existe um insumo com esse nome.');
     }
     const item = selected ?? { id: crypto.randomUUID(), name, purchases: [] };
-    if (editor.mode === 'rename') return change({ ...item, name }, 'Insumo atualizado.')
+    const minimum = text(values, 'minimum');
+    if (editor.mode === 'rename') return change({ ...item, name, minimum: minimum === '' ? undefined : Number(minimum) }, 'Insumo atualizado.')
       .then(saved => saved ? '' : 'Não foi possível salvar o insumo.');
     const date = text(values, 'date');
     const count = item.stockCounts?.at(-1);
@@ -54,6 +58,22 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     <PageTitle title="Insumos">
       <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new' })}><Plus aria-hidden="true" /> Novo insumo</Button>
     </PageTitle>
+    {shopping.length > 0 && <section className="panel supplies-shopping" aria-label="Lista de compras">
+      <h2>Lista de compras</h2>
+      <ul>{shopping.map(({ supply, quantity, missing }) => <li key={supply.id}>
+        <strong>{supply.name}</strong> · {stockUnits(quantity)} un. em estoque
+        {supply.minimum !== undefined && <> (mínimo {stockUnits(supply.minimum)})</>} · comprar cerca de {stockUnits(missing)} un.
+      </li>)}</ul>
+      <div className="row">
+        <Button size="small" onClick={() => {
+          const content = ['Lista de compras · Buzzy 3D Lab',
+            ...shopping.map(({ supply, missing }) => `- ${supply.name}: ${missing} un.`)].join('\n');
+          void navigator.clipboard.writeText(content).then(() => setListCopied('Lista copiada.'),
+            () => setListCopied('Não foi possível copiar. Selecione o texto da lista.'));
+        }}><Copy aria-hidden="true" /> Copiar lista</Button>
+        <span role="status">{listCopied}</span>
+      </div>
+    </section>}
     <section className="panel supplies-panel" aria-label="Cadastro de insumos">
       {data.supplies.length > 0 && <label className="check">
         <input type="checkbox" checked={onlyPending} onChange={event => setOnlyPending(event.target.checked)} />
@@ -66,10 +86,11 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
           const latest = latestSupplyPurchase(item);
           const stock = supplyStock(item);
           return [
-            <div className="proposal-identity"><strong>{item.name}</strong>{item.archived && <Tag neutral>Arquivado</Tag>}</div>,
+            <div className="proposal-identity"><strong>{item.name}</strong>{item.archived && <Tag neutral>Arquivado</Tag>}
+              {supplyRunningLow(item) && <Tag>Estoque baixo</Tag>}</div>,
             <div className="proposal-identity supply-stock-quantity">
               <strong>{stockUnits(stock.quantity)} un.</strong>
-              <small>{stock.count ? `Última contagem em ${displayDate(stock.count.date)}` : 'Saldo estimado pelas compras'}</small>
+              <small>{stock.count ? `Última contagem em ${displayDate(stock.count.date)}` : 'Saldo estimado pelas compras e encomendas'}</small>
             </div>,
             <div className="proposal-identity"><strong>{latest ? supplyUnitMoney(supplyPurchaseUnitCost(latest)) : '—'}</strong>
               <small>{latest ? `Compra de ${displayDate(latest.date)}` : 'Sem compras registradas'}</small></div>,
@@ -83,7 +104,7 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     </section>
     {editor?.mode === 'history' && selected && <CatalogDialog title={`Compras de ${selected.name}`} onClose={close}>
       <div className="row supply-history">
-        <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'rename', id: selected.id })}>Editar nome</Button>
+        <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'rename', id: selected.id })}>Editar nome e mínimo</Button>
         <Button size="small" disabled={busy} onClick={() => {
           void change({ ...selected, archived: !selected.archived }, selected.archived ? 'Insumo reativado.' : 'Insumo arquivado.').then(saved => {
             if (saved) close();
@@ -95,6 +116,11 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
         empty="Sem compras registradas."
         cells={item => [displayDate(item.date), `${item.quantity} un.`, money(item.total),
           <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'buy', id: selected.id, purchaseId: item.id })}>Corrigir compra</Button>]} />
+      <h3 className="supply-history">Baixas pelas encomendas</h3>
+      <Table columns={['Data', 'Encomenda', 'Quantidade']}
+        items={[...(selected.consumptions ?? [])].reverse()} empty="Nenhuma baixa registrada. As encomendas dão baixa ao entrar em produção."
+        cells={item => [displayDate(item.date), item.note ?? '—',
+          item.quantity > 0 ? `−${stockUnits(item.quantity)} un.` : `+${stockUnits(-item.quantity)} un. (devolvido)`]} />
       <h3 className="supply-history">Contagens de estoque</h3>
       <Table columns={['Data', 'Antes', 'Contado', 'Motivo']}
         items={[...(selected.stockCounts ?? [])].reverse()} empty="Nenhuma contagem física registrada."
@@ -105,7 +131,7 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
       onSave={(quantity, note) => change({
         ...selected, stockCounts: [...(selected.stockCounts ?? []), {
           id: crypto.randomUUID(), date: today(), quantity, previousQuantity: supplyStock(selected).quantity,
-          purchaseCount: selected.purchases.length, note
+          purchaseCount: selected.purchases.length, consumptionCount: selected.consumptions?.length ?? 0, note
         }]
       }, 'Contagem salva. Estoque atualizado.')} />}
     {editor && editor.mode !== 'history' && editor.mode !== 'count' && (editor.mode === 'new' || selected) &&
@@ -136,6 +162,11 @@ function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose }:
       else onClose();
     })}>
       {mode !== 'buy' && <Field label="Nome do insumo" name="name" maxLength={160} required defaultValue={selected?.name} />}
+      {mode === 'rename' && <>
+        <Numeric label="Estoque mínimo (opcional)" name="minimum" value={selected?.minimum ?? ''} step={1} max={maxSupplyStock}
+          required={false} />
+        <p>Abaixo desse saldo, o insumo entra na lista de compras.</p>
+      </>}
       {mode !== 'rename' && <>
         <div className="fields">
           <Numeric label="Quantidade comprada" name="quantity" min={1} max={maxSupplyQuantity} step={1}
@@ -154,7 +185,7 @@ function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose }:
       {reload ? <div className="row">
         <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p><Button onClick={reload}>Recarregar no formulário</Button>
       </div> : error && <p className="status error" role="alert">{error}</p>}
-      <Submit busy={busy}>{mode === 'rename' ? 'Salvar nome' : 'Salvar compra'}</Submit>
+      <Submit busy={busy}>{mode === 'rename' ? 'Salvar insumo' : 'Salvar compra'}</Submit>
     </form>
   </CatalogDialog>;
 }
@@ -177,6 +208,7 @@ function SupplyCountForm({ selected, busy, reload, onSave, onClose }: {
       if (await onSave(quantity, text(values, 'note') || undefined)) onClose();
       else setFailed(true);
     })}>
+      {stock.quantity < 0 && <p className="order-profit-notice">O saldo ficou negativo: as encomendas usaram mais do que o estoque registrado.</p>}
       <Numeric label="Quantidade contada" name="stockQuantity" max={maxSupplyStock} step={1} value={value}
         onChange={event => setValue(event.target.value)} />
       <Field label="Motivo (opcional)" name="note" maxLength={160} placeholder="Ex.: consumo, perda ou conferência" />

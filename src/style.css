@@ -23,13 +23,15 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); letter-spacing: -.045em; line-height
 h2 { font-size: 1.075rem; letter-spacing: -.015em; }
 p { line-height: 1.55; color: var(--muted); }
 button, input, select { font: inherit; }
-button {
+button, .button {
   display: inline-flex; justify-content: center; align-items: center; gap: .5rem;
   padding: .6rem .8rem; min-height: 2.65rem; border: 1px solid var(--line); border-radius: .55rem;
   background: #232323; color: #f5f5f5; font-size: .86rem; font-weight: 600; cursor: pointer;
 }
-button:hover { background: #323232; }
-button svg { width: 1rem; height: 1rem; flex: none; }
+button:hover, .button:hover { background: #323232; }
+.button { text-decoration: none; }
+.button.small { min-height: 2rem; padding: .25rem .5rem; justify-self: start; }
+button svg, .button svg { width: 1rem; height: 1rem; flex: none; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--ink); }
 .primary:hover { background: var(--accent-hover); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -480,3 +482,18 @@ body {
   .pricing-quick :is(.quote-material, .quote-inputs) { column-gap: .5rem; }
   .pricing-quick input { padding-inline: .4rem; }
 }
+
+/* Fila de impressão, avisos ao cliente, lista de compras e indicadores */
+.print-queue { display: grid; gap: .45rem; margin-bottom: 1rem; }
+.order-forecast { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; font-size: .8rem; }
+.order-notify { justify-self: start; }
+.supplies-shopping { display: grid; gap: .55rem; margin-bottom: 1rem; }
+.supplies-shopping ul { margin: 0; padding-left: 1.1rem; color: var(--muted); line-height: 1.6; }
+.supplies-shopping strong { color: #f5f5f5; }
+.insight-list { margin: .65rem 0; padding-left: 1.2rem; display: grid; gap: .45rem; }
+.insight-list li { color: var(--muted); }
+.insight-list li strong { display: block; color: #f5f5f5; font-size: .9rem; }
+.insight-list li span { font-size: .82rem; }
+@media (max-width: 760px) { .order-notify, .supplies-shopping .button, .publication-actions .button { min-height: 44px; } }
+.dashboard-insights { display: grid; gap: 1rem; margin-bottom: 1rem; }
+@media (min-width: 1000px) { .dashboard-insights { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

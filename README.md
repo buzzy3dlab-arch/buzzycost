@@ -28,6 +28,30 @@ Passe pelos estados **A produzir**, **Em produção**, **Pronta** e **Entregue**
 
 Use **Conferir lucro** no cartão para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda no próprio cartão. Inclua no consumo real as reimpressões e ajuste os outros custos quando necessário. A conferência salva aparece no cartão e entra no backup da conta.
 
+## Vendas automáticas, estoque e fila
+
+Ao mover uma encomenda para **Entregue**, a venda entra em **Vendas** com o valor combinado. O custo e as taxas vêm da conferência de lucro. Sem conferência, vêm da cotação da peça e a venda aparece como **Custo estimado**. Salvar a conferência depois atualiza a venda. Voltar a encomenda para outra etapa retira a venda.
+
+Ao entrar em **Em produção**, a encomenda dá baixa nos insumos da cotação, ajustados à quantidade. Com a conferência de lucro, a baixa usa o consumo informado nela. Voltar para **A produzir** devolve os insumos ao estoque. O histórico do insumo mostra cada baixa. Uma contagem física cobre as baixas anteriores. Em **Editar nome e mínimo**, informe o estoque mínimo: os itens abaixo dele entram na **Lista de compras**, que pode ser copiada.
+
+A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**.
+
+## Clientes e WhatsApp
+
+Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail e observações. A lista mostra pedidos, total comprado e clientes recorrentes. Ao mudar o nome, as encomendas e os orçamentos acompanham.
+
+No orçamento, use **Enviar no WhatsApp** para abrir a conversa com a mensagem pronta. Orçamentos que vencem em até 2 dias ou já venceram sem resposta ganham o botão **Lembrar cliente** e podem ser filtrados em Orçamentos. Encomendas prontas têm **Avisar cliente**. Os orçamentos novos são numerados em sequência (BZ-2026-0001). Os antigos mantêm o número original.
+
+## Imposto e mão de obra por hora
+
+Em **Configurações**, informe o **imposto sobre a venda** (por exemplo, a alíquota efetiva do Simples Nacional). Ele é somado às taxas do canal em todas as cotações, revisões e conferências. No MEI, deixe em zero e lance o DAS em Outros custos. Informe também o **valor da sua hora**: a Calculadora passa a pedir os minutos de trabalho manual do lote e calcula a mão de obra.
+
+## Vendas
+
+Além do resumo do período, a tela mostra as peças que mais lucraram, o lucro por hora de impressão das peças do Catálogo e o valor das encomendas em aberto.
+
+Ao excluir uma peça do Catálogo, a foto também é apagada. O aviso informa quando há encomendas ou orçamentos ligados a ela.
+
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.

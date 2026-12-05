@@ -1,10 +1,15 @@
-import { defaultDirect, makePricingInput } from './catalog';
+import { defaultDirect, makePricingInput, withTax } from './catalog';
 import type { Data, Product, QuoteInputs } from './data';
 import { defaultNuvemshop, nuvemshopRate } from './nuvemshop';
 import { calculateQuote, DEFAULT_MINIMUM_MARGIN, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
 import type { ProposalPricing } from './proposals';
 
-function quoteRate(inputs: QuoteInputs, data: Data) {
+export function quoteRate(inputs: QuoteInputs, data: Data) {
+  const rate = channelRate(inputs, data);
+  return rate && withTax(rate, data.settings.taxRate);
+}
+
+function channelRate(inputs: QuoteInputs, data: Data) {
   if (inputs.channelId === 'direct') return data.channels.find(item => item.id === 'direct') ?? defaultDirect;
   if (inputs.channelId === 'nuvemshop') {
     const shop = inputs.shop;
@@ -18,8 +23,8 @@ function quoteRate(inputs: QuoteInputs, data: Data) {
 function savedCatalogRate(product: Product, data: Data) {
   if (product.inputs) return quoteRate(product.inputs, data);
   const matching = data.channels.filter(channel => channel.name === product.channel);
-  if (matching.length === 1) return matching[0];
-  if (matching.length === 0 && product.channel === defaultDirect.name) return defaultDirect;
+  if (matching.length === 1) return withTax(matching[0], data.settings.taxRate);
+  if (matching.length === 0 && product.channel === defaultDirect.name) return withTax(defaultDirect, data.settings.taxRate);
 }
 
 export function catalogTaxPending(product: Product, data: Data) {

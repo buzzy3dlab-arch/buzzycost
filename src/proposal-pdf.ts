@@ -12,7 +12,7 @@ export async function createProposalPdf(proposal: Proposal, readPhotos: ReadCata
   const [{ jsPDF }, logo, photo] = await Promise.all([import('jspdf'), loadPdfBrand(), photoRequest]);
   signal.throwIfAborted();
   const doc = new jsPDF({ format: 'a4', unit: 'mm', compress: true });
-  const number = proposalNumber(proposal.id);
+  const number = proposalNumber(proposal);
   doc.setProperties({ title: `Orçamento ${number} · Buzzy 3D Lab`, author: 'Buzzy 3D Lab' });
 
   doc.setFillColor('#151515');

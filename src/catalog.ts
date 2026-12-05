@@ -27,9 +27,20 @@ export function makePricingInput(inputs: QuoteInputs, units: number, printer: Pr
   rate: Pick<PricingInput, 'fee' | 'fixed'>): PricingInput {
   return {
     ...inputs, units, hours: inputs.minutes / 60, printer, energy,
+    labor: inputs.labor + laborCost(inputs.laborMinutes, inputs.laborRate),
     materials: inputs.materials.map(material => ({ ...material, price: inputs.filament?.pricePerKg ?? FILAMENT_PRICE_PER_KG })),
     fee: rate.fee, fixed: rate.fixed
   };
+}
+
+/** Hand labor priced by the hour, rounded to cents. */
+export function laborCost(minutes = 0, hourlyRate = 0) {
+  return Math.round(minutes / 60 * hourlyRate * 100) / 100;
+}
+
+/** Taxes on revenue (Simples Nacional, ISS, ICMS…) behave like a percentage fee on each sale. */
+export function withTax<T extends { fee: number }>(rate: T, taxRate = 0): T {
+  return taxRate > 0 ? { ...rate, fee: rate.fee + taxRate, taxRate } : rate;
 }
 
 export function registerQuote(products: Product[], quote: Omit<Product, 'id'>, newId: string, updateId?: string) {

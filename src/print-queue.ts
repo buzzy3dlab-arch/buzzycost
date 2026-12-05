@@ -1,0 +1,46 @@
+import type { Data, Order } from './data';
+import { addDays } from './proposals';
+
+export const DEFAULT_PRINT_HOURS_PER_DAY = 16;
+
+/** Printing minutes for the ordered quantity, from the profit review or the quote. */
+export function orderPrintMinutes(order: Order, data: Data) {
+  if (order.profitReview && order.profitReview.units === order.units) return order.profitReview.inputs.minutes;
+  const product = order.productId ? data.products.find(item => item.id === order.productId) : undefined;
+  const plan = order.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined);
+  if (!plan || plan.inputs.minutes <= 0) return null;
+  return Math.round(plan.inputs.minutes * order.units / plan.units);
+}
+
+export type QueueEntry = { minutes: number | null; finishOn: string | null; late: boolean };
+
+/**
+ * Estimates when each open order finishes if the printers work through them by due date.
+ * Orders in production count with all their time, as progress is not tracked.
+ */
+export function printQueue(data: Data, day: string) {
+  const printers = Math.max(1, data.printers.filter(printer => !printer.archived).length);
+  const dailyMinutes = printers * (data.settings.printHoursPerDay ?? DEFAULT_PRINT_HOURS_PER_DAY) * 60;
+  const open = data.orders.filter(order => order.status === 'queued' || order.status === 'printing')
+    .sort((a, b) => (a.status === 'printing' ? 0 : 1) - (b.status === 'printing' ? 0 : 1) ||
+      (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') || a.updatedAt.localeCompare(b.updatedAt));
+  const entries = new Map<string, QueueEntry>();
+  let total = 0;
+  let unknown = 0;
+  for (const order of open) {
+    const minutes = orderPrintMinutes(order, data);
+    if (minutes === null) {
+      unknown++;
+      entries.set(order.id, { minutes, finishOn: null, late: false });
+      continue;
+    }
+    total += minutes;
+    const finishOn = addDays(day, Math.max(0, Math.ceil(total / dailyMinutes) - 1));
+    entries.set(order.id, { minutes, finishOn, late: Boolean(order.dueDate && finishOn > order.dueDate) });
+  }
+  return {
+    entries, totalMinutes: total, unknown, printers, dailyMinutes,
+    finishOn: total ? addDays(day, Math.ceil(total / dailyMinutes) - 1) : null,
+    late: [...entries.values()].filter(entry => entry.late).length
+  };
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ChangeEvent } from 'react';
-import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, quoteFilament, type FilamentType } from '../catalog';
+import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, quoteFilament, withTax, type FilamentType } from '../catalog';
 import type { Data, Order, OrderProfitReview, QuoteInputs, SupplyUsage } from '../data';
 import { decimal, money } from '../format';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
@@ -90,12 +90,16 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
     if (shop?.payment === 'external' && (!fields['external-percent'] || !fields['external-fixed'])) {
       throw new Error('Informe as taxas do provedor, incluindo R$ 0 quando não houver tarifa fixa.');
     }
-    const rate = reviewed?.inputs.channelId === selectedChannel && (!shop || !shopChanged) ? reviewed.rate
+    const baseRate = reviewed?.inputs.channelId === selectedChannel && (!shop || !shopChanged) ? reviewed.rate
       : shop ? nuvemshopRate(shop.payment === 'external' ? { ...profile, confirmed: externalConfirmed } : profile,
         shop.payment, shop.additional, shop.fixed)
       : selectedChannel === 'direct' ? data.channels.find(item => item.id === 'direct') ?? defaultDirect
       : actualChannels.find(item => `custom:${item.id}` === selectedChannel);
-    if (!rate) return null;
+    if (!baseRate) return null;
+    // A saved review already carries its taxes.
+    const rate = baseRate === reviewed?.rate ? baseRate : withTax({
+      name: baseRate.name, fee: baseRate.fee, fixed: baseRate.fixed, confirmed: baseRate.confirmed
+    }, data.settings.taxRate);
 
     const review: OrderProfitReview = {
       units: order.units, printer, energy: reviewed?.energy ?? data.settings.energy, rate,
@@ -103,6 +107,7 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
         printerId: printer.id, channelId: selectedChannel, minutes, materials: [{ grams: Number(fields.grams), purge: 0 }],
         filament: filamentType !== 'other' && filamentType === source.filament.type ? source.filament : quoteFilament(filamentType, fields.filamentPrice),
         labor: Number(fields.labor), extras: Number(fields.extras),
+        ...(inputs?.laborMinutes && inputs.laborRate ? { laborMinutes: inputs.laborMinutes, laborRate: inputs.laborRate } : {}),
         packaging: Number(fields.packaging), finishing: Number(fields.finishing),
         waste: 0, target: 0, mode: 'margin', discount: 0, shop, supplies: supplies.length ? supplies : undefined
       }

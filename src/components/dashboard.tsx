@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, Percent, Plus, Receipt, Wallet } from 'lucide-react';
 import type { Data, Product, Sale } from '../data';
-import { monthlySales, salesPeriod, summarizeSales, type SalesPeriod, type SalesPreset } from '../finance';
+import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, topSellers, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
-import { PageTitle, Table } from './ui/display';
+import { PageTitle, Table, Tag } from './ui/display';
 
 import SalesChart from './sales-chart';
 
@@ -34,11 +34,15 @@ export function Dashboard({ data, busy, save, newPrice }: Props) {
     .sort((a, b) => b.date.localeCompare(a.date)), [data.sales, from, until]);
   const totals = useMemo(() => summarizeSales(sales), [sales]);
   const series = useMemo(() => monthlySales(sales), [sales]);
+  const best = useMemo(() => topSellers(sales), [sales]);
+  const hourly = useMemo(() => hourlyRanking(data.products), [data.products]);
+  const pipeline = openOrders(data.orders);
+  const estimatedSales = sales.filter(sale => sale.estimated).length;
   const cards = [
     { Icon: ArrowUpRight, label: 'Lucro das vendas', value: totals.profit, note: `${decimal(totals.margin)}% de margem` },
     { Icon: Wallet, label: 'Receita registrada', value: totals.revenue, note: 'Vendas no período' },
     { Icon: Box, label: 'Custos de produção', value: totals.cost, note: 'Custos dos lotes vendidos' },
-    { Icon: Percent, label: 'Taxas de venda', value: totals.fees, note: 'Taxas dos canais' }
+    { Icon: Percent, label: 'Taxas e impostos', value: totals.fees, note: 'Taxas dos canais e impostos' }
   ];
 
   async function addSale(sale: Sale) {
@@ -101,10 +105,31 @@ export function Dashboard({ data, busy, save, newPrice }: Props) {
         <div><dt>Itens no catálogo</dt><dd>{data.products.length}</dd></div>
       </dl></section>
     </div>
+    <div className="dashboard-insights">
+      <section className="panel"><h2>Peças que mais lucraram</h2>
+        {best.length ? <ol className="insight-list">{best.map(item => <li key={item.name}>
+          <strong>{item.name}</strong><span>{money(item.profit)} · {item.units} un.</span>
+        </li>)}</ol> : <p className="empty">Sem vendas no período.</p>}
+      </section>
+      <section className="panel"><h2>Melhor uso da impressora</h2>
+        {hourly.length ? <ol className="insight-list">{hourly.map(item => <li key={item.id}>
+          <strong>{item.name}</strong><span>{money(item.perHour)}/h de impressão</span>
+        </li>)}</ol> : <p className="empty">Salve cotações com o tempo de impressão para comparar.</p>}
+        <p>Lucro por hora de impressão no preço salvo do Catálogo.</p>
+      </section>
+      <section className="panel"><h2>Encomendas em aberto</h2>
+        <p><strong>{money(pipeline.total)}</strong> a receber em {pipeline.count} {pipeline.count === 1 ? 'encomenda' : 'encomendas'}.</p>
+        <p>Ao marcar uma encomenda como Entregue, a venda entra aqui automaticamente.</p>
+        {estimatedSales > 0 && <p className="order-profit-notice">{estimatedSales === 1 ? '1 venda usa' : `${estimatedSales} vendas usam`} custo
+          estimado pela cotação. Use Conferir lucro na encomenda para registrar o custo real.</p>}
+      </section>
+    </div>
     <section className="panel"><h2>Vendas registradas</h2>
     <Table columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']} empty="Nenhuma venda registrada no período."
       items={sales} filter={from + '/' + until}
-      cells={sale => [displayDate(sale.date), sale.name, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
+      cells={sale => [displayDate(sale.date), <div className="proposal-identity">{sale.name}
+          {(sale.orderId || sale.estimated) && <div className="row">
+            {sale.orderId && <Tag neutral>Encomenda</Tag>}{sale.estimated && <Tag>Custo estimado</Tag>}</div>}</div>, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
           <Button size="small" aria-label={`Excluir venda de ${sale.name}`} disabled={busy} onClick={() => {
             if (window.confirm('Excluir esta venda?')) void save({ ...data, sales: data.sales.filter(x => x.id !== sale.id) }, 'Venda excluída.');
           }}>Excluir</Button>]} />

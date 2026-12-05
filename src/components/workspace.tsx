@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
+import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users } from 'lucide-react';
 import type { Order, Product } from '../data';
 import { text } from '../format';
 import type { ProposalSeed } from '../proposals';
@@ -25,6 +25,7 @@ const ProposalDetail = dynamic(() => import('./proposal-dialogs').then(module =>
 const Dashboard = dynamic(() => import('./dashboard').then(module => module.Dashboard), { loading: sectionLoading });
 const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
+const Customers = dynamic(() => import('./customers').then(module => module.Customers), { loading: sectionLoading });
 const Supplies = dynamic(() => import('./supplies').then(module => module.Supplies), { loading: sectionLoading });
 
 const navigation = [
@@ -32,6 +33,7 @@ const navigation = [
   { key: 'products', icon: Package, name: 'Catálogo' },
   { key: 'orders', icon: ClipboardList, name: 'Encomendas' },
   { key: 'proposals', icon: FileText, name: 'Orçamentos' },
+  { key: 'customers', icon: Users, name: 'Clientes' },
   { key: 'supplies', icon: Boxes, name: 'Insumos' },
   { key: 'printers', icon: Printer, name: 'Impressoras' },
   { key: 'channels', icon: Percent, name: 'Canais de venda' },
@@ -233,6 +235,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
             photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} reload={reload}
+            removePhoto={productId => model.writePhoto(productId, null)}
             createOrder={product => setOrderEditor({ product })} createProposal={setProposalSeed} />
         </div>}
         {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos}
@@ -240,6 +243,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {page === 'proposals' && <Proposals proposals={data.proposals}
           onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
         {page === 'supplies' && <Supplies {...context} reload={reload} />}
+        {page === 'customers' && <Customers {...context} reload={reload} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}

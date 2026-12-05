@@ -13,7 +13,29 @@ export type ProposalSeed = Pick<Proposal, 'productId' | 'name' | 'units' | 'unit
   pricing: ProposalPricing;
 };
 
-export const proposalNumber = (id: string) => `BZ-${id.slice(0, 8).toUpperCase()}`;
+export function proposalNumber(proposal: Pick<Proposal, 'id' | 'number' | 'issuedOn'>) {
+  return proposal.number
+    ? `BZ-${proposal.issuedOn.slice(0, 4)}-${String(proposal.number).padStart(4, '0')}`
+    : `BZ-${proposal.id.slice(0, 8).toUpperCase()}`;
+}
+
+export const nextProposalNumber = (proposals: readonly Pick<Proposal, 'number'>[]) =>
+  proposals.reduce((highest, proposal) => Math.max(highest, proposal.number ?? 0), 0) + 1;
+
+/** Proposals waiting for the customer: expiring within two days or already expired. */
+export function proposalFollowUp(proposal: Proposal, day: string) {
+  if (proposal.orderId) return null;
+  if (proposal.validUntil < day) return 'expired' as const;
+  return proposal.validUntil <= addDays(day, 2) ? 'expiring' as const : null;
+}
+
+export function proposalFollowUpMessage(proposal: Proposal) {
+  return [
+    `Olá, ${proposal.customer}! Tudo bem?`,
+    `Passando para saber se conseguiu avaliar o orçamento ${proposalNumber(proposal)} de ${proposal.name} (${money(proposalTotal(proposal))}).`,
+    `Ele vale até ${displayDate(proposal.validUntil)}. Posso ajudar com alguma dúvida?`
+  ].join('\n\n');
+}
 export const proposalTotal = (proposal: Pick<Proposal, 'unitPrice' | 'units' | 'total'>) =>
   proposal.total ?? Math.round(proposal.unitPrice * 100) * proposal.units / 100;
 
@@ -44,7 +66,7 @@ export function proposalStatus(proposal: Proposal, day: string) {
 
 export function proposalMessage(proposal: Proposal) {
   return [
-    `Olá, ${proposal.customer}! Segue o orçamento ${proposalNumber(proposal.id)} da Buzzy 3D Lab.`,
+    `Olá, ${proposal.customer}! Segue o orçamento ${proposalNumber(proposal)} da Buzzy 3D Lab.`,
     `${proposal.name} · ${proposal.units} un. · Total ${money(proposalTotal(proposal))}`,
     `Entrega prevista em ${displayDate(proposal.dueDate)}. Válido até ${displayDate(proposal.validUntil)}.`,
     'Para aprovar, responda a esta mensagem.'

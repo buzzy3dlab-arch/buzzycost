@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Pencil, Plus } from 'lucide-react';
+import { ClipboardList, MessageCircle, Pencil, Plus } from 'lucide-react';
+import { findCustomer, orderReadyMessage, whatsappLink } from '../customers';
 import type { Data, Order } from '../data';
-import { displayDate, money, today } from '../format';
+import { decimal, displayDate, money, today } from '../format';
 import { savedOrderProfit } from '../order-profit';
+import { printQueue } from '../print-queue';
 import { groupOrders, moveOrder, orderDeadline, orderStageNames, orderStages, type OrderStage } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
-import { PageTitle } from './ui/display';
+import { PageTitle, Tag } from './ui/display';
 import { Select } from './ui/form';
 
 const stageOptions = orderStages.map(id => ({ id, name: orderStageNames[id] }));
@@ -26,6 +28,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
   const [dropStage, setDropStage] = useState<OrderStage | null>(null);
   const [photos, setPhotos] = useState<Map<string, string>>(() => new Map());
   const groups = useMemo(() => groupOrders(data.orders), [data.orders]);
+  const queue = useMemo(() => printQueue(data, day), [data, day]);
   const catalogIds = useMemo(() => new Set(data.products.map(product => product.id)), [data.products]);
   const stages = orderStages.map(id => ({ id, orders: groups[id].slice(0, visible[id] ?? cardsPerStage) }));
   const photoIds = new Set<string>();
@@ -70,6 +73,20 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
     <PageTitle title="Encomendas">
       <Button variant="primary" onClick={onNew} disabled={busy}><Plus aria-hidden="true" /> Nova encomenda</Button>
     </PageTitle>
+    {queue.entries.size > 0 && <section className="panel print-queue" aria-label="Fila de impressão">
+      <h2>Fila de impressão</h2>
+      <p>
+        {queue.totalMinutes > 0
+          ? <><strong>{formatMinutes(queue.totalMinutes)}</strong> de impressão em aberto · {queue.printers}
+            {queue.printers === 1 ? ' impressora' : ' impressoras'} · {decimal(queue.dailyMinutes / 60 / queue.printers)} h por dia.
+            {queue.finishOn && <> Conclusão prevista em <strong>{displayDate(queue.finishOn)}</strong>.</>}</>
+          : 'Nenhuma encomenda em aberto tem o tempo de impressão informado.'}
+      </p>
+      {queue.late > 0 && <p className="order-profit-loss">{queue.late === 1 ? '1 encomenda pode' : `${queue.late} encomendas podem`} atrasar
+        com a capacidade atual. Ajuste as horas por dia em Configurações ou renegocie o prazo.</p>}
+      {queue.unknown > 0 && <p>{queue.unknown === 1 ? '1 encomenda está' : `${queue.unknown} encomendas estão`} sem tempo de impressão.
+        Use Conferir lucro para informar.</p>}
+    </section>}
     {data.orders.length === 0 ? <section className="panel orders-empty">
       <ClipboardList aria-hidden="true" />
       <p>Crie uma encomenda aqui ou a partir de uma peça do Catálogo.</p>
@@ -101,6 +118,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
             const deadline = orderDeadline(order, day);
             const photo = order.productId && catalogIds.has(order.productId) ? photos.get(order.productId) : undefined;
             const profit = savedOrderProfit(order, data.settings.minimumMargin);
+            const forecast = queue.entries.get(order.id);
+            const phone = findCustomer(data.customers, order.customer)?.phone;
             return <article key={order.id} className="order-card" aria-label={order.name}
               draggable={!busy} onDragStart={event => {
                 if (busy) { event.preventDefault(); return; }
@@ -121,6 +140,11 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
               {order.dueDate && <p className="order-due">Prazo {displayDate(order.dueDate)}
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
               </p>}
+              {forecast?.finishOn && <p className="order-forecast">Previsão {displayDate(forecast.finishOn)}
+                {forecast.late && <Tag>Risco de atraso</Tag>}</p>}
+              {order.status === 'ready' && <a className="button small order-notify" target="_blank" rel="noopener noreferrer"
+                href={whatsappLink(orderReadyMessage(order), phone)}>
+                <MessageCircle aria-hidden="true" /> Avisar cliente</a>}
               <Select label="Status" options={stageOptions}
                 value={order.status} disabled={busy} onChange={event => changeStatus(order.id, event.target.value as OrderStage)} />
               {profit ? <p className={profit.profit < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
@@ -138,4 +162,10 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
       </div>
     </>}
   </>;
+}
+
+function formatMinutes(total: number) {
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return hours ? `${hours} h${minutes ? ` ${minutes} min` : ''}` : `${minutes} min`;
 }

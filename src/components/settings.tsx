@@ -7,6 +7,7 @@ import { csv, type Data, type Profile } from '../data';
 import { csvMoney, download, number, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN } from '../pricing';
+import { DEFAULT_PRINT_HOURS_PER_DAY } from '../print-queue';
 import type { Notify, Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle } from './ui/display';
@@ -49,9 +50,9 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
 
   function exportSales() {
     download('buzzy-vendas.csv', csv([
-      ['Data', 'Produto', 'Unidades', 'Receita (BRL)', 'Custo (BRL)', 'Taxas (BRL)', 'Lucro (BRL)'],
+      ['Data', 'Produto', 'Unidades', 'Receita (BRL)', 'Custo (BRL)', 'Taxas e impostos (BRL)', 'Lucro (BRL)', 'Origem', 'Custo estimado'],
       ...data.sales.map(x => [x.date, x.name, x.units, csvMoney(x.revenue), csvMoney(x.cost), csvMoney(x.fees),
-        csvMoney(x.revenue - x.cost - x.fees)])
+        csvMoney(x.revenue - x.cost - x.fees), x.orderId ? 'Encomenda' : 'Manual', x.estimated ? 'Sim' : 'Não'])
     ]), 'text/csv;charset=utf-8');
   }
 
@@ -101,6 +102,8 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
           await save({ ...data, settings: { ...data.settings, energy: number(values, 'energy'), target: number(values, 'target'),
             minimumMargin: number(values, 'minimumMargin'), defaultPackaging: number(values, 'defaultPackaging'),
             defaultFinishing: number(values, 'defaultFinishing'), defaultPrinterId: text(values, 'defaultPrinterId') || undefined,
+            taxRate: number(values, 'taxRate') || undefined, laborRate: number(values, 'laborRate') || undefined,
+            printHoursPerDay: number(values, 'printHoursPerDay') || undefined,
             profile: text(values, 'profile') as Profile } }, 'Configurações salvas.');
         })}>
           <Select label="Impressora padrão" name="defaultPrinterId" defaultValue={defaultPrinterId}
@@ -116,8 +119,20 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
               value={data.settings.defaultFinishing ?? 0} step={0.01} required={false} />
           </div>
           <p>Os valores padrão entram nas novas cotações. Você pode ajustá-los por peça em Mais opções.</p>
+          <div className="fields">
+            <Numeric label="Imposto sobre a venda (%)" name="taxRate" value={data.settings.taxRate ?? 0}
+              max={99.99} step={0.01} required={false} />
+            <Numeric label="Valor da sua hora de trabalho (R$)" name="laborRate" value={data.settings.laborRate ?? 0}
+              step={0.01} required={false} />
+          </div>
+          <p>O imposto incide sobre a receita, como uma taxa a mais em cada venda. No Simples Nacional, use a alíquota efetiva do DAS.
+            No MEI, deixe em zero: o DAS é fixo e pode entrar em Outros custos. Com o valor da hora, a Calculadora pede os minutos de
+            trabalho manual (pós-processamento, montagem, pintura) e calcula a mão de obra.</p>
+          <Numeric label="Horas de impressão por dia, por impressora" name="printHoursPerDay"
+            value={data.settings.printHoursPerDay ?? DEFAULT_PRINT_HOURS_PER_DAY} min={0.5} max={24} step={0.5} />
+          <p>Usado na fila de impressão das Encomendas para prever a conclusão e o risco de atraso.</p>
           <Select label="Perfil" name="profile" defaultValue={data.settings.profile} options={['Pessoa física', 'Pessoa jurídica'].map(name => ({ id: name, name }))} />
-          <p>Inclua encargos aplicáveis na taxa do canal ou no custo do lote após confirmá-los.</p>
+
           <Submit busy={busy}>Salvar configurações</Submit>
         </form>
       </section>

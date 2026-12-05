@@ -5,6 +5,7 @@ import type { Data, Order, Product } from '../data';
 import { number, text } from '../format';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
+import { CustomerOptions } from './customers';
 import { Button } from './ui/button';
 import { Field, Numeric, Submit, submitData } from './ui/form';
 
@@ -46,7 +47,9 @@ export function OrderDialog({ order, product, data, busy, save, onClose, reload 
   return <CatalogDialog title={order ? 'Editar encomenda' : 'Nova encomenda'} onClose={onClose}>
     <form className="order-form" onSubmit={submitData(saveOrder)}>
       <Field label="Peça" name="name" maxLength={160} required defaultValue={order?.name ?? product?.name} />
-      <Field label="Cliente (opcional)" name="customer" maxLength={160} defaultValue={order?.customer} />
+      <Field label="Cliente (opcional)" name="customer" maxLength={160} defaultValue={order?.customer} list="order-customers"
+        autoComplete="off" />
+      <CustomerOptions id="order-customers" data={data} />
       <div className="fields">
         <Numeric label="Quantidade" name="units" value={units} onChange={event => setUnits(event.target.value)} min={1} max={1e6} step={1} />
         <Numeric label="Valor total combinado (R$)" name="total" value={total} onChange={event => setAgreed(event.target.value)} max={1e12} step={0.01} />

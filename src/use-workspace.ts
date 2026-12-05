@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { BackupPhotos } from './backup';
 import { initial, parseData, type Data } from './data';
+import { today } from './format';
+import { syncOrders } from './order-sync';
 import { isProductPhoto, type Photos, type ReadCatalogPhotos } from './photos';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -90,9 +92,12 @@ export function useWorkspace() {
 
   function save(value: Data, message: string, photos?: BackupPhotos) {
     return run(async () => {
-      const data = parseData(value);
       const { snapshot, userId, conflict, loading } = account;
       if (!snapshot || conflict || loading) throw new Error('Recarregue os dados da conta antes de continuar.');
+      // A restored backup is saved as it is; every other change keeps sales, stock and customers in step with orders.
+      const synced = photos === undefined ? syncOrders(snapshot.data, value, today()) : { data: value, notes: [] };
+      const data = parseData(synced.data);
+      if (synced.notes.length) message = [message, ...synced.notes].join(' ');
       if (new TextEncoder().encode(JSON.stringify(data)).length > 1_800_000) throw new Error('A base excede o limite de armazenamento.');
       const current = generation.current;
       let revision = snapshot.revision;

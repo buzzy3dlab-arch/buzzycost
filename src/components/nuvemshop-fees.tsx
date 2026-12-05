@@ -75,6 +75,7 @@ export function NuvemshopFees({ context = 'cotação', profile, method, installm
   </div>;
 }
 
-export function feeLabel({ fee, fixed }: { fee: number; fixed: number }) {
-  return [fee ? `${decimal(fee)}%` : '', fixed ? money(fixed) : ''].filter(Boolean).join(' + ') || money(0);
+export function feeLabel({ fee, fixed, taxRate }: { fee: number; fixed: number; taxRate?: number }) {
+  const label = [fee ? `${decimal(fee)}%` : '', fixed ? money(fixed) : ''].filter(Boolean).join(' + ') || money(0);
+  return taxRate ? `${label} (inclui ${decimal(taxRate)}% de imposto)` : label;
 }

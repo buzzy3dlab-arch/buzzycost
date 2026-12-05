@@ -31,7 +31,9 @@ const reviewFilters = [
   { id: 'incomplete', name: 'Dados incompletos' }
 ];
 
-export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active, reload }: {
+export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active, reload,
+  removePhoto }: {
+  removePhoto: (productId: string) => Promise<void>;
   data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => boolean;
   createOrder: (product: Product) => void; createProposal: (seed: ProposalSeed) => void;
   readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean; reload?: () => void;
@@ -248,9 +250,18 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
       <ProductDetails product={productInMenu} review={menuReview} />
       <div className="catalog-menu-footer">
         <Button className="catalog-delete" disabled={busy} onClick={() => {
-          if (!window.confirm('Excluir esta cotação do catálogo?')) return;
+          const removed = productInMenu;
+          const openOrders = data.orders.filter(order => order.productId === removed.id && order.status !== 'delivered').length;
+          const linked = data.orders.filter(order => order.productId === removed.id).length +
+            data.proposals.filter(proposal => proposal.productId === removed.id).length;
+          if (!window.confirm(openOrders
+            ? `Esta peça tem ${openOrders === 1 ? '1 encomenda em aberto' : `${openOrders} encomendas em aberto`}. ` +
+              'Elas continuam no quadro, sem a foto da peça. Excluir mesmo assim?'
+            : linked ? 'Encomendas e orçamentos desta peça continuam salvos, sem a foto. Excluir esta cotação do catálogo?'
+            : 'Excluir esta cotação e a foto do catálogo?')) return;
           closeMenu();
-          void save({ ...data, products: data.products.filter(product => product.id !== productInMenu.id) }, 'Produto excluído.');
+          void save({ ...data, products: data.products.filter(product => product.id !== removed.id) }, 'Produto excluído.')
+            .then(saved => saved ? removePhoto(removed.id).catch(() => undefined) : undefined);
         }}><Trash2 aria-hidden="true" /> Excluir cotação</Button>
       </div>
     </CatalogDialog>}

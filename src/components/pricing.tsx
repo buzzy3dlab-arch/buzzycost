@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Copy, FileText, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs, SupplyUsage } from '../data';
-import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, makePricingInput,
-  MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, type FilamentType } from '../catalog';
+import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
+  MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, withTax, type FilamentType } from '../catalog';
 import { decimal, formatQuoteMessage, money, text, today } from '../format';
 import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
@@ -69,6 +69,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     minutes: restored ? String(restored.minutes % 60) : '',
     ...(restored && { printer: restored.printerId }),
     labor: String(restored?.labor ?? 0),
+    laborMinutes: String(restored?.laborMinutes ?? 0),
     ...(restored && { packaging: String(restored.packaging), finishing: String(restored.finishing ?? 0),
       target: String(restored.target) }),
     extras: String(restored?.extras ?? 0), waste: String(restored?.waste ?? 0),
@@ -98,6 +99,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     printer: printerId, target: String(data.settings.target), packaging: String(data.settings.defaultPackaging ?? 0),
     finishing: String(data.settings.defaultFinishing ?? 0)
   };
+  const laborRate = data.settings.laborRate ?? 0;
   const [storedSave, setSaveState] = useState<SaveState | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [combinedCopy, setCombinedCopy] = useState<{ content: string; copied: boolean } | null>(null);
@@ -151,9 +153,10 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     if (!hasPrintedWeight(materials)) throw new Error('Informe um peso maior que zero para calcular.');
     const minutes = printingMinutes(fields.hours, fields.minutes);
     const shop = activeChannel === 'nuvemshop' ? estimateShop() : undefined;
-    const channel = shop ? shop.rate
+    const baseChannel = shop ? shop.rate
       : activeChannel === 'direct' ? direct : data.channels.find(item => `custom:${item.id}` === activeChannel);
-    if (!channel) return null;
+    if (!baseChannel) return null;
+    const channel = withTax(baseChannel, data.settings.taxRate);
     const units = Number(fields.units);
     if (units > 1e6 || Number(target) > 10000) throw new Error('Confira os limites da quantidade e da meta em Mais opções.');
     const inputs: QuoteInputs = {
@@ -163,6 +166,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       materials,
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
       labor: Number(fields.labor), packaging: Number(fields.packaging ?? defaults.packaging),
+      ...(laborRate > 0 && Number(fields.laborMinutes) > 0
+        ? { laborMinutes: Number(fields.laborMinutes), laborRate } : {}),
       finishing: Number(fields.finishing ?? defaults.finishing),
       extras: Number(fields.extras),
       supplies: supplyUses.length ? supplyUses : undefined,
@@ -391,12 +396,15 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           <details className="quote-options">
             <summary>Mão de obra, embalagem e outros custos</summary>
             <div className="fields">
+              {laborRate > 0 && <Numeric label={`Trabalho manual do lote (min) · ${money(laborRate)}/h`}
+                {...bind('laborMinutes')} step={1} max={60_000_000} required={false} />}
               <Numeric label="Mão de obra adicional do lote (R$)" {...bind('labor')} required={false} />
               <Numeric label="Embalagem por peça (R$)" {...bind('packaging')} required={false} />
               <Numeric label="Acabamento por peça (R$)" {...bind('finishing')} required={false} />
               <Numeric label="Outros custos do lote (R$)" {...bind('extras')} required={false} />
               <Numeric label="Reserva sobre custo de impressão (%)" {...bind('waste')} max={100} required={false} />
             </div>
+            {laborRate === 0 && <p>Defina o valor da sua hora em Configurações para calcular a mão de obra pelo tempo de trabalho.</p>}
           </details>
           <details className="quote-options">
             <summary>Margem, desconto e cores</summary>
@@ -439,9 +447,10 @@ function QuoteDetails({ result: r, inputs, units }: { result: PricingResult; inp
     ['Material com purga', money(r.material)], ['Energia', money(r.electricity)],
     ['Depreciação', money(r.depreciation)], ['Reserva', money(r.reserve)], ['Embalagens do lote', money(inputs.packaging * units)],
     ['Acabamento do lote', money((inputs.finishing ?? 0) * units)],
+    ['Mão de obra do lote', money(inputs.labor + laborCost(inputs.laborMinutes, inputs.laborRate))],
     ...(inputs.supplies?.length ? [['Insumos do lote', money(r.supplyCost)]] : []),
     ['Custo do lote', money(r.cost)],
-    ['Custo por unidade', money(r.unitCost)], ['Taxas do canal', money(r.fees)], ['Lucro por peça', money(r.unitProfit)],
+    ['Custo por unidade', money(r.unitCost)], ['Taxas do canal e impostos', money(r.fees)], ['Lucro por peça', money(r.unitProfit)],
     ['Lucro do lote', money(r.profit)], ['Preço para empatar (por peça)', money(r.breakEvenUnit)],
     ['Margem', `${decimal(r.margin)}%`], ['Markup efetivo', `${decimal(r.markup)}%`]
   ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;

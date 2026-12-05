@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, Share2 } from 'lucide-react';
+import { Check, Copy, Download, MessageCircle, Share2 } from 'lucide-react';
 import type { Data, Proposal } from '../data';
 import { decimal, displayDate, download, money, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { createProposalPdf } from '../proposal-pdf';
-import { addDays, approveProposal, evaluateProposalPrice, proposalMessage, proposalNumber, proposalStatus, proposalTotal, type ProposalSeed } from '../proposals';
+import { addDays, approveProposal, evaluateProposalPrice, nextProposalNumber, proposalFollowUp, proposalFollowUpMessage, proposalMessage,
+  proposalNumber, proposalStatus, proposalTotal, type ProposalSeed } from '../proposals';
+import { findCustomer, whatsappLink } from '../customers';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
+import { CustomerOptions } from './customers';
 import { QuoteCopyFeedback } from './copy-quote';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
@@ -39,7 +42,8 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
     if (price.safety === 'loss') return;
     if (price.safety === 'below-margin' && !window.confirm('Este valor está abaixo da sua margem mínima. Salvar o orçamento mesmo assim?')) return;
     const proposal: Proposal = {
-      ...reference, total: price.revenue, id: crypto.randomUUID(), name, customer, dueDate, validUntil, issuedOn: createdOn,
+      ...reference, total: price.revenue, id: crypto.randomUUID(), number: nextProposalNumber(data.proposals),
+      name, customer, dueDate, validUntil, issuedOn: createdOn,
       description: text(values, 'description') || undefined
     };
     setError('');
@@ -51,7 +55,8 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
     <p>{seed.units} un. · Valor de referência <strong>{money(suggestedTotal)}</strong></p>
     {!seed.productId && <p>Para usar a foto da peça no PDF, gere o orçamento a partir do Catálogo.</p>}
     <form className="proposal-form" onSubmit={submitData(saveProposal)}>
-      <Field label="Nome do cliente" name="customer" maxLength={160} required />
+      <Field label="Nome do cliente" name="customer" maxLength={160} required list="proposal-customers" autoComplete="off" />
+      <CustomerOptions id="proposal-customers" data={data} />
       <Field label="Peça" name="name" maxLength={160} defaultValue={seed.name} required />
       <Numeric label="Valor final do orçamento (R$)" name="total" max={1e12} step={0.01} value={agreed}
         onChange={event => setAgreed(event.target.value)} />
@@ -93,8 +98,10 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
   const [copy, setCopy] = useState<{ content: string; copied: boolean } | null>(null);
   const [approvalFailed, setApprovalFailed] = useState(false);
   const [sharingError, setSharingError] = useState(false);
-  const number = proposalNumber(proposal.id);
+  const number = proposalNumber(proposal);
   const canShare = pdf && navigator.canShare?.({ files: [pdf.file] });
+  const phone = findCustomer(data.customers, proposal.customer)?.phone;
+  const followUp = proposalFollowUp(proposal, today());
 
   useEffect(() => {
     const request = new AbortController();
@@ -157,7 +164,14 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
       </> : pdfError ? <Button onClick={() => { setPdfError(false); setRetry(count => count + 1); }}>Tentar gerar PDF</Button>
         : <span role="status">Preparando PDF…</span>}
       <Button onClick={() => void copyMessage()}><Copy aria-hidden="true" /> Copiar mensagem</Button>
+      <a className="button" target="_blank" rel="noopener noreferrer" href={whatsappLink(proposalMessage(proposal), phone)}>
+        <MessageCircle aria-hidden="true" /> Enviar no WhatsApp</a>
+      {followUp && <a className="button" target="_blank" rel="noopener noreferrer" href={whatsappLink(proposalFollowUpMessage(proposal), phone)}>
+        <MessageCircle aria-hidden="true" /> Lembrar cliente</a>}
     </div>
+    {!phone && <p>Cadastre o WhatsApp de {proposal.customer} em Clientes para abrir a conversa direto.</p>}
+    {followUp && <p className="order-profit-notice">{followUp === 'expired'
+      ? 'A validade encerrou sem resposta do cliente.' : 'A validade termina em até 2 dias.'} Que tal mandar um lembrete?</p>}
     {pdf && proposal.productId && !pdf.photoIncluded && <p>PDF pronto. A peça está sem foto disponível no Catálogo.</p>}
     {sharingError && <p role="status">Baixe o PDF para compartilhar pelo seu dispositivo.</p>}
     <QuoteCopyFeedback result={copy} />

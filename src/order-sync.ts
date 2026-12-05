@@ -1,0 +1,105 @@
+import { quoteRate } from './catalog-review';
+import type { Data, Order, Sale } from './data';
+import { addCustomerNames } from './customers';
+import { calculateOrderProfit, savedOrderProfit } from './order-profit';
+import { orderConsumption, orderSupplyNeeds } from './supplies';
+
+const consumingStages = new Set<Order['status']>(['printing', 'ready', 'delivered']);
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+/** Cost and fees of a delivered order: the saved profit review first, then the quote, then the catalog price. */
+export function estimateOrderSale(order: Order, data: Data) {
+  const saved = savedOrderProfit(order, data.settings.minimumMargin);
+  if (saved) return { cost: saved.cost, fees: saved.fees, estimated: false };
+
+  const product = order.productId ? data.products.find(item => item.id === order.productId) : undefined;
+  const plan = order.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined);
+  const printer = plan && data.printers.find(item => item.id === plan.inputs.printerId);
+  try {
+    const rate = plan && quoteRate(plan.inputs, data);
+    if (plan && printer && rate) {
+      const scale = order.units / plan.units;
+      const result = calculateOrderProfit(order, {
+        units: order.units, printer, energy: data.settings.energy,
+        rate: { name: rate.name, fee: rate.fee, fixed: rate.fixed, confirmed: rate.confirmed },
+        inputs: {
+          ...plan.inputs, minutes: Math.max(1, Math.round(plan.inputs.minutes * scale)),
+          materials: plan.inputs.materials.map(material => ({ grams: material.grams * scale, purge: material.purge * scale }))
+        }
+      }, data.settings.minimumMargin);
+      return { cost: result.cost, fees: result.fees, estimated: true };
+    }
+  } catch {
+    // Fall back to the catalog price below.
+  }
+  if (product && product.units > 0) {
+    const lotRevenue = product.price * product.units;
+    return {
+      cost: product.cost / product.units * order.units,
+      fees: lotRevenue > 0 ? product.fees / lotRevenue * order.total : 0,
+      estimated: true
+    };
+  }
+  return { cost: 0, fees: 0, estimated: true };
+}
+
+/**
+ * Keeps the records that depend on orders consistent after a change:
+ * a delivered order becomes a sale, production consumes supplies and new customer names join the registry.
+ * Only orders that changed in this save are processed, so older records are never rewritten.
+ */
+export function syncOrders(previous: Data, next: Data, day: string, newId: () => string = () => crypto.randomUUID()) {
+  const before = new Map(previous.orders.map(order => [order.id, order]));
+  const notes = new Set<string>();
+  let sales = next.sales;
+  let supplies = next.supplies;
+
+  for (const order of next.orders) {
+    const old = before.get(order.id);
+    if (old && JSON.stringify(old) === JSON.stringify(order)) continue;
+
+    const existing = sales.find(sale => sale.orderId === order.id);
+    if (order.status === 'delivered') {
+      if (existing || old?.status !== 'delivered') {
+        const estimate = estimateOrderSale(order, next);
+        const sale: Sale = {
+          id: existing?.id ?? newId(), orderId: order.id, name: order.name, units: order.units,
+          revenue: order.total, cost: cents(estimate.cost), fees: cents(estimate.fees), date: existing?.date ?? day,
+          ...(estimate.estimated ? { estimated: true } : {})
+        };
+        sales = existing ? sales.map(item => item.id === existing.id ? sale : item) : [...sales, sale];
+        if (!existing) notes.add('Venda registrada em Vendas.');
+      }
+    } else if (existing && old?.status === 'delivered') {
+      sales = sales.filter(item => item.id !== existing.id);
+      notes.add('A venda da encomenda saiu de Vendas.');
+    }
+
+    const tracked = supplies.some(supply => supply.consumptions?.some(record => record.orderId === order.id));
+    const stageChanged = (old ? consumingStages.has(old.status) : false) !== consumingStages.has(order.status);
+    if (!tracked && !stageChanged) continue;
+    const needs = consumingStages.has(order.status) ? orderSupplyNeeds(order) : new Map<string, number>();
+    supplies = supplies.map(supply => {
+      const delta = (needs.get(supply.id) ?? 0) - orderConsumption(supply, order.id);
+      if (delta === 0) return supply;
+      notes.add('Estoque de insumos atualizado.');
+      return { ...supply, consumptions: [...(supply.consumptions ?? []), {
+        id: newId(), date: day, orderId: order.id, quantity: delta, note: order.name
+      }] };
+    });
+  }
+
+  const names = [
+    ...next.orders.filter(order => {
+      const old = before.get(order.id);
+      return order.customer && old?.customer !== order.customer;
+    }).map(order => order.customer!),
+    ...next.proposals.filter(proposal => !previous.proposals.some(item => item.id === proposal.id && item.customer === proposal.customer))
+      .map(proposal => proposal.customer)
+  ];
+  const customers = addCustomerNames(next.customers, names, newId);
+  if (customers !== next.customers) notes.add('Cliente adicionado em Clientes.');
+
+  if (sales === next.sales && supplies === next.supplies && customers === next.customers) return { data: next, notes: [] };
+  return { data: { ...next, sales, supplies, customers }, notes: [...notes] };
+}
