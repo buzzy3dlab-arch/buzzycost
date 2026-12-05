@@ -1,3 +1,95 @@
-# Buzzy Cost
+# Buzzy Cost | Buzzy 3D Lab
 
-Gestão e precificação de produtos de impressão 3D.
+**Ideas in Motion**
+
+Gestão e precificação de produtos de impressão 3D, em português brasileiro. O catálogo pode ser filtrado por nome, canal e situação do preço. Use **Recalcular** no catálogo para abrir uma cotação e **Atualizar cotação** para guardar as mudanças na peça selecionada, preservando a foto. Use **Salvar como nova cotação** para criar uma versão separada. A busca e os filtros são preservados ao voltar ao catálogo.
+
+A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
+
+## Insumos
+
+Em **Insumos**, informe o nome do item, a quantidade comprada e o valor total pago. O custo unitário é o valor pago dividido pela quantidade. Use **Registrar compra** quando comprar o mesmo item novamente. O cadastro conserva o histórico e usa a compra mais recente como referência para novos usos.
+
+Para auditar o estoque, marque **Mostrar só os sem contagem física** e use **Conferir estoque** em cada item. Informe quantas unidades encontrou, inclusive zero, e registre um motivo se precisar. O histórico guarda o saldo anterior e a quantidade contada. Compras posteriores entram no saldo. Em uma compra registrada na data da última contagem, marque **Esta compra já estava incluída na última contagem** quando as unidades já estiverem no saldo físico. Para registrar consumo, atualize a quantidade restante em **Conferir estoque**.
+
+Na Calculadora, abra **Insumos** e informe quanto usa **por peça** ou **por lote**. O valor entra no custo de produção e na precificação. Ao salvar uma cotação, o custo de cada insumo fica registrado. Use **Recalcular → Insumos → Usar custo da última compra** para atualizar essa referência quando precisar. Os insumos também aparecem na conferência de lucro da encomenda vinculada.
+
+## Orçamentos profissionais
+
+Use **Gerar orçamento** na Calculadora ou no Catálogo. Confira o cliente, a descrição, a entrega prevista e a validade. Ajuste o **Valor final do orçamento** para registrar um preço negociado e confira o lucro estimado antes de salvar. O PDF mostra o valor final e reaproveita a foto disponível da peça quando a proposta está vinculada ao Catálogo. O custo e o preço de venda por peça aparecem no Catálogo interno.
+
+Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em aparelhos compatíveis. Quando o cliente responder que aprovou, use **Registrar aprovação**. O sistema cria uma única encomenda em **A produzir**, com o cliente, a quantidade, o prazo e o valor total. O orçamento e a encomenda ficam no backup da conta.
+
+## Encomendas
+
+Use **Encomendas → Nova encomenda** para cadastrar uma peça avulsa ou **Catálogo → Mais ações → Criar encomenda** para aproveitar nome, foto e preço da peça. O valor total confirmado fica registrado na encomenda. A foto aparece no cartão enquanto está vinculada à peça no catálogo.
+
+Passe pelos estados **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
+
+Use **Conferir lucro** no cartão para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda no próprio cartão. Inclua no consumo real as reimpressões e ajuste os outros custos quando necessário. A conferência salva aparece no cartão e entra no backup da conta.
+
+## Configuração local
+
+1. Instale Node.js 22.12+ e execute `npm ci`.
+2. Copie `.env.example` para `.env.local` e preencha `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `NEXT_PUBLIC_SUPABASE_URL` para informar a URL do projeto.
+3. Aplique as migrações em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Elas adicionam a revisão à tabela `buzzy_data`, criam a tabela privada das fotos e habilitam a restauração de cadastros e fotos em uma única transação.
+4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
+5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
+
+## Vercel
+
+Importe o repositório como projeto Next.js e configure as duas variáveis públicas nos ambientes aplicáveis antes de iniciar o build. `npm run build` gera a exportação estática em `out`. Para prévias sem acesso aos dados de produção, use um projeto Supabase separado ou mantenha as duas variáveis vazias. Use exclusivamente a chave publicável no frontend. Nunca coloque chaves `sb_secret_…` ou `service_role` em variáveis `NEXT_PUBLIC_*`.
+
+A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente. A tela permite recarregar os dados da conta e tentar salvar novamente com o rascunho atual. Guarde o backup e as fotos da conta em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
+
+## Instalação como app
+
+No Windows, abra o endereço privado no Edge ou Chrome. Use **Configurações → Instalar app** quando o navegador oferecer esse botão. No Edge, também é possível usar o menu **⋯ → Mais ferramentas → Aplicativos → Instalar este site como um aplicativo**. No Chrome, use **⋮ → Transmitir, salvar e compartilhar → Instalar esta página como um app**.
+
+No iPhone, abra o endereço privado no Safari, toque em Compartilhar e selecione Adicionar à Tela de Início. Ative Abrir como App da Web se a opção aparecer. A versão instalada usa a mesma conta e os mesmos dados. O app precisa de internet para autenticar e acessar a base. No modo instalado, os arquivos exportados podem ser enviados para Arquivos por meio do compartilhamento do iOS.
+
+## Fotos do catálogo e filamento
+
+Toque na miniatura para abrir, trocar ou remover a foto. As fotos são compactadas no aparelho e salvas na tabela privada `buzzy_product_photos`. O backup JSON inclui as fotos vinculadas às peças. A restauração de arquivos antigos mantém as fotos salvas na conta.
+
+Selecione PLA (R$ 130/kg), PETG (R$ 100/kg) ou Outro para informar o valor por kg. A escolha fica salva na cotação e vale para todas as cores do lote. Inclua o peso das peças, suportes e purga. Os cadastros de filamento e os movimentos antigos continuam no backup para preservar os registros históricos.
+
+## Cotação rápida
+
+Informe o peso total, o tempo em horas e minutos, a quantidade e o canal. O lote precisa ter peso maior que zero e pelo menos um minuto de impressão. A calculadora mostra o custo de produção, o preço ideal por peça, o total e o preço mínimo para negociar. Por padrão, esse mínimo conserva pelo menos 40% de margem, incluindo as taxas do canal e o arredondamento. Ajuste a margem e a impressora padrão em **Configurações**. Use **Mais opções** para incluir mão de obra, embalagem, outros custos, desconto ou material extra.
+
+Em **Configurações**, informe a embalagem e o acabamento padrão por peça. Os padrões começam em zero e entram nas novas cotações após configurar. Você pode ajustar esses dois valores em **Mais opções**. As cotações já salvas com dados de impressão recuperam os próprios custos.
+
+O preço ideal e o preço de negociação mostram o lucro estimado em reais. O **lucro por hora de impressão** divide o lucro do lote pelo tempo de impressão, descontados os custos e as taxas. Ele aparece no resultado, na simulação de oferta e no catálogo quando a cotação tem um tempo maior que zero. Use **Simular oferta** para conferir lucro e margem no preço final oferecido pelo cliente. **Comparar canais** mostra o preço ideal de Venda direta e Nuvemshop e o lucro se cobrar o mesmo valor nos dois. A comparação usa a oferta preenchida ou o preço ideal da cotação atual.
+
+Informe o nome da peça e use **Salvar e copiar orçamento**. A cópia automática ocorre após a gravação, com um campo para copiar manualmente quando necessário. **Salvar no catálogo** guarda a cotação sem copiar. Abra **Ver composição do preço** para copiar o valor por peça ou o preço de tabela antes do desconto.
+
+O orçamento traz nome, quantidade, preço final por peça e total. Em **Simular oferta**, você pode copiar o orçamento com o preço da oferta. A cópia fica indisponível com prejuízo e pede confirmação se o preço estiver abaixo da margem mínima. A Calculadora guarda o rascunho da conta neste aparelho até você salvar ou descartá-lo.
+
+As novas cotações guardam os dados da impressão. Em **Catálogo**, use **Recalcular** para abrir a calculadora preenchida. Cotações anteriores recuperam os dados disponíveis, como o nome, a quantidade e o canal quando reconhecido. Informe o peso e o tempo uma vez para guardar a cotação completa.
+
+Em **Catálogo → Revisar preços**, compare o preço salvo com o ideal calculado com os custos de impressão e as taxas atuais. A revisão preserva a meta e os custos específicos da cotação, com opção de aplicar a embalagem e o acabamento padrão quando configurados. A margem no preço salvo é comparada com a margem de negociação atual. Use **Recalcular** para levar os dados da revisão à calculadora e salvar se quiser atualizar o catálogo.
+
+Use **Filtrar** para encontrar cotações abaixo da margem, com taxas a confirmar ou dados incompletos. Em **Editar peça**, altere a descrição, os insumos e os valores de mão de obra, embalagem, acabamento, reserva e outros custos. Confira o novo custo e escolha se deseja manter o preço salvo ou aplicar o preço sugerido. Para peças antigas com dados incompletos, use **Abrir na Calculadora** e complete os dados da impressão. Em **Catálogo em PDF**, marque as peças da coleção e escolha se deseja incluir os preços.
+
+## Nuvemshop
+
+Em **Canais de venda → Nuvemshop**, consulte as taxas base de cartão, Pix e boleto, e configure o plano da loja e o prazo do cartão para novas cotações. O cartão começa com a referência do plano Começo em 30 dias.
+
+Na Calculadora, escolha **Venda direta** ou **Nuvemshop** em **Onde vai vender?**. A opção Nuvemshop usa cartão por padrão. Você também pode escolher Pix ou boleto. Abra **Plano da loja e taxas** para informar uma taxa extra de parcelamento quando a loja arcar com esse custo. Alterações no plano e no prazo feitas na Calculadora valem apenas para a cotação.
+
+Impressoras e canais personalizados podem ser arquivados e reativados em seus cadastros. As cotações vinculadas continuam disponíveis para recálculo.
+
+Nos planos Essencial, Impulso e Escala, a opção de outro provedor soma o percentual da Nuvemshop às taxas que você informar. A tarifa fixa é cobrada uma vez por pedido. A cobrança de saque é por transferência e pode ser rateada em **Outros custos do lote**. As referências oficiais ficam disponíveis no formulário.
+
+## Premissas e cálculo
+
+- Creality Hi a R$ 3.000, PLA a R$ 130/kg, energia a R$ 1/kWh, margem padrão ajustável de 55% e perfil Pessoa física.
+- A potência média inicial de 150 W e a vida útil de 5.000 h são estimativas editáveis. Substitua pelos parâmetros da sua operação.
+- O canal Venda direta começa com taxas de R$ 0 e 0% **não confirmadas**. A taxa fixa é aplicada uma vez por lote vendido, e a taxa percentual incide sobre a receita com desconto. Confirme as regras de cada canal antes de salvar uma cotação comercial. O perfil Pessoa física ou jurídica é cadastral. Encargos conhecidos podem ser incluídos na taxa ou nos custos do lote.
+- Material soma peças, suportes e purga de cada cor, em gramas. Energia usa potência média em kW × horas × tarifa. Depreciação usa valor de aquisição ÷ vida útil × horas. A reserva incide sobre material, energia e depreciação. Mão de obra e outros custos são lançados por lote, e a embalagem, por unidade.
+- Para margem, o preço-base do lote é `(custo + tarifa fixa) / (1 − taxa percentual − margem)`. Para markup, é `(custo × (1 + markup) + tarifa fixa) / (1 − taxa percentual)`. O preço de tabela antecipa o desconto. O valor final é arredondado para cima por unidade, com ajuste quando o arredondamento da taxa reduzir a meta. Markup e margem efetivos são calculados após o desconto e as taxas.
+
+## Verificação
+
+`npm test` cobre custos, margem, markup, purga, desconto, arredondamento, entradas inválidas, formato do backup, exportação CSV, saldo de estoque e consolidação financeira. Use `npm run typecheck` para verificar os tipos e `npm run build` para validar a versão de produção.
