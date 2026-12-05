@@ -10,6 +10,7 @@ import { decimal, displayDate, money, searchKey } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopySafety } from '../pricing';
 import { proposalSeed, type ProposalSeed } from '../proposals';
+import { totalSupplyCost } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CopyQuote } from './copy-quote';
@@ -325,6 +326,8 @@ function ProductDetails({ product, review }: { product: Product; review?: Review
       <div><dt>Canal</dt><dd>{product.channel}</dd></div>
       <div><dt>Quantidade</dt><dd>{product.units} un.</dd></div>
       <div><dt>Custo de produção do lote</dt><dd>{money(product.cost)}</dd></div>
+      {product.inputs?.supplies?.length ? <div><dt>Insumos do lote</dt>
+        <dd>{money(totalSupplyCost(product.inputs.supplies, product.units))}</dd></div> : null}
       <div><dt>Data da cotação</dt><dd>{displayDate(product.date)}</dd></div>
       {filament && <div><dt>Filamento</dt><dd>{filamentNames[filament.type]} · {money(filament.pricePerKg)}/kg</dd></div>}
       <div><dt>Lucro por peça no preço salvo</dt><dd>{money((current?.savedSale.profit ?? savedProfit) / product.units)}</dd></div>

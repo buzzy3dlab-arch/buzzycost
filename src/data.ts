@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
 import { nuvemshopPlans } from './nuvemshop';
 import { orderStages } from './orders';
+import { maxSuppliesPerQuote, maxSupplyQuantity, supplyBases } from './supplies';
 
 const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
 const amount = z.number().check(z.gte(0), z.lte(1e12));
@@ -19,6 +20,14 @@ const quoteShop = z.object({ profile: nuvemshop,
   additional: amount.check(z.lt(100)), fixed: amount, externalConfirmed: z.boolean(), customProfile: z.optional(z.boolean()) })
   .check(z.refine(value => value.payment !== 'external' || value.profile.plan !== 'comeco'));
 
+export const supplyUsageDraftSchema = z.object({
+  supplyId: text, name: text, unitCost: amount, basis: z.enum(supplyBases),
+  quantity: z.int().check(z.gte(0), z.lte(maxSupplyQuantity))
+});
+const supplyUsage = supplyUsageDraftSchema.check(z.refine(value => value.quantity > 0));
+const supplyUsageList = z.array(supplyUsage).check(z.maxLength(maxSuppliesPerQuote),
+  z.refine(items => new Set(items.map(item => item.supplyId)).size === items.length));
+
 const quoteInputs = z.object({
   printerId: text, channelId: z.string().check(z.minLength(1), z.maxLength(167)),
   minutes: z.int().check(z.gte(0), z.lte(60_000_000_059)),
@@ -27,7 +36,7 @@ const quoteInputs = z.object({
     pricePerKg: amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG)) })),
   labor: amount, packaging: amount, finishing: z.optional(amount), extras: amount, waste: amount.check(z.lte(100)),
   mode: z.enum(['margin', 'markup']), target: amount.check(z.lte(10000)), discount: amount.check(z.lt(100)),
-  shop: z.optional(quoteShop)
+  shop: z.optional(quoteShop), supplies: z.optional(supplyUsageList)
 });
 const product = z.object({ id: text, name: text, channel: text, units, cost: amount, price: amount, fees: amount,
   estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date, inputs: z.optional(quoteInputs),
@@ -60,6 +69,9 @@ function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
   return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
 }
 
+const supplyPurchase = z.object({ id: text, quantity: units, total: amount, date });
+const supply = z.object({ id: text, name: text, archived: z.optional(z.boolean()), purchases: records(supplyPurchase) });
+
 const schema = z.object({
   version: z.literal(1),
   settings: z.object({ energy: amount, target: amount.check(z.lt(100)),
@@ -69,7 +81,8 @@ const schema = z.object({
     marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale), stock: z._default(records(movement), []),
-  orders: z._default(records(order), []), proposals: z._default(records(proposal), [])
+  orders: z._default(records(order), []), proposals: z._default(records(proposal), []),
+  supplies: z._default(records(supply), [])
 });
 
 export type Data = z.infer<typeof schema>;
@@ -81,6 +94,9 @@ export type QuoteInputs = z.infer<typeof quoteInputs>;
 export type Sale = z.infer<typeof sale>;
 export type Order = z.infer<typeof order>;
 export type Proposal = z.infer<typeof proposal>;
+export type Supply = z.infer<typeof supply>;
+export type SupplyPurchase = z.infer<typeof supplyPurchase>;
+export type SupplyUsage = z.infer<typeof supplyUsage>;
 export type OrderProfitReview = z.infer<typeof orderProfitReview>;
 export type Movement = z.infer<typeof movement>;
 export type Profile = z.infer<typeof profile>;
@@ -95,7 +111,8 @@ export const initial = (): Data => ({
   sales: [],
   stock: [],
   orders: [],
-  proposals: []
+  proposals: [],
+  supplies: []
 });
 
 export function stockBalances(movements: Movement[]) {

@@ -6,6 +6,12 @@ Gestão e precificação de produtos de impressão 3D, em português brasileiro.
 
 A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
 
+## Insumos
+
+Em **Insumos**, informe o nome do item, a quantidade comprada e o valor total pago. O custo unitário é o valor pago dividido pela quantidade. Use **Registrar compra** quando comprar o mesmo item novamente. O cadastro conserva o histórico e usa a compra mais recente como referência para novos usos.
+
+Na Calculadora, abra **Insumos** e informe quanto usa **por peça** ou **por lote**. O valor entra no custo de produção e na precificação. Ao salvar uma cotação, o custo de cada insumo fica registrado. Use **Recalcular → Insumos → Usar custo da última compra** para atualizar essa referência quando precisar. Os insumos também aparecem na conferência de lucro da encomenda vinculada.
+
 ## Orçamentos profissionais
 
 Use **Gerar orçamento** na Calculadora ou no Catálogo. Confira o cliente, a descrição, a entrega prevista e a validade. Ajuste o **Valor final do orçamento** para registrar um preço negociado e confira o lucro estimado antes de salvar. O PDF mostra o valor final e reaproveita a foto disponível da peça quando a proposta está vinculada ao Catálogo. O custo e o preço de venda por peça aparecem no Catálogo interno.

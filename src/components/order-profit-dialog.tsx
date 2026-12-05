@@ -2,7 +2,7 @@
 
 import { useState, type ChangeEvent } from 'react';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, quoteFilament, type FilamentType } from '../catalog';
-import type { Data, Order, OrderProfitReview, QuoteInputs } from '../data';
+import type { Data, Order, OrderProfitReview, QuoteInputs, SupplyUsage } from '../data';
 import { decimal, money } from '../format';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import { calculateOrderProfit, prepareOrderProfit } from '../order-profit';
@@ -10,6 +10,7 @@ import { printingMinutes } from '../pricing';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
+import { SupplyUsageFields } from './supply-usage';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
 import { Numeric, Select, Submit, submitData } from './ui/form';
@@ -19,6 +20,7 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
 }) {
   const [source] = useState(() => prepareOrderProfit(order, data));
   const inputs = source.inputs;
+  const [supplies, setSupplies] = useState<SupplyUsage[]>(inputs?.supplies ?? []);
   const reviewed = order.profitReview;
   const sourceShop = inputs?.shop;
   const [printerId, setPrinterId] = useState(source.printerId);
@@ -102,7 +104,7 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
         filament: filamentType !== 'other' && filamentType === source.filament.type ? source.filament : quoteFilament(filamentType, fields.filamentPrice),
         labor: Number(fields.labor), extras: Number(fields.extras),
         packaging: Number(fields.packaging), finishing: Number(fields.finishing),
-        waste: 0, target: 0, mode: 'margin', discount: 0, shop
+        waste: 0, target: 0, mode: 'margin', discount: 0, shop, supplies: supplies.length ? supplies : undefined
       }
     };
     return { review, result: calculateOrderProfit(order, review, data.settings.minimumMargin) };
@@ -155,6 +157,8 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
       {!printer && <Select label="Impressora" value="" required
         options={[{ id: '', name: printers.length ? 'Selecione uma impressora' : 'Cadastre ou reative uma impressora' }, ...printers]}
         onChange={event => setPrinterId(event.target.value)} />}
+      {(data.supplies.length > 0 || supplies.length > 0) && <SupplyUsageFields supplies={data.supplies} uses={supplies}
+        units={order.units} onChange={setSupplies} />}
       {estimateResult ? <div className="order-profit-summary" aria-live="polite">
         <dl>
           <div><dt>Custo de produção</dt><dd>{money(estimateResult.result.cost)}</dd></div>

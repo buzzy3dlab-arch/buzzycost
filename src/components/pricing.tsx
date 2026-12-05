@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Copy, FileText, ImagePlus, Package, Plus, X } from 'lucide-react';
-import type { Data, Product, QuoteInputs } from '../data';
+import type { Data, Product, QuoteInputs, SupplyUsage } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, type FilamentType } from '../catalog';
 import { decimal, formatQuoteMessage, money, text, today } from '../format';
@@ -13,6 +13,7 @@ import type { ProposalSeed } from '../proposals';
 import { allowQuoteCopy, CopyQuote, QuoteCopyFeedback } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
+import { SupplyUsageFields } from './supply-usage';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
@@ -31,9 +32,10 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
 
-export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, newPrice, restoredDraft, onDraftChange, createProposal }: {
+export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal }: {
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
   repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
+  showSupplies: () => void;
   restoredDraft: QuoteDraft | null; onDraftChange: (draft: QuoteDraft | null) => void;
   createProposal: (seed: ProposalSeed) => void;
 }) {
@@ -50,6 +52,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       : legacyPayment ? 'nuvemshop' : matchingChannel ? `custom:${matchingChannel.id}` : ''
   );
   const [where, setWhere] = useState(restoredDraft?.channel ?? initialWhere);
+  const [supplyUses, setSupplyUses] = useState<SupplyUsage[]>(restoredDraft?.supplies ?? restored?.supplies ?? []);
   const [filamentType, setFilamentType] = useState<FilamentType>(restoredDraft?.filamentType ?? restored?.filament?.type ?? 'pla');
   const [editedShopProfile, setShopProfile] = useState<NuvemshopProfile | null>(restoredDraft?.shopProfile ?? null);
   const shopProfile = editedShopProfile ?? restoredShop?.profile ?? currentShop;
@@ -103,7 +106,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const nameInput = useRef<HTMLInputElement>(null);
   const draft: QuoteDraft = {
     productId: targetId, name: quoteName, channel: where, filamentType, rows, fields, payment: selectedPayment,
-    shopProfile: editedShopProfile, externalConfirmed
+    shopProfile: editedShopProfile, externalConfirmed, supplies: supplyUses
   };
   const draftJSON = JSON.stringify(draft);
   const cleanDraft = useRef(restoredDraft ? null : draftJSON);
@@ -162,6 +165,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       labor: Number(fields.labor), packaging: Number(fields.packaging ?? defaults.packaging),
       finishing: Number(fields.finishing ?? defaults.finishing),
       extras: Number(fields.extras),
+      supplies: supplyUses.length ? supplyUses : undefined,
       waste: Number(fields.waste), target: Number(target), discount: Number(fields.discount),
       shop: shop?.options
     };
@@ -308,6 +312,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           </div>
           {!printer && <Select label="Impressora" {...bind('printer')} value="" required
             options={[{ id: '', name: 'Selecione uma impressora' }, ...printerOptions]} />}
+          <SupplyUsageFields supplies={data.supplies} uses={supplyUses} units={Number(fields.units)} openSupplies={showSupplies}
+            onChange={uses => { resetActions(); setSupplyUses(uses); }} />
         </section>
         <section className="panel quote" aria-label="Resultado da cotação">
           <h2>Resultado da cotação</h2>
@@ -432,7 +438,9 @@ function QuoteDetails({ result: r, inputs, units }: { result: PricingResult; inp
     ...(inputs.filament ? [['Filamento (por kg)', `${filamentNames[inputs.filament.type]} · ${money(inputs.filament.pricePerKg)}`]] : []),
     ['Material com purga', money(r.material)], ['Energia', money(r.electricity)],
     ['Depreciação', money(r.depreciation)], ['Reserva', money(r.reserve)], ['Embalagens do lote', money(inputs.packaging * units)],
-    ['Acabamento do lote', money((inputs.finishing ?? 0) * units)], ['Custo do lote', money(r.cost)],
+    ['Acabamento do lote', money((inputs.finishing ?? 0) * units)],
+    ...(inputs.supplies?.length ? [['Insumos do lote', money(r.supplyCost)]] : []),
+    ['Custo do lote', money(r.cost)],
     ['Custo por unidade', money(r.unitCost)], ['Taxas do canal', money(r.fees)], ['Lucro por peça', money(r.unitProfit)],
     ['Lucro do lote', money(r.profit)], ['Preço para empatar (por peça)', money(r.breakEvenUnit)],
     ['Margem', `${decimal(r.margin)}%`], ['Markup efetivo', `${decimal(r.markup)}%`]

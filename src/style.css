@@ -249,11 +249,19 @@ body {
 .proposal-detail-heading p { margin-top: 0; }
 .proposal-approval { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--line); }
 .proposal-form { margin-top: .85rem; }
+.supply-usage-fields { display: grid; gap: .65rem; margin-top: .45rem; }
+.supply-usage-fields > button { justify-self: start; }
+.supply-usage-item { border: 1px solid var(--line); border-radius: .55rem; padding: .6rem; min-width: 0; }
+.supply-usage-item legend { padding: 0 .24rem; overflow-wrap: anywhere; }
+.supply-usage-item small { display: block; margin: .5rem 0; color: var(--muted); }
+.supply-history { margin-top: .7rem; }
 .proposal-price-preview { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .5rem; }
 .proposal-price-preview p { margin: .25rem 0; }
 
 @media (max-width: 1100px) { .orders-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) {
+  .supplies-panel .table-cards td:last-child { grid-column: 1 / -1; }
+  .supplies-panel button, .supply-usage button { min-height: 44px; }
   .proposal-list .table-cards td:last-child { grid-column: 1 / -1; }
   .proposal-list .table-cards button { min-height: 44px; }
   .orders-mobile-filter { display: block; margin-bottom: .65rem; }

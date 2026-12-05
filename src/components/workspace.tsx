@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
+import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon } from 'lucide-react';
 import type { Order, Product } from '../data';
 import { text } from '../format';
 import type { ProposalSeed } from '../proposals';
@@ -25,12 +25,14 @@ const ProposalDetail = dynamic(() => import('./proposal-dialogs').then(module =>
 const Dashboard = dynamic(() => import('./dashboard').then(module => module.Dashboard), { loading: sectionLoading });
 const Registry = dynamic(() => import('./registry').then(module => module.Registry), { loading: sectionLoading });
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
+const Supplies = dynamic(() => import('./supplies').then(module => module.Supplies), { loading: sectionLoading });
 
 const navigation = [
   { key: 'pricing', icon: Calculator, name: 'Calculadora' },
   { key: 'products', icon: Package, name: 'Catálogo' },
   { key: 'orders', icon: ClipboardList, name: 'Encomendas' },
   { key: 'proposals', icon: FileText, name: 'Orçamentos' },
+  { key: 'supplies', icon: Boxes, name: 'Insumos' },
   { key: 'printers', icon: Printer, name: 'Impressoras' },
   { key: 'channels', icon: Percent, name: 'Canais de venda' },
   { key: 'settings', icon: SettingsIcon, name: 'Configurações' },
@@ -225,7 +227,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
             restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
-            showPrinters={() => navigate('printers')} newPrice={newPrice} createProposal={setProposalSeed} />
+            showPrinters={() => navigate('printers')} showSupplies={() => navigate('supplies')} newPrice={newPrice} createProposal={setProposalSeed} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
@@ -236,6 +238,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
           onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} onProfit={setProfitOrderId} />}
         {page === 'proposals' && <Proposals proposals={data.proposals}
           onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
+        {page === 'supplies' && <Supplies {...context} reload={reload} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}

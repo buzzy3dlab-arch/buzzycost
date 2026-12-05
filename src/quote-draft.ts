@@ -1,6 +1,8 @@
 import * as z from 'zod/mini';
 import { filamentTypes } from './catalog';
+import { supplyUsageDraftSchema } from './data';
 import { nuvemshopPlans } from './nuvemshop';
+import { maxSuppliesPerQuote } from './supplies';
 
 const shortText = z.string().check(z.maxLength(180));
 const schema = z.object({
@@ -14,7 +16,8 @@ const schema = z.object({
   shopProfile: z.nullable(z.object({
     plan: z.enum(nuvemshopPlans), days: z.union([z.literal(30), z.literal(14), z.literal(2)]), confirmed: z.boolean()
   })),
-  externalConfirmed: z.boolean()
+  externalConfirmed: z.boolean(),
+  supplies: z.optional(z.array(supplyUsageDraftSchema).check(z.maxLength(maxSuppliesPerQuote)))
 });
 
 export type QuoteDraft = z.infer<typeof schema>;

@@ -1,3 +1,6 @@
+import type { SupplyUsage } from './data';
+import { maxSupplyQuantity, supplyBases, totalSupplyCost } from './supplies';
+
 export const DEFAULT_MINIMUM_MARGIN = 40;
 
 export type PricingInput = {
@@ -10,6 +13,7 @@ export type PricingInput = {
   packaging: number;
   finishing?: number;
   extras: number;
+  supplies?: SupplyUsage[];
   waste: number;
   fee: number;
   fixed: number;
@@ -77,22 +81,27 @@ export function evaluateSale(unitPrice: number, units: number, cost: number,
 }
 
 type ProductionInput = Pick<PricingInput,
-  'units' | 'hours' | 'materials' | 'printer' | 'energy' | 'labor' | 'packaging' | 'finishing' | 'extras' | 'waste'>;
+  'units' | 'hours' | 'materials' | 'printer' | 'energy' | 'labor' | 'packaging' | 'finishing' | 'extras' | 'waste' | 'supplies'>;
 
 export function calculateProductionCosts(input: ProductionInput) {
-  const { units, hours, materials, printer, energy, labor, packaging, finishing = 0, extras, waste } = input;
+  const { units, hours, materials, printer, energy, labor, packaging, finishing = 0, extras, waste, supplies = [] } = input;
   const numbers = [hours, printer.price, printer.watts, energy, labor, packaging, extras,
     finishing, waste, ...materials.flatMap(m => [m.grams, m.purge, m.price])];
   if (!Number.isSafeInteger(units) || units < 1 || !Number.isFinite(printer.life) || printer.life <= 0 ||
       numbers.some(value => !Number.isFinite(value) || value < 0) || waste > 100) {
     throw new Error('Confira os valores informados e os limites dos percentuais.');
   }
+  if (supplies.some(item => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > maxSupplyQuantity ||
+      !Number.isFinite(item.unitCost) || item.unitCost < 0 || !supplyBases.includes(item.basis))) {
+    throw new Error('Informe uma quantidade válida para cada insumo.');
+  }
   const material = materials.reduce((sum, m) => sum + (m.grams + m.purge) * m.price / 1000, 0);
   const electricity = hours * printer.watts / 1000 * energy;
   const depreciation = hours * printer.price / printer.life;
   const reserve = (material + electricity + depreciation) * waste / 100;
-  const cost = material + electricity + depreciation + reserve + labor + (packaging + finishing) * units + extras;
-  return { material, electricity, depreciation, reserve, cost, unitCost: cost / units };
+  const supplyCost = totalSupplyCost(supplies, units);
+  const cost = material + electricity + depreciation + reserve + labor + (packaging + finishing) * units + extras + supplyCost;
+  return { material, electricity, depreciation, reserve, supplyCost, cost, unitCost: cost / units };
 }
 
 export function calculate(input: PricingInput, minimumMargin = DEFAULT_MINIMUM_MARGIN, rounding: 'cents' | 'commercial' = 'cents') {
