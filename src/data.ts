@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
 import { nuvemshopPlans } from './nuvemshop';
 import { orderStages } from './orders';
-import { maxSuppliesPerQuote, maxSupplyQuantity, supplyBases } from './supplies';
+import { maxSuppliesPerQuote, maxSupplyQuantity, maxSupplyStock, supplyBases } from './supplies';
 
 const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
 const amount = z.number().check(z.gte(0), z.lte(1e12));
@@ -69,8 +69,16 @@ function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
   return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
 }
 
-const supplyPurchase = z.object({ id: text, quantity: units, total: amount, date });
-const supply = z.object({ id: text, name: text, archived: z.optional(z.boolean()), purchases: records(supplyPurchase) });
+const supplyPurchase = z.object({ id: text, quantity: units, total: amount, date, includedInCountId: z.optional(text) });
+const stockQuantity = z.int().check(z.gte(0), z.lte(maxSupplyStock));
+const supplyStockCount = z.object({
+  id: text, date, quantity: stockQuantity, previousQuantity: z.int().check(z.gte(0)),
+  purchaseCount: z.int().check(z.gte(0), z.lte(10_000)), note: z.optional(text)
+});
+const supply = z.object({
+  id: text, name: text, archived: z.optional(z.boolean()), purchases: records(supplyPurchase),
+  stockCounts: z.optional(records(supplyStockCount))
+}).check(z.refine(item => (item.stockCounts ?? []).every(count => count.purchaseCount <= item.purchases.length)));
 
 const schema = z.object({
   version: z.literal(1),

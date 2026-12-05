@@ -4,6 +4,7 @@ export const supplyBases = ['piece', 'lot'] as const;
 export const supplyBasesLabels = { piece: 'Por peça', lot: 'Por lote' };
 export const maxSuppliesPerQuote = 32;
 export const maxSupplyQuantity = 1_000_000;
+export const maxSupplyStock = 10_000_000_000;
 
 export const supplyUnitMoney = new Intl.NumberFormat('pt-BR', {
   style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 6
@@ -16,6 +17,18 @@ export function latestSupplyPurchase(supply: Supply) {
 
 export function supplyPurchaseUnitCost(purchase: SupplyPurchase) {
   return purchase.total / purchase.quantity;
+}
+
+export function supplyStock(supply: Supply) {
+  const count = supply.stockCounts?.at(-1);
+  const quantity = supply.purchases.reduce((balance, purchase, index) => {
+    if (!count || purchase.date > count.date || (purchase.date === count.date &&
+        index >= count.purchaseCount && purchase.includedInCountId !== count.id)) {
+      return balance + purchase.quantity;
+    }
+    return balance;
+  }, count?.quantity ?? 0);
+  return { quantity, count };
 }
 
 export function supplySnapshot(supply: Supply, purchase: SupplyPurchase): SupplyUsage {

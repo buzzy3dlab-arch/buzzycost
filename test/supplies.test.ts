@@ -3,7 +3,7 @@ import test from 'node:test';
 import { initial, parseData, type QuoteInputs, type Supply } from '../src/data.ts';
 import { makePricingInput } from '../src/catalog.ts';
 import { calculateQuote } from '../src/pricing.ts';
-import { latestSupplyPurchase, supplyPurchaseUnitCost, supplySnapshot, totalSupplyCost } from '../src/supplies.ts';
+import { latestSupplyPurchase, supplyPurchaseUnitCost, supplySnapshot, supplyStock, totalSupplyCost } from '../src/supplies.ts';
 
 const ring: Supply = { id: 'ring', name: 'Argola de chaveiro', purchases: [
   { id: '1', date: '2026-12-03', quantity: 100, total: 25 },
@@ -55,4 +55,28 @@ test('preserva o custo usado na cotação e aceita backups anteriores', () => {
   const latest = latestSupplyPurchase(restored.supplies[0]);
   assert.ok(latest);
   assert.equal(supplyPurchaseUnitCost(latest), 0.30);
+});
+
+test('parte das compras estimadas e usa a contagem física como saldo inicial da auditoria', () => {
+  assert.deepEqual(supplyStock(ring), { quantity: 200, count: undefined });
+  const count = { id: 'count-1', date: '2026-12-04', quantity: 75, previousQuantity: 200, purchaseCount: 2, note: 'Consumo' };
+  const audited = parseData({ ...initial(), supplies: [{ ...ring, stockCounts: [count] }] }).supplies[0];
+  assert.deepEqual(supplyStock(audited), { quantity: 75, count });
+  assert.equal(supplyPurchaseUnitCost(latestSupplyPurchase(audited)!), 0.25);
+  const corrected = { ...count, id: 'count-2', quantity: 0, previousQuantity: 75 };
+  assert.equal(supplyStock({ ...audited, stockCounts: [count, corrected] }).quantity, 0);
+});
+
+test('soma compras posteriores e evita duplicar compras já incluídas na contagem', () => {
+  const count = { id: 'count-1', date: '2026-12-03', quantity: 60, previousQuantity: 200, purchaseCount: 2 };
+  const audited = { ...ring, stockCounts: [count] };
+  assert.equal(supplyStock(audited).quantity, 60);
+  const historical = { id: 'old', date: '2026-12-02', quantity: 15, total: 2 };
+  const included = { id: 'included', date: '2026-12-03', quantity: 30, total: 4, includedInCountId: count.id };
+  const sameDay = { id: 'same-day', date: '2026-12-03', quantity: 12, total: 4 };
+  const later = { id: 'later', date: '2026-12-04', quantity: 8, total: 2 };
+  const purchases = [...ring.purchases, historical, included, sameDay, later];
+  assert.equal(supplyStock({ ...audited, purchases }).quantity, 80);
+  const clean = parseData(JSON.parse(JSON.stringify({ ...initial(), supplies: [{ ...audited, purchases }] })));
+  assert.equal(supplyStock(clean.supplies[0]).quantity, 80);
 });
