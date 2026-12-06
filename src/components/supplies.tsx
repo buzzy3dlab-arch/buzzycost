@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy, Plus } from 'lucide-react';
+import { Archive, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { Data, Supply, SupplyPurchase } from '../data';
 import { displayDate, money, number, searchKey, text, today } from '../format';
-import { latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock, supplyPurchaseUnitCost, supplyRunningLow, supplyShoppingList,
+import { canDeletePurchase, deletePurchase, latestSupplyPurchase, supplyReferences, maxSupplyQuantity, maxSupplyStock, supplyPurchaseUnitCost, supplyRunningLow, supplyShoppingList,
   supplyStock, supplyUnitMoney } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
@@ -25,6 +25,27 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   const selected = editor?.mode !== 'new' && editor ? data.supplies.find(item => item.id === editor.id) : undefined;
   const purchase = editor?.mode === 'buy' ? selected?.purchases.find(entry => entry.id === editor.purchaseId) : undefined;
   const close = () => setEditor(null);
+
+  async function archive(item: Supply) {
+    if (await change({ ...item, archived: !item.archived }, item.archived ? 'Insumo reativado.' : 'Insumo arquivado.')) close();
+  }
+
+  async function remove(item: Supply) {
+    const { products, openOrders } = supplyReferences(data, item.id);
+    const usage = [products && `${products} ${products === 1 ? 'cotação do Catálogo usa' : 'cotações do Catálogo usam'} este insumo`,
+      openOrders && `${openOrders} ${openOrders === 1 ? 'encomenda em aberto usa' : 'encomendas em aberto usam'} este insumo`].filter(Boolean);
+    const message = usage.length
+      ? `${usage.join(' e ')}. As cotações mantêm o custo já calculado, mas não haverá mais baixa no estoque. ` +
+        'Se ainda vai usar o item, prefira Arquivar. Excluir mesmo assim?'
+      : `Excluir ${item.name} e todo o histórico de compras e contagens?`;
+    if (!window.confirm(message)) return;
+    if (await save({ ...data, supplies: data.supplies.filter(supply => supply.id !== item.id) }, 'Insumo excluído.')) close();
+  }
+
+  async function removePurchase(item: Supply, purchaseId: string) {
+    if (!window.confirm('Excluir esta compra? O estoque e o custo de referência serão recalculados.')) return;
+    if (await change(deletePurchase(item, purchaseId), 'Compra excluída.')) setEditor({ mode: 'history', id: item.id });
+  }
   const change = (item: Supply, message: string) => save({
     ...data, supplies: data.supplies.some(supply => supply.id === item.id)
       ? data.supplies.map(supply => supply.id === item.id ? item : supply)
@@ -97,6 +118,8 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
             <div className="row">
               <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'count', id: item.id })}>Conferir estoque</Button>
               <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'buy', id: item.id })}>Registrar compra</Button>
+              <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'rename', id: item.id })}>
+                <Pencil aria-hidden="true" /> Editar</Button>
               <Button size="small" onClick={() => setEditor({ mode: 'history', id: item.id })}>Histórico</Button>
             </div>
           ];
@@ -104,7 +127,8 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     </section>
     {editor?.mode === 'history' && selected && <CatalogDialog title={`Compras de ${selected.name}`} onClose={close}>
       <div className="row supply-history">
-        <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'rename', id: selected.id })}>Editar nome e mínimo</Button>
+        <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'rename', id: selected.id })}>
+          <Pencil aria-hidden="true" /> Editar insumo</Button>
         <Button size="small" disabled={busy} onClick={() => {
           void change({ ...selected, archived: !selected.archived }, selected.archived ? 'Insumo reativado.' : 'Insumo arquivado.').then(saved => {
             if (saved) close();
@@ -136,13 +160,17 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
       }, 'Contagem salva. Estoque atualizado.')} />}
     {editor && editor.mode !== 'history' && editor.mode !== 'count' && (editor.mode === 'new' || selected) &&
       <SupplyForm key={editor.mode + (selected?.id ?? '') + (purchase?.id ?? '')}
-        mode={editor.mode} selected={selected} purchase={purchase} busy={busy} reload={reload} onSave={onSave} onClose={close} />}
+        mode={editor.mode} selected={selected} purchase={purchase} busy={busy} reload={reload} onSave={onSave} onClose={close}
+        onArchive={selected ? () => void archive(selected) : undefined} onDelete={selected ? () => void remove(selected) : undefined}
+        onDeletePurchase={selected && purchase && canDeletePurchase(selected, purchase.id)
+          ? () => void removePurchase(selected, purchase.id) : undefined} />}
   </>;
 }
 
-function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose }: {
+function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose, onArchive, onDelete, onDeletePurchase }: {
   mode: 'new' | 'buy' | 'rename'; selected?: Supply; purchase?: SupplyPurchase; busy: boolean; reload?: () => void;
   onSave: (values: FormData) => Promise<string>; onClose: () => void;
+  onArchive?: () => void; onDelete?: () => void; onDeletePurchase?: () => void;
 }) {
   const [quantity, setQuantity] = useState(String(purchase?.quantity ?? ''));
   const [total, setTotal] = useState(String(purchase?.total ?? ''));
@@ -187,6 +215,20 @@ function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose }:
       </div> : error && <p className="status error" role="alert">{error}</p>}
       <Submit busy={busy}>{mode === 'rename' ? 'Salvar insumo' : 'Salvar compra'}</Submit>
     </form>
+    {mode === 'rename' && selected && <div className="danger-zone">
+      <p>{selected.archived ? 'Reative para usar de novo na Calculadora.'
+        : 'Arquive para tirar o item da Calculadora e da lista de compras sem perder o histórico.'}</p>
+      <div className="row">
+        <Button size="small" disabled={busy} onClick={onArchive}><Archive aria-hidden="true" />
+          {selected.archived ? 'Reativar insumo' : 'Arquivar insumo'}</Button>
+        <Button size="small" className="danger" disabled={busy} onClick={onDelete}><Trash2 aria-hidden="true" /> Excluir insumo</Button>
+      </div>
+    </div>}
+    {mode === 'buy' && purchase && <div className="danger-zone">
+      {onDeletePurchase
+        ? <Button size="small" className="danger" disabled={busy} onClick={onDeletePurchase}><Trash2 aria-hidden="true" /> Excluir compra</Button>
+        : <p>Esta compra já entrou numa contagem de estoque. Corrija os valores em vez de excluir.</p>}
+    </div>}
   </CatalogDialog>;
 }
 

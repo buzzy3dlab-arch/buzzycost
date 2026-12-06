@@ -1,4 +1,4 @@
-import type { Order, Product, Sale, Supply, SupplyPurchase, SupplyUsage } from './data';
+import type { Data, Order, Product, Sale, Supply, SupplyPurchase, SupplyUsage } from './data';
 
 export const supplyBases = ['piece', 'lot'] as const;
 export const supplyBasesLabels = { piece: 'Por peça', lot: 'Por lote' };
@@ -85,4 +85,26 @@ export function supplySnapshot(supply: Supply, purchase: SupplyPurchase): Supply
 export function totalSupplyCost(uses: readonly SupplyUsage[], units: number) {
   return uses.reduce((total, { basis, quantity, unitCost }) =>
     total + quantity * unitCost * (basis === 'piece' ? units : 1), 0);
+}
+
+/** Where a supply is in use, to explain what deleting it means. */
+export function supplyReferences(data: Pick<Data, 'products' | 'orders'>, supplyId: string) {
+  const uses = (supplies?: SupplyUsage[]) => Boolean(supplies?.some(use => use.supplyId === supplyId));
+  return {
+    products: data.products.filter(product => uses(product.inputs?.supplies)).length,
+    openOrders: data.orders.filter(order => order.status !== 'delivered' &&
+      uses((order.profitReview ?? order.productionPlan)?.inputs.supplies)).length
+  };
+}
+
+/** A purchase can be deleted only while no stock count covers it, so counts keep matching their purchases. */
+export function canDeletePurchase(supply: Supply, purchaseId: string) {
+  const index = supply.purchases.findIndex(purchase => purchase.id === purchaseId);
+  const count = supply.stockCounts?.at(-1);
+  return index >= 0 && (!count || index >= count.purchaseCount);
+}
+
+export function deletePurchase(supply: Supply, purchaseId: string): Supply {
+  if (!canDeletePurchase(supply, purchaseId)) throw new Error('Esta compra já entrou numa contagem de estoque. Corrija os valores em vez de excluir.');
+  return { ...supply, purchases: supply.purchases.filter(purchase => purchase.id !== purchaseId) };
 }

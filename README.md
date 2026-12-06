@@ -10,6 +10,8 @@ A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em *
 
 Em **Insumos**, informe o nome do item, a quantidade comprada e o valor total pago. O custo unitário é o valor pago dividido pela quantidade. Use **Registrar compra** quando comprar o mesmo item novamente. O cadastro conserva o histórico e usa a compra mais recente como referência para novos usos.
 
+Use **Editar** na linha do insumo para mudar o nome e o estoque mínimo. Na mesma tela, **Arquivar insumo** tira o item da Calculadora e da lista de compras sem perder o histórico, e **Excluir insumo** apaga o item com todo o histórico, avisando antes se alguma cotação ou encomenda em aberto o usa. Em **Histórico → Corrigir compra**, é possível excluir uma compra lançada por engano enquanto nenhuma contagem de estoque a incluir.
+
 Para auditar o estoque, marque **Mostrar só os sem contagem física** e use **Conferir estoque** em cada item. Informe quantas unidades encontrou, inclusive zero, e registre um motivo se precisar. O histórico guarda o saldo anterior e a quantidade contada. Compras posteriores entram no saldo. Em uma compra registrada na data da última contagem, marque **Esta compra já estava incluída na última contagem** quando as unidades já estiverem no saldo físico. Para registrar consumo, atualize a quantidade restante em **Conferir estoque**.
 
 Na Calculadora, abra **Insumos** e informe quanto usa **por peça** ou **por lote**. O valor entra no custo de produção e na precificação. Ao salvar uma cotação, o custo de cada insumo fica registrado. Use **Recalcular → Insumos → Usar custo da última compra** para atualizar essa referência quando precisar. Os insumos também aparecem na conferência de lucro da encomenda vinculada.

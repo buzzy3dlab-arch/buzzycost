@@ -585,3 +585,8 @@ body {
 .sale-supplies { display: grid; gap: .35rem; }
 .sale-supplies ul { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: .86rem; }
 .sale-supplies p { margin: 0; font-size: .8rem; }
+
+.danger-zone { display: grid; gap: .5rem; margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.danger-zone p { margin: 0; font-size: .82rem; }
+button.danger { color: #ffb6a9; border-color: #5a2f28; }
+button.danger:hover { background: #3a2521; }
