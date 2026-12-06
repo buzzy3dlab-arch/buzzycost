@@ -34,6 +34,8 @@ Ao mover uma encomenda para **Entregue**, a venda entra em **Vendas** com o valo
 
 Ao entrar em **Em produção**, a encomenda dá baixa nos insumos da cotação, ajustados à quantidade. Com a conferência de lucro, a baixa usa o consumo informado nela. Voltar para **A produzir** devolve os insumos ao estoque. O histórico do insumo mostra cada baixa. Uma contagem física cobre as baixas anteriores. Em **Editar nome e mínimo**, informe o estoque mínimo: os itens abaixo dele entram na **Lista de compras**, que pode ser copiada.
 
+Em **Vendas → Registrar venda**, ao preencher pelo Catálogo uma peça cotada com insumos, a venda também dá baixa no estoque. A tela mostra quanto sai de cada insumo e quanto sobra. Desmarque **Dar baixa nos insumos desta venda** se as peças já estavam prontas e os insumos já tinham sido descontados. Excluir a venda devolve os insumos. A venda criada por uma encomenda entregue não desconta de novo, porque a baixa já aconteceu na produção.
+
 A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**.
 
 ## Pendências e atalhos

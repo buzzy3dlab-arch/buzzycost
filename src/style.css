@@ -581,3 +581,7 @@ body {
 .attention-strip h2 { font-size: .95rem; }
 .attention-strip .attention-item { min-height: 2.9rem; padding-block: .4rem; }
 .attention-strip .attention-item > svg { width: .95rem; height: .95rem; color: var(--muted); }
+
+.sale-supplies { display: grid; gap: .35rem; }
+.sale-supplies ul { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: .86rem; }
+.sale-supplies p { margin: 0; font-size: .8rem; }

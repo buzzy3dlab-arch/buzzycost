@@ -43,7 +43,8 @@ const product = z.object({ id: text, name: text, channel: text, units, cost: amo
   estimated: z.boolean(), taxPending: z._default(z.boolean(), true), date, inputs: z.optional(quoteInputs),
   description: z.optional(z.string().check(z.maxLength(500))) });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date,
-  orderId: z.optional(text), estimated: z.optional(z.boolean()) })
+  orderId: z.optional(text), estimated: z.optional(z.boolean()),
+  productId: z.optional(text), skipSupplies: z.optional(z.boolean()) })
   .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
 const orderProfitReview = z.object({
   units, inputs: quoteInputs, printer, energy: amount,
@@ -81,7 +82,7 @@ const supplyStockCount = z.object({
   consumptionCount: z.optional(z.int().check(z.gte(0), z.lte(100_000)))
 });
 const supplyConsumption = z.object({
-  id: text, date, orderId: z.optional(text), note: z.optional(text),
+  id: text, date, orderId: z.optional(text), saleId: z.optional(text), note: z.optional(text),
   quantity: z.int().check(z.gte(-maxSupplyStock), z.lte(maxSupplyStock), z.refine(value => value !== 0))
 });
 const supply = z.object({

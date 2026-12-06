@@ -2,7 +2,7 @@ import { quoteRate } from './catalog-review';
 import type { Data, Order, Sale } from './data';
 import { addCustomerNames } from './customers';
 import { calculateOrderProfit, savedOrderProfit } from './order-profit';
-import { orderConsumption, orderSupplyNeeds } from './supplies';
+import { orderConsumption, orderSupplyNeeds, saleSupplyNeeds } from './supplies';
 
 const consumingStages = new Set<Order['status']>(['printing', 'ready', 'delivered']);
 const cents = (value: number) => Math.round(value * 100) / 100;
@@ -86,6 +86,35 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
       return { ...supply, consumptions: [...(supply.consumptions ?? []), {
         id: newId(), date: day, orderId: order.id, quantity: delta, note: order.name
       }] };
+    });
+  }
+
+  // Manual sales of catalog pieces take their supplies out of stock; deleting the sale returns them.
+  const soldBefore = new Set(previous.sales.map(sale => sale.id));
+  const soldNow = new Set(next.sales.map(sale => sale.id));
+  const changes = new Map<string, { saleId: string; note: string; quantity: number }[]>();
+  const change = (supplyId: string, record: { saleId: string; note: string; quantity: number }) =>
+    changes.set(supplyId, [...(changes.get(supplyId) ?? []), record]);
+  for (const sale of next.sales) {
+    if (soldBefore.has(sale.id)) continue;
+    for (const [supplyId, quantity] of saleSupplyNeeds(sale, next.products)) {
+      change(supplyId, { saleId: sale.id, note: `Venda · ${sale.name}`, quantity });
+    }
+  }
+  for (const sale of previous.sales) {
+    if (soldNow.has(sale.id)) continue;
+    for (const supply of supplies) {
+      const taken = (supply.consumptions ?? []).reduce((total, record) => record.saleId === sale.id ? total + record.quantity : total, 0);
+      if (taken) change(supply.id, { saleId: sale.id, note: `Venda excluída · ${sale.name}`, quantity: -taken });
+    }
+  }
+  if (changes.size) {
+    supplies = supplies.map(supply => {
+      const records = changes.get(supply.id);
+      if (!records) return supply;
+      notes.add('Estoque de insumos atualizado.');
+      return { ...supply, consumptions: [...(supply.consumptions ?? []),
+        ...records.map(record => ({ id: newId(), date: day, ...record }))] };
     });
   }
 

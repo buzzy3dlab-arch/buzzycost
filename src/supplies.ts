@@ -1,4 +1,4 @@
-import type { Order, Supply, SupplyPurchase, SupplyUsage } from './data';
+import type { Order, Product, Sale, Supply, SupplyPurchase, SupplyUsage } from './data';
 
 export const supplyBases = ['piece', 'lot'] as const;
 export const supplyBasesLabels = { piece: 'Por peça', lot: 'Por lote' };
@@ -52,15 +52,26 @@ export function supplyShoppingList(supplies: readonly Supply[]) {
 /** Supplies an order uses, scaled from the quote to the ordered quantity. */
 export function orderSupplyNeeds(order: Pick<Order, 'units' | 'productionPlan' | 'profitReview'>) {
   const review = order.profitReview && order.profitReview.units === order.units ? order.profitReview : undefined;
-  const plan = review ?? order.productionPlan;
+  return supplyNeeds(review ?? order.productionPlan, order.units);
+}
+
+/** Supplies used to make `units` pieces of a quote planned for `plan.units`; lot supplies scale up by whole lots. */
+export function supplyNeeds(plan: { units: number; inputs: { supplies?: SupplyUsage[] } } | undefined, units: number) {
   const needs = new Map<string, number>();
-  if (!plan?.inputs.supplies) return needs;
-  const scale = order.units / plan.units;
+  if (!plan?.inputs.supplies || plan.units <= 0) return needs;
+  const scale = units / plan.units;
   for (const use of plan.inputs.supplies) {
-    const quantity = use.basis === 'piece' ? use.quantity * order.units : Math.ceil(use.quantity * scale - 1e-9);
+    const quantity = use.basis === 'piece' ? use.quantity * units : Math.ceil(use.quantity * scale - 1e-9);
     if (quantity > 0) needs.set(use.supplyId, (needs.get(use.supplyId) ?? 0) + quantity);
   }
   return needs;
+}
+
+/** Supplies a manual sale of catalog pieces takes out of stock. */
+export function saleSupplyNeeds(sale: Pick<Sale, 'units' | 'productId' | 'orderId' | 'skipSupplies'>, products: readonly Product[]) {
+  if (sale.orderId || sale.skipSupplies || !sale.productId) return new Map<string, number>();
+  const product = products.find(item => item.id === sale.productId);
+  return supplyNeeds(product?.inputs ? { units: product.units, inputs: product.inputs } : undefined, sale.units);
 }
 
 export function orderConsumption(supply: Supply, orderId: string) {

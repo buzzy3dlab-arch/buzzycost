@@ -90,7 +90,7 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
               {supplyRunningLow(item) && <Tag>Estoque baixo</Tag>}</div>,
             <div className="proposal-identity supply-stock-quantity">
               <strong>{stockUnits(stock.quantity)} un.</strong>
-              <small>{stock.count ? `Última contagem em ${displayDate(stock.count.date)}` : 'Saldo estimado pelas compras e encomendas'}</small>
+              <small>{stock.count ? `Última contagem em ${displayDate(stock.count.date)}` : 'Saldo estimado pelas compras, encomendas e vendas'}</small>
             </div>,
             <div className="proposal-identity"><strong>{latest ? supplyUnitMoney(supplyPurchaseUnitCost(latest)) : '—'}</strong>
               <small>{latest ? `Compra de ${displayDate(latest.date)}` : 'Sem compras registradas'}</small></div>,
@@ -116,9 +116,9 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
         empty="Sem compras registradas."
         cells={item => [displayDate(item.date), `${item.quantity} un.`, money(item.total),
           <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'buy', id: selected.id, purchaseId: item.id })}>Corrigir compra</Button>]} />
-      <h3 className="supply-history">Baixas pelas encomendas</h3>
-      <Table columns={['Data', 'Encomenda', 'Quantidade']}
-        items={[...(selected.consumptions ?? [])].reverse()} empty="Nenhuma baixa registrada. As encomendas dão baixa ao entrar em produção."
+      <h3 className="supply-history">Baixas por encomendas e vendas</h3>
+      <Table columns={['Data', 'Origem', 'Quantidade']}
+        items={[...(selected.consumptions ?? [])].reverse()} empty="Nenhuma baixa registrada. As encomendas dão baixa ao entrar em produção, e as vendas manuais de peças do Catálogo, ao serem registradas."
         cells={item => [displayDate(item.date), item.note ?? '—',
           item.quantity > 0 ? `−${stockUnits(item.quantity)} un.` : `+${stockUnits(-item.quantity)} un. (devolvido)`]} />
       <h3 className="supply-history">Contagens de estoque</h3>

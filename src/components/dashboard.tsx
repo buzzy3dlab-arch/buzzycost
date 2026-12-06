@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUpRight, Box, CheckCircle2, ChevronRight, Percent, Plus, Receipt, Wallet } from 'lucide-react';
 import type { AttentionItem, AttentionTarget } from '../attention';
 import type { Links } from './links';
-import type { Data, Product, Sale } from '../data';
+import type { Data, Product, Sale, Supply } from '../data';
+import { saleSupplyNeeds, supplyStock } from '../supplies';
 import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, topSellers, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
@@ -140,9 +141,10 @@ export function Dashboard({ data, busy, save, newPrice, attention, onAttention, 
             {sale.orderId && data.orders.some(order => order.id === sale.orderId) &&
               <Button size="small" onClick={() => links.openOrder(sale.orderId!)}>Ver encomenda</Button>}
             <Button size="small" aria-label={`Excluir venda de ${sale.name}`} disabled={busy} onClick={() => {
+              const deducted = data.supplies.some(supply => supply.consumptions?.some(record => record.saleId === sale.id));
               if (window.confirm(sale.orderId
                 ? 'Esta venda veio de uma encomenda entregue. Excluir mesmo assim? Ela volta se a encomenda for editada.'
-                : 'Excluir esta venda?')) void save({ ...data, sales: data.sales.filter(x => x.id !== sale.id) }, 'Venda excluída.');
+                : deducted ? 'Excluir esta venda? Os insumos descontados voltam ao estoque.' : 'Excluir esta venda?')) void save({ ...data, sales: data.sales.filter(x => x.id !== sale.id) }, 'Venda excluída.');
             }}>Excluir</Button>
           </div>]} />
     </section>
@@ -161,17 +163,20 @@ function SaleForm({ data, busy, onSave }: {
   const product = data.products.find(x => x.id === selected);
   return <form className="panel sale-form" ref={formPanel} tabIndex={-1} aria-labelledby="sale-heading" onSubmit={submitData(form => onSave({
     id: crypto.randomUUID(), name: text(form, 'name'), date: text(form, 'date'), units: number(form, 'units'),
-    revenue: number(form, 'revenue'), cost: number(form, 'cost'), fees: number(form, 'fees')
+    revenue: number(form, 'revenue'), cost: number(form, 'cost'), fees: number(form, 'fees'),
+    ...(product ? { productId: product.id } : {}),
+    ...(product?.inputs?.supplies?.length && !form.has('deductSupplies') ? { skipSupplies: true } : {})
   }))}>
     <h2 id="sale-heading">Registrar venda</h2>
     <Select label="Preencher pelo catálogo" name="product" value={selected} onChange={event => setSelected(event.target.value)}
       options={[{ id: '', name: 'Preenchimento manual' }, ...data.products]} />
-    <SaleFields key={selected} product={product} />
+    <SaleFields key={selected} product={product} supplies={data.supplies} />
     <Submit busy={busy}>Salvar venda</Submit>
   </form>;
 }
 
-function SaleFields({ product }: { product?: Product }) {
+function SaleFields({ product, supplies }: { product?: Product; supplies: Supply[] }) {
+  const [deduct, setDeduct] = useState(true);
   const [units, setUnits] = useState(String(product?.units ?? 1));
   const [revenue, setRevenue] = useState<string>();
   const [cost, setCost] = useState<string>();
@@ -196,6 +201,21 @@ function SaleFields({ product }: { product?: Product }) {
         value={fees ?? (changedQuantity ? '' : csvMoney(product?.fees ?? 0))} onChange={event => setFees(event.target.value)} />
     </div>
     {changedQuantity && <p aria-live="polite">Informe as taxas do pedido para a nova quantidade. Confira os totais antes de salvar.</p>}
+    {product?.inputs?.supplies?.length ? <div className="sale-supplies">
+      <label className="check">
+        <input type="checkbox" name="deductSupplies" checked={deduct} onChange={event => setDeduct(event.target.checked)} />
+        Dar baixa nos insumos desta venda
+      </label>
+      {deduct && quantity > 0 && <ul aria-live="polite">{[...saleSupplyNeeds({ units: quantity, productId: product.id }, [product])]
+        .map(([supplyId, need]) => {
+          const supply = supplies.find(item => item.id === supplyId);
+          if (!supply) return null;
+          const left = supplyStock(supply).quantity - need;
+          return <li key={supplyId}>{supply.name}: −{need} un.
+            <span className={left < 0 ? 'order-profit-loss' : undefined}> · ficam {left} un.</span></li>;
+        })}</ul>}
+      <p>Desmarque se as peças já estavam prontas e os insumos já foram descontados.</p>
+    </div> : null}
   </>;
 }
 

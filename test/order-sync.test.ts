@@ -195,3 +195,37 @@ test('resume as peças mais lucrativas, o lucro por hora e as encomendas em aber
   assert.deepEqual(hourlyRanking([product, { ...product, id: 'x', inputs: undefined }]).map(item => item.perHour), [10]);
   assert.deepEqual(openOrders([order, { ...order, id: 'd', status: 'delivered' }]), { count: 1, total: 80 });
 });
+
+test('a venda manual de uma peça do catálogo dá baixa nos insumos e devolve ao ser excluída', () => {
+  const product = { id: 'chaveiro', name: 'Chaveiro', channel: 'Venda direta', units: 2, cost: 10, price: 20, fees: 0,
+    estimated: false, taxPending: false, date: day, inputs };
+  const start = { ...base(), orders: [], products: [product] };
+  const sale = { id: 'v1', name: 'Chaveiro', units: 3, revenue: 60, cost: 15, fees: 0, date: day, productId: 'chaveiro' };
+  const sold = syncOrders(start, { ...start, sales: [sale] }, day, newId);
+  // 2 rings per piece and 1 bag per lot of 2 pieces: 3 pieces take 6 rings and 2 bags.
+  assert.equal(supplyStock(sold.data.supplies[0]).quantity, 94);
+  assert.equal(supplyStock(sold.data.supplies[1]).quantity, 8);
+  assert.equal(sold.data.supplies[0].consumptions?.[0].saleId, 'v1');
+  assert.ok(sold.notes.includes('Estoque de insumos atualizado.'));
+  assert.doesNotThrow(() => parseData(sold.data));
+
+  // Saving something else does not deduct again.
+  const again = syncOrders(sold.data, { ...sold.data, settings: { ...sold.data.settings, energy: 2 } }, day, newId);
+  assert.equal(supplyStock(again.data.supplies[0]).quantity, 94);
+
+  const removed = syncOrders(sold.data, { ...sold.data, sales: [] }, day, newId);
+  assert.equal(supplyStock(removed.data.supplies[0]).quantity, 100);
+  assert.equal(supplyStock(removed.data.supplies[1]).quantity, 10);
+
+  const skipped = syncOrders(start, { ...start, sales: [{ ...sale, skipSupplies: true }] }, day, newId);
+  assert.equal(skipped.data.supplies[0].consumptions, undefined);
+});
+
+test('a venda criada pela encomenda entregue não desconta os insumos outra vez', () => {
+  const printing = move(base(), 'printing');
+  const delivered = move(printing.data, 'delivered');
+  assert.equal(delivered.data.sales.length, 1);
+  assert.equal(supplyStock(delivered.data.supplies[0]).quantity, 92);
+  const removed = syncOrders(delivered.data, { ...delivered.data, sales: [] }, day, newId);
+  assert.equal(supplyStock(removed.data.supplies[0]).quantity, 92);
+});
