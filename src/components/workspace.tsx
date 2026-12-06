@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users } from 'lucide-react';
+import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
 import type { Order, Product } from '../data';
 import { text } from '../format';
 import type { ProposalSeed } from '../proposals';
@@ -29,22 +29,27 @@ const Customers = dynamic(() => import('./customers').then(module => module.Cust
 const Supplies = dynamic(() => import('./supplies').then(module => module.Supplies), { loading: sectionLoading });
 
 const navigation = [
-  { key: 'pricing', icon: Calculator, name: 'Calculadora' },
-  { key: 'products', icon: Package, name: 'Catálogo' },
-  { key: 'orders', icon: ClipboardList, name: 'Encomendas' },
-  { key: 'proposals', icon: FileText, name: 'Orçamentos' },
-  { key: 'customers', icon: Users, name: 'Clientes' },
-  { key: 'supplies', icon: Boxes, name: 'Insumos' },
-  { key: 'printers', icon: Printer, name: 'Impressoras' },
-  { key: 'channels', icon: Percent, name: 'Canais de venda' },
-  { key: 'settings', icon: SettingsIcon, name: 'Configurações' },
-  { key: 'dashboard', icon: Receipt, name: 'Vendas' }
+  { key: 'pricing', icon: Calculator, name: 'Calculadora', group: 'main', hint: '' },
+  { key: 'dashboard', icon: Receipt, name: 'Vendas', group: 'main', hint: '' },
+  { key: 'orders', icon: ClipboardList, name: 'Encomendas', group: 'main', hint: '' },
+  { key: 'products', icon: Package, name: 'Catálogo', group: 'main', hint: '' },
+  { key: 'proposals', icon: FileText, name: 'Orçamentos', group: 'business', hint: 'Propostas em PDF e aprovação' },
+  { key: 'customers', icon: Users, name: 'Clientes', group: 'business', hint: 'Contatos e histórico de pedidos' },
+  { key: 'supplies', icon: Boxes, name: 'Insumos', group: 'business', hint: 'Estoque e lista de compras' },
+  { key: 'printers', icon: Printer, name: 'Impressoras', group: 'setup', hint: 'Custo e consumo das máquinas' },
+  { key: 'channels', icon: Percent, name: 'Canais de venda', group: 'setup', hint: 'Taxas da Nuvemshop e outros canais' },
+  { key: 'settings', icon: SettingsIcon, name: 'Configurações', group: 'setup', hint: 'Margens, imposto, backup e instalação' }
 ] as const;
 
 type Page = typeof navigation[number]['key'];
 
-const quickNavigation = navigation.filter(item =>
-  item.key === 'pricing' || item.key === 'products' || item.key === 'orders');
+const navigationGroups = [
+  { id: 'main', title: '' },
+  { id: 'business', title: 'Gestão' },
+  { id: 'setup', title: 'Cadastros e ajustes' }
+] as const;
+const quickNavigation = navigation.filter(item => item.group === 'main');
+const moreNavigation = navigation.filter(item => item.group !== 'main');
 
 type InstallPrompt = Event & { prompt: () => Promise<unknown> };
 
@@ -134,7 +139,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const [catalogVisited, setCatalogVisited] = useState(false);
   const [menu, setMenu] = useState(false);
   const catalogScroll = useRef(0);
-  const sidebar = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [quote, setQuote] = useState(() => {
     const draft = readQuoteDraft(model.userId);
@@ -158,7 +163,15 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   }, [userId]);
 
   useEffect(() => {
-    if (menu) sidebar.current?.querySelector<HTMLButtonElement>('button[aria-current]')?.focus({ preventScroll: true });
+    if (!menu) return;
+    sheet.current?.querySelector<HTMLButtonElement>('button[aria-current], .more-sheet-item')?.focus({ preventScroll: true });
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenu(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
   }, [menu]);
 
   useEffect(() => {
@@ -177,7 +190,6 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
 
   function toggleMenu() {
     setMenu(!menu);
-    if (!menu) window.scrollTo({ top: 0 });
   }
 
   function startQuote(product: Product | null) {
@@ -200,17 +212,13 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
 
   return <div className="shell">
     <a href="#main" className="skip-link">Ir para o conteúdo</a>
-    <aside ref={sidebar} className={menu ? 'sidebar open' : 'sidebar'} id="sidebar"
-      onKeyDown={event => {
-        if (event.key === 'Escape' && menu) {
-          setMenu(false);
-          menuButton.current?.focus();
-        }
-      }}>
+    <aside className="sidebar">
       <Brand />
-      <nav aria-label="Menu principal">{navigation.map(({ key, icon: Icon, name }) => <Button key={key}
-        className={key === 'dashboard' ? 'nav-sales' : undefined}
-        onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}</nav>
+      <nav aria-label="Menu principal">{navigationGroups.map(group => <div key={group.id} className={`nav-group nav-group-${group.id}`}>
+        {group.title && <p className="nav-group-title">{group.title}</p>}
+        {navigation.filter(item => item.group === group.id).map(({ key, icon: Icon, name }) => <Button key={key}
+          onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}
+      </div>)}</nav>
     </aside>
     <div className="workspace">
       <header className="topbar">
@@ -267,10 +275,30 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
           }} />}
       </main>
     </div>
+    {menu && <div className="more-backdrop" onClick={() => setMenu(false)} aria-hidden="true" />}
+    {menu && <div ref={sheet} className="more-sheet" id="more-menu" role="dialog" aria-modal="true" aria-labelledby="more-menu-title">
+      <div className="more-sheet-head">
+        <h2 id="more-menu-title">Mais opções</h2>
+        <Button size="small" aria-label="Fechar menu" onClick={() => { setMenu(false); menuButton.current?.focus(); }}>
+          <X aria-hidden="true" /></Button>
+      </div>
+      {navigationGroups.filter(group => group.id !== 'main').map(group => <section key={group.id} aria-label={group.title}>
+        <p className="nav-group-title">{group.title}</p>
+        <div className="more-sheet-grid">
+          {moreNavigation.filter(item => item.group === group.id).map(({ key, icon: Icon, name, hint }) => <Button key={key}
+            className="more-sheet-item" onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}>
+            <span className="more-sheet-icon"><Icon aria-hidden="true" /></span>
+            <span><strong>{name}</strong><small>{hint}</small></span>
+          </Button>)}
+        </div>
+      </section>)}
+    </div>}
     <nav className="mobile-tabs" aria-label="Atalhos">
       {quickNavigation.map(({ key, icon: Icon, name }) => <Button key={key}
-        onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}
-      <Button ref={menuButton} aria-expanded={menu} aria-controls="sidebar" onClick={toggleMenu}><Menu aria-hidden="true" />Mais</Button>
+        onClick={() => navigate(key)} aria-current={page === key && !menu ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}
+      <Button ref={menuButton} aria-expanded={menu} aria-controls="more-menu" onClick={toggleMenu}
+        aria-current={menu || moreNavigation.some(item => item.key === page) ? 'page' : undefined}>
+        <Menu aria-hidden="true" />Mais</Button>
     </nav>
   </div>;
 }
