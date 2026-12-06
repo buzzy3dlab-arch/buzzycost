@@ -270,7 +270,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
             showPrinters={() => navigate('printers')} showSupplies={() => navigate('supplies')} newPrice={newPrice} createProposal={setProposalSeed}
-            createOrder={product => setOrderEditor({ product })}
+            createOrder={product => setOrderEditor({ product })} openProposal={links.openProposal}
             notice={<AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>

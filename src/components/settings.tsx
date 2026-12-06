@@ -5,6 +5,7 @@ import { Download } from 'lucide-react';
 import { createBackup, parseBackup } from '../backup';
 import { csv, type Data, type Profile } from '../data';
 import { csvMoney, download, number, text, today } from '../format';
+import { DEFAULT_DEPOSIT_PERCENT } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN } from '../pricing';
 import { DEFAULT_PRINT_HOURS_PER_DAY } from '../print-queue';
@@ -134,6 +135,24 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
           <Select label="Perfil" name="profile" defaultValue={data.settings.profile} options={['Pessoa física', 'Pessoa jurídica'].map(name => ({ id: name, name }))} />
 
           <Submit busy={busy}>Salvar configurações</Submit>
+        </form>
+      </section>
+      <section className="panel"><h2>Atendimento e pagamentos</h2>
+        <form key={JSON.stringify(data.settings)} onSubmit={submitData(async values => {
+          await save({ ...data, settings: { ...data.settings, pixKey: text(values, 'pixKey') || undefined,
+            depositPercent: number(values, 'depositPercent'), leadDays: number(values, 'leadDays'),
+            validityDays: number(values, 'validityDays') } }, 'Configurações de atendimento salvas.');
+        })}>
+          <Field label="Chave Pix" name="pixKey" maxLength={160} defaultValue={data.settings.pixKey}
+            placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" autoComplete="off" />
+          <Numeric label="Sinal pedido ao aprovar (%)" name="depositPercent" value={data.settings.depositPercent ?? DEFAULT_DEPOSIT_PERCENT} max={100} step={1} />
+          <div className="fields">
+            <Numeric label="Prazo de entrega padrão (dias)" name="leadDays" value={data.settings.leadDays ?? 7} max={365} step={1} />
+            <Numeric label="Validade do orçamento (dias)" name="validityDays" value={data.settings.validityDays ?? 7} min={1} max={365} step={1} />
+          </div>
+          <p>A chave Pix e o sinal entram nas mensagens prontas das encomendas e no botão Receber. O prazo e a validade preenchem
+            os orçamentos, inclusive o orçamento rápido da Calculadora. Use 0 no sinal para cobrar tudo na entrega.</p>
+          <Submit busy={busy}>Salvar atendimento</Submit>
         </form>
       </section>
       <section className="panel"><h2>Exportação e backup</h2>

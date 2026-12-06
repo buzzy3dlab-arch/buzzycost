@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Data, Order, Product } from '../data';
 import { number, text } from '../format';
+import { initialOrderStage } from '../orders';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CustomerOptions } from './customers';
@@ -34,8 +35,8 @@ export function OrderDialog({ order, product, customer, data, busy, save, onClos
       ...current,
       id: current?.id ?? crypto.randomUUID(), productId: current?.productId ?? product?.id,
       name, customer: text(form, 'customer') || undefined, dueDate: text(form, 'dueDate') || undefined,
-      units: number(form, 'units'), total: number(form, 'total'), status: current?.status ?? 'queued',
-      updatedAt: new Date().toISOString(),
+      units: number(form, 'units'), total: number(form, 'total'), status: current?.status ?? initialOrderStage(current?.productId ?? product?.id),
+      payments: current ? current.payments : [], updatedAt: new Date().toISOString(),
       productionPlan: current?.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined)
     };
     const orders = current ? data.orders.map(item => item.id === current.id ? next : item) : [...data.orders, next];

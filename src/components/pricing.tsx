@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { ClipboardList, Copy, FileText, ImagePlus, Package, Plus, X } from 'lucide-react';
+import { ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs, SupplyUsage } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, withTax, type FilamentType } from '../catalog';
-import { decimal, formatQuoteMessage, money, text, today } from '../format';
+import { decimal, displayDate, formatQuoteMessage, money, text, today } from '../format';
 import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import type { QuoteDraft } from '../quote-draft';
-import type { ProposalSeed } from '../proposals';
+import { proposalDates, proposalMessage, proposalNumber, quickProposal, type ProposalSeed } from '../proposals';
+import { findCustomer, whatsappLink } from '../customers';
+import { CustomerOptions } from './customers';
 import { allowQuoteCopy, CopyQuote, QuoteCopyFeedback } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
@@ -33,8 +35,8 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
 }).format;
 
 export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal,
-  createOrder, notice }: {
-  createOrder: (product: Product) => void; notice?: ReactNode;
+  createOrder, notice, openProposal }: {
+  createOrder: (product: Product) => void; notice?: ReactNode; openProposal: (id: string) => void;
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
   repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
   showSupplies: () => void;
@@ -107,6 +109,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const [combinedCopy, setCombinedCopy] = useState<{ content: string; copied: boolean } | null>(null);
   const [quoteName, setQuoteName] = useState(restoredDraft?.name ?? repriceProduct?.name ?? '');
   const [targetId, setTargetId] = useState(restoredDraft?.productId ?? repriceProduct?.id ?? null);
+  const [quickCustomer, setQuickCustomer] = useState('');
+  const [quickSent, setQuickSent] = useState<{ id: string; label: string; failed?: boolean } | null>(null);
+  const customerInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const draft: QuoteDraft = {
     productId: targetId, name: quoteName, channel: where, filamentType, rows, fields, payment: selectedPayment,
@@ -198,16 +203,41 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const copySafety = quote ? quoteCopySafety(evaluateSale(quote.result.unitSale, quote.units, quote.result.cost,
     quote.channel, quote.result.minimumMargin)) : 'loss';
   const editTarget = data.products.find(item => item.id === targetId);
+  const quickDates = proposalDates(data.settings, today());
 
-  function startProposal() {
-    if (busy || !quote) return;
+  function proposalSeed(): ProposalSeed | null {
+    if (!quote) return null;
     const product = saveState?.status === 'saved' ? saveState.product : editTarget;
-    createProposal({
+    return {
       name: quoteName.trim(), unitPrice: quote.result.unitSale, units: quote.units,
       productId: product?.id, description: product?.description,
       productionPlan: { units: quote.units, inputs: quote.inputs },
       pricing: { cost: quote.result.cost, rate: quote.channel, minimumMargin: quote.result.minimumMargin }
-    });
+    };
+  }
+
+  function startProposal() {
+    const seed = proposalSeed();
+    if (busy || !seed) return;
+    createProposal(seed);
+  }
+
+  /** Saves a proposal with the default dates and opens WhatsApp in the same click, so the browser allows the new tab. */
+  async function sendQuickQuote() {
+    const seed = proposalSeed();
+    if (busy || !seed || copySafety === 'loss') return;
+    if (!seed.name) return requestQuoteName();
+    const customer = quickCustomer.trim();
+    if (!customer) {
+      customerInput.current?.focus();
+      customerInput.current?.reportValidity();
+      return;
+    }
+    const proposal = quickProposal(data, seed, customer, today(), crypto.randomUUID());
+    const phone = findCustomer(data.customers, customer)?.phone;
+    window.open(whatsappLink(proposalMessage(proposal, data.settings), phone), '_blank', 'noopener,noreferrer');
+    const saved = await save({ ...data, proposals: [...data.proposals, proposal] }, `Orçamento ${proposalNumber(proposal)} salvo.`);
+    setQuickSent({ id: proposal.id, label: proposalNumber(proposal), failed: !saved });
   }
 
   async function saveQuote(form: FormData, _form: HTMLFormElement, submitter: HTMLElement | null) {
@@ -362,6 +392,30 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                   <FileText aria-hidden="true" /> Gerar orçamento
                 </Button>
               </div>
+              <fieldset className="quick-quote">
+                <legend>Orçamento rápido</legend>
+                <div className="quick-quote-row">
+                  <Field label="Cliente" ref={customerInput} value={quickCustomer} maxLength={160} required={false} list="quick-customers"
+                    autoComplete="off" placeholder="Nome do cliente" aria-required="true"
+                    onChange={event => { event.stopPropagation(); setQuickCustomer(event.target.value); setQuickSent(null);
+                      event.target.setCustomValidity(''); }}
+                    onInvalid={event => event.currentTarget.setCustomValidity('Informe o cliente.')} />
+                  <CustomerOptions id="quick-customers" data={data} />
+                  <Button variant="primary" disabled={busy || saveState?.status === 'saving' || copySafety === 'loss'}
+                    onClick={() => {
+                      if (!quickCustomer.trim()) customerInput.current?.setCustomValidity('Informe o cliente.');
+                      void sendQuickQuote();
+                    }}>
+                    <MessageCircle aria-hidden="true" /> Enviar no WhatsApp</Button>
+                </div>
+                <small>Salva o orçamento com entrega em {displayDate(quickDates.dueDate)} e validade até {displayDate(quickDates.validUntil)}.
+                  Ajuste os padrões em Configurações.</small>
+                {quickSent && <p className={quickSent.failed ? 'status error' : 'quote-saved'} role="status">
+                  {quickSent.failed ? 'O WhatsApp abriu, mas o orçamento não foi salvo. Tente novamente.' : <>
+                    Orçamento {quickSent.label} salvo.{' '}
+                    <button type="button" className="link-button" onClick={() => openProposal(quickSent.id)}>Ver orçamento e PDF</button></>}
+                </p>}
+              </fieldset>
               {targetId && !editTarget && <p>Esta cotação saiu do catálogo. Você pode salvar o rascunho como nova cotação.</p>}
               {saveState?.status === 'retry' && <p role="status">Cotação ainda não salva. Tente novamente.</p>}
               <QuoteCopyFeedback result={combinedCopy?.content === formatQuoteMessage(quoteName, quote.units, quote.result.unitSale)

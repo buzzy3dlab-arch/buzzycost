@@ -125,7 +125,11 @@ export function Dashboard({ data, busy, save, newPrice, attention, onAttention, 
         <p>Lucro por hora de impressão no preço salvo do Catálogo.</p>
       </section>
       <section className="panel"><h2>Encomendas em aberto</h2>
-        <p><strong>{money(pipeline.total)}</strong> a receber em {pipeline.count} {pipeline.count === 1 ? 'encomenda' : 'encomendas'}.</p>
+        <p><strong>{money(pipeline.total)}</strong> em {pipeline.count} {pipeline.count === 1 ? 'encomenda' : 'encomendas'}
+          {pipeline.deposits > 0 && <> · {money(pipeline.deposits)} já recebido de sinal</>}.</p>
+        <p><strong>{money(pipeline.receivable)}</strong> ainda a receber dos clientes
+          {pipeline.unpaidDelivered > 0 && <>, incluindo {pipeline.unpaidDelivered === 1 ? '1 encomenda entregue'
+            : `${pipeline.unpaidDelivered} encomendas entregues`} sem pagamento completo</>}.</p>
         <p>Ao marcar uma encomenda como Entregue, a venda entra aqui automaticamente.</p>
         {estimatedSales > 0 && <p className="order-profit-notice">{estimatedSales === 1 ? '1 venda usa' : `${estimatedSales} vendas usam`} custo
           estimado pela cotação. Use Conferir lucro na encomenda para registrar o custo real.</p>}

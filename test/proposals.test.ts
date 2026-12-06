@@ -19,7 +19,7 @@ test('registra uma única encomenda mantendo cliente, prazo, preço e dados de p
   assert.equal(proposalTotal(proposal), 59.85);
   assert.deepEqual(converted.orders[0], {
     id: 'pedido-1', name: 'Suporte', customer: 'Joana', units: 3, total: 59.85, productId: 'peca',
-    dueDate: proposal.dueDate, productionPlan: proposal.productionPlan, status: 'queued', updatedAt: '2026-12-04T10:00:00.000Z'
+    dueDate: proposal.dueDate, productionPlan: proposal.productionPlan, status: 'queued', payments: [], updatedAt: '2026-12-04T10:00:00.000Z'
   });
   assert.equal(converted.proposals[0].orderId, 'pedido-1');
   assert.equal(approveProposal(converted, proposal.id, 'pedido-2', '2026-12-04T10:00:00.000Z'), null);

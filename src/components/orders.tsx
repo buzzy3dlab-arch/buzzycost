@@ -1,16 +1,22 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardList, FileText, MessageCircle, Package, Pencil, Plus, User } from 'lucide-react';
+import { Check, ClipboardList, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
 import { orderSupplyShortage, supplyShortages } from '../attention';
 import { proposalNumber } from '../proposals';
 import type { Focus, Links } from './links';
-import { findCustomer, orderReadyMessage, whatsappLink } from '../customers';
+import { findCustomer, whatsappLink } from '../customers';
 import type { Data, Order } from '../data';
 import { decimal, displayDate, money, today } from '../format';
 import { savedOrderProfit } from '../order-profit';
 import { printQueue } from '../print-queue';
-import { groupOrders, moveOrder, orderDeadline, orderStageNames, orderStages, type OrderStage } from '../orders';
+import { orderMessages } from '../messages';
+import {
+  checklistDone, checklistSteps, groupOrders, moveOrder, orderDeadline, orderPayment, orderStageNames, orderStages, paymentStatusNames,
+  readyToPrint, toggleChecklist, type OrderStage
+} from '../orders';
+import { MessagesDialog } from './order-messages';
+import { PaymentDialog } from './order-payments';
 import type { ReadCatalogPhotos } from '../photos';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
@@ -26,7 +32,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
 }) {
   const [highlight, setHighlight] = useState<string | null>(null);
   const board = useRef<HTMLDivElement>(null);
-  const [mobileStage, setMobileStage] = useState<OrderStage>('queued');
+  const [mobileStage, setMobileStage] = useState<OrderStage>(() =>
+    orderStages.find(stage => stage !== 'delivered' && data.orders.some(order => order.status === stage)) ?? 'file');
+  const [paying, setPaying] = useState<string | null>(null);
+  const [messaging, setMessaging] = useState<string | null>(null);
+  const payingOrder = data.orders.find(order => order.id === paying);
+  const messagingOrder = data.orders.find(order => order.id === messaging);
   const [visible, setVisible] = useState<Partial<Record<OrderStage, number>>>({});
   const [day, setDay] = useState(today);
   const [dragged, setDragged] = useState<Order | null>(null);
@@ -89,14 +100,28 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
   function changeStatus(id: string, status: OrderStage) {
     if (busy) return;
     const order = data.orders.find(item => item.id === id);
-    if (order?.status === 'queued' && status !== 'queued') {
+    if (!order) return;
+    const waiting = (stage: OrderStage) => stage === 'file' || stage === 'queued';
+    if (waiting(order.status) && !waiting(status)) {
       const missing = orderSupplyShortage(order, data);
       if (missing.length && !window.confirm(`Faltam insumos para esta encomenda: ${missing.map(item =>
         `${item.name} (${item.missing} un.)`).join(', ')}. O estoque ficará negativo até você registrar a compra. Continuar?`)) return;
     }
+    const { balance } = orderPayment(order);
+    if (status === 'delivered' && balance > 0 && !window.confirm(`Ainda falta receber ${money(balance)} desta encomenda. ` +
+      'Marcar como entregue mesmo assim? Ela continuará nas pendências como A receber.')) return;
     const orders = moveOrder(data.orders, id, status, new Date().toISOString());
     if (orders !== data.orders) void save({ ...data, orders }, `Encomenda movida para ${orderStageNames[status]}.`);
   }
+
+  function toggleStep(order: Order, step: typeof checklistSteps[number]['id']) {
+    if (busy) return;
+    const next = toggleChecklist(order, step, new Date().toISOString());
+    void save({ ...data, orders: data.orders.map(item => item.id === order.id ? next : item) }, 'Checklist atualizado.');
+  }
+
+  const nextPrints = groups.queued.filter(order => !shortages.has(order.id)).concat(groups.queued.filter(order => shortages.has(order.id)))
+    .slice(0, 5);
 
   return <>
     <PageTitle title="Encomendas">
@@ -115,6 +140,32 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
         com a capacidade atual. Ajuste as horas por dia em Configurações ou renegocie o prazo.</p>}
       {queue.unknown > 0 && <p>{queue.unknown === 1 ? '1 encomenda está' : `${queue.unknown} encomendas estão`} sem tempo de impressão.
         Use Conferir lucro para informar.</p>}
+      {(groups.printing.length > 0 || nextPrints.length > 0) && <div className="next-prints">
+        {groups.printing.length > 0 && <p className="next-prints-now"><Play aria-hidden="true" />
+          Imprimindo agora: <strong>{groups.printing.map(order => order.name).join(', ')}</strong></p>}
+        {nextPrints.length > 0 && <>
+          <h3>Próximas impressões</h3>
+          <ol>{nextPrints.map(order => {
+            const entry = queue.entries.get(order.id);
+            const deadline = orderDeadline(order, day);
+            return <li key={order.id}>
+              <button type="button" className="link-button next-print-name" onClick={() => links.openOrder(order.id)}>
+                <strong>{order.name}</strong></button>
+              <small>{order.units} un.{entry?.minutes ? ` · ${formatMinutes(entry.minutes)}` : ' · sem tempo'}
+                {order.dueDate ? ` · prazo ${displayDate(order.dueDate)}` : ''}{order.customer ? ` · ${order.customer}` : ''}</small>
+              <span className="next-print-tags">
+                {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
+                {entry?.late && <Tag>Risco de atraso</Tag>}
+                {shortages.has(order.id) && <Tag>Faltam insumos</Tag>}
+              </span>
+              <Button size="small" variant="primary" disabled={busy} onClick={() => changeStatus(order.id, 'printing')}>
+                <Play aria-hidden="true" /> Iniciar impressão</Button>
+            </li>;
+          })}</ol>
+        </>}
+        {groups.file.length > 0 && <p>{groups.file.length === 1 ? '1 encomenda aguarda' : `${groups.file.length} encomendas aguardam`} o arquivo
+          {groups.file.some(readyToPrint) ? ' (algumas já fatiadas: mova para A produzir)' : ''}.</p>}
+      </div>}
     </section>}
     {data.orders.length === 0 ? <section className="panel orders-empty">
       <ClipboardList aria-hidden="true" />
@@ -152,6 +203,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
             const missing = shortages.get(order.id);
             const proposal = proposalsByOrder.get(order.id);
             const inCatalog = order.productId && catalogIds.has(order.productId);
+            const payment = orderPayment(order);
             return <article key={order.id} data-order={order.id}
               className={highlight === order.id ? 'order-card order-card-focus' : 'order-card'} aria-label={order.name}
               draggable={!busy} onDragStart={event => {
@@ -184,9 +236,26 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
               </div>}
               {forecast?.finishOn && <p className="order-forecast">Previsão {displayDate(forecast.finishOn)}
                 {forecast.late && <Tag>Risco de atraso</Tag>}</p>}
-              {order.status === 'ready' && <a className="button small order-notify" target="_blank" rel="noopener noreferrer"
-                href={whatsappLink(orderReadyMessage(order), phone)}>
-                <MessageCircle aria-hidden="true" /> Avisar cliente</a>}
+              {order.status !== 'delivered' && <div className="order-checklist" role="group" aria-label={`Checklist de ${order.name}`}>
+                <small>Checklist {checklistDone(order)}/{checklistSteps.length}</small>
+                {checklistSteps.map(step => <button key={step.id} type="button" className="chip" aria-pressed={Boolean(order.checklist?.[step.id])}
+                  disabled={busy} onClick={() => toggleStep(order, step.id)}>
+                  {order.checklist?.[step.id] && <Check aria-hidden="true" />}{step.name}</button>)}
+              </div>}
+              {readyToPrint(order) && <Button size="small" variant="primary" disabled={busy} onClick={() => changeStatus(order.id, 'queued')}>
+                Arquivo pronto · mover para A produzir</Button>}
+              <div className="order-payment">
+                <span className="payment-status" data-status={payment.status}>{paymentStatusNames[payment.status]}
+                  {payment.status === 'partial' && ` · falta ${money(payment.balance)}`}</span>
+                <Button size="small" disabled={busy} onClick={() => setPaying(order.id)}>
+                  <Wallet aria-hidden="true" /> {payment.status === 'paid' ? 'Pagamentos' : 'Receber'}</Button>
+              </div>
+              <div className="row order-actions">
+                {order.status === 'ready' && <a className="button small primary order-notify" target="_blank" rel="noopener noreferrer"
+                  href={whatsappLink(orderMessages(order, data.settings)[0].text, phone)}>
+                  <MessageCircle aria-hidden="true" /> Avisar cliente</a>}
+                <Button size="small" onClick={() => setMessaging(order.id)}><MessageCircle aria-hidden="true" /> Mensagens</Button>
+              </div>
               <Select label="Status" options={stageOptions}
                 value={order.status} disabled={busy} onChange={event => changeStatus(order.id, event.target.value as OrderStage)} />
               {profit ? <p className={profit.profit < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
@@ -203,6 +272,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
         </section>)}
       </div>
     </>}
+    {payingOrder && <PaymentDialog key={payingOrder.id} order={payingOrder} data={data} busy={busy} save={save} onClose={() => setPaying(null)} />}
+    {messagingOrder && <MessagesDialog key={messagingOrder.id} order={messagingOrder} data={data} onClose={() => setMessaging(null)} />}
   </>;
 }
 

@@ -193,7 +193,8 @@ test('resume as peças mais lucrativas, o lucro por hora e as encomendas em aber
   const product = { id: 'v', name: 'Vaso', channel: 'Venda direta', units: 1, cost: 10, price: 30, fees: 0, estimated: false,
     taxPending: false, date: day, inputs: { ...inputs, minutes: 120 } };
   assert.deepEqual(hourlyRanking([product, { ...product, id: 'x', inputs: undefined }]).map(item => item.perHour), [10]);
-  assert.deepEqual(openOrders([order, { ...order, id: 'd', status: 'delivered' }]), { count: 1, total: 80 });
+  assert.deepEqual(openOrders([order, { ...order, id: 'd', status: 'delivered' }]),
+    { count: 1, total: 80, receivable: 80, deposits: 0, unpaidDelivered: 0 });
 });
 
 test('a venda manual de uma peça do catálogo dá baixa nos insumos e devolve ao ser excluída', () => {

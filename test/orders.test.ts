@@ -34,7 +34,7 @@ test('muda apenas o status da encomenda escolhida e conserva seu valor combinado
   const orders = [order, other];
   const updatedAt = '2026-12-03T10:00:00.000Z';
   const moved = moveOrder(orders, order.id, 'ready', updatedAt);
-  assert.deepEqual(moved, [{ ...order, status: 'ready', updatedAt }, other]);
+  assert.deepEqual(moved, [{ ...order, status: 'ready', payments: [], updatedAt }, other]);
   assert.strictEqual(moveOrder(moved, order.id, 'ready', updatedAt), moved);
   assert.strictEqual(moveOrder(moved, 'ausente', 'ready', updatedAt), moved);
 });

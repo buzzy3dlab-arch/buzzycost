@@ -1,4 +1,5 @@
 import type { Order, Product, Sale } from './data';
+import { orderPayment } from './orders';
 
 export function summarizeSales(sales: Sale[]) {
   const totals = { revenue: 0, cost: 0, fees: 0 };
@@ -66,5 +67,9 @@ export function hourlyRanking(products: Product[], limit = 5) {
 
 export function openOrders(orders: Order[]) {
   const open = orders.filter(order => order.status !== 'delivered');
-  return { count: open.length, total: open.reduce((sum, order) => sum + order.total, 0) };
+  const cents = (value: number) => Math.round(value * 100);
+  const receivable = orders.reduce((sum, order) => sum + cents(orderPayment(order).balance), 0) / 100;
+  const deposits = open.reduce((sum, order) => sum + cents(orderPayment(order).paid), 0) / 100;
+  const unpaidDelivered = orders.filter(order => order.status === 'delivered' && orderPayment(order).balance > 0).length;
+  return { count: open.length, total: open.reduce((sum, order) => sum + order.total, 0), receivable, deposits, unpaidDelivered };
 }

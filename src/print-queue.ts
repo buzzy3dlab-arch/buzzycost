@@ -16,12 +16,12 @@ export type QueueEntry = { minutes: number | null; finishOn: string | null; late
 
 /**
  * Estimates when each open order finishes if the printers work through them by due date.
- * Orders in production count with all their time, as progress is not tracked.
+ * Orders in production count with all their time, as progress is not tracked; orders still in Arquivo count too.
  */
 export function printQueue(data: Data, day: string) {
   const printers = Math.max(1, data.printers.filter(printer => !printer.archived).length);
   const dailyMinutes = printers * (data.settings.printHoursPerDay ?? DEFAULT_PRINT_HOURS_PER_DAY) * 60;
-  const open = data.orders.filter(order => order.status === 'queued' || order.status === 'printing')
+  const open = data.orders.filter(order => order.status === 'file' || order.status === 'queued' || order.status === 'printing')
     .sort((a, b) => (a.status === 'printing' ? 0 : 1) - (b.status === 'printing' ? 0 : 1) ||
       (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') || a.updatedAt.localeCompare(b.updatedAt));
   const entries = new Map<string, QueueEntry>();

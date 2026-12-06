@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
 import { nuvemshopPlans } from './nuvemshop';
-import { orderStages } from './orders';
+import { orderStages, paymentMethodIds } from './orders';
 import { maxSuppliesPerQuote, maxSupplyQuantity, maxSupplyStock, supplyBases } from './supplies';
 
 const text = z.string().check(z.maxLength(160), z.refine(value => Boolean(value.trim())));
@@ -52,11 +52,20 @@ const orderProfitReview = z.object({
     taxRate: z.optional(amount.check(z.lt(100))) })
 });
 const productionPlan = z.object({ units, inputs: quoteInputs });
+const orderPayment = z.object({
+  id: text, date, amount: amount.check(z.positive(), z.refine(value => value === Math.round(value * 100) / 100)),
+  method: z.enum(paymentMethodIds),
+  note: z.optional(text)
+});
 const order = z.object({
   id: text, productId: z.optional(text), name: text, customer: z.optional(text), units, total: amount,
   dueDate: z.optional(date), status: z.enum(orderStages), updatedAt: z.iso.datetime(),
   productionPlan: z.optional(productionPlan),
-  profitReview: z.optional(orderProfitReview)
+  profitReview: z.optional(orderProfitReview),
+  checklist: z.optional(z.object({ file: z.optional(z.boolean()), sliced: z.optional(z.boolean()), printed: z.optional(z.boolean()),
+    finished: z.optional(z.boolean()), packed: z.optional(z.boolean()) })),
+  payments: z.optional(z.array(orderPayment).check(z.maxLength(100),
+    z.refine(list => new Set(list.map(item => item.id)).size === list.length)))
 });
 const proposal = z.object({
   id: text, productId: z.optional(text), name: text, customer: text, units, unitPrice: amount,
@@ -107,6 +116,10 @@ const schema = z.object({
     defaultPrinterId: z.optional(text),
     taxRate: z.optional(amount.check(z.lt(100))), laborRate: z.optional(amount),
     printHoursPerDay: z.optional(z.number().check(z.gt(0), z.lte(24))),
+    pixKey: z.optional(z.string().check(z.maxLength(160))),
+    depositPercent: z.optional(amount.check(z.lte(100))),
+    leadDays: z.optional(z.int().check(z.gte(0), z.lte(365))),
+    validityDays: z.optional(z.int().check(z.gte(1), z.lte(365))),
     marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale), stock: z._default(records(movement), []),
@@ -127,6 +140,7 @@ export type Proposal = z.infer<typeof proposal>;
 export type Supply = z.infer<typeof supply>;
 export type SupplyPurchase = z.infer<typeof supplyPurchase>;
 export type SupplyUsage = z.infer<typeof supplyUsage>;
+export type OrderPayment = z.infer<typeof orderPayment>;
 export type OrderProfitReview = z.infer<typeof orderProfitReview>;
 export type SupplyConsumption = z.infer<typeof supplyConsumption>;
 export type Customer = z.infer<typeof customer>;

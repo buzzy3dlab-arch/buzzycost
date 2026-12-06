@@ -20,15 +20,27 @@ Na Calculadora, abra **Insumos** e informe quanto usa **por peça** ou **por lot
 
 Use **Gerar orçamento** na Calculadora ou no Catálogo. Confira o cliente, a descrição, a entrega prevista e a validade. Ajuste o **Valor final do orçamento** para registrar um preço negociado e confira o lucro estimado antes de salvar. O PDF mostra o valor final e reaproveita a foto disponível da peça quando a proposta está vinculada ao Catálogo. O custo e o preço de venda por peça aparecem no Catálogo interno.
 
-Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em aparelhos compatíveis. Quando o cliente responder que aprovou, use **Registrar aprovação**. O sistema cria uma única encomenda em **A produzir**, com o cliente, a quantidade, o prazo e o valor total. O orçamento e a encomenda ficam no backup da conta.
+Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em aparelhos compatíveis. Quando o cliente responder que aprovou, use **Registrar aprovação**. O sistema cria uma única encomenda com o cliente, a quantidade, o prazo e o valor total. O orçamento e a encomenda ficam no backup da conta. A encomenda começa em **A produzir** quando o orçamento veio de uma peça do Catálogo e em **Arquivo** quando a peça ainda precisa ser modelada ou fatiada.
+
+### Orçamento rápido
+
+Na Calculadora, depois de informar peso e tempo, preencha o nome da peça e o **Cliente** em **Orçamento rápido** e toque em **Enviar no WhatsApp**. O orçamento é salvo com número, entrega e validade padrão e a conversa abre com a mensagem pronta (com o sinal e a chave Pix, se cadastrados). Use **Ver orçamento e PDF** para baixar o PDF quando o cliente pedir. O prazo de entrega e a validade padrão ficam em **Configurações → Atendimento e pagamentos** (7 dias cada, se não forem alterados).
 
 ## Encomendas
 
 Use **Encomendas → Nova encomenda** para cadastrar uma peça avulsa ou **Catálogo → Mais ações → Criar encomenda** para aproveitar nome, foto e preço da peça. O valor total confirmado fica registrado na encomenda. A foto aparece no cartão enquanto está vinculada à peça no catálogo.
 
-Passe pelos estados **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
+Passe pelos estados **Arquivo**, **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
 
 Use **Conferir lucro** no cartão para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda no próprio cartão. Inclua no consumo real as reimpressões e ajuste os outros custos quando necessário. A conferência salva aparece no cartão e entra no backup da conta.
+
+### Checklist, pagamentos e mensagens
+
+Cada cartão tem um checklist: **Arquivo pronto**, **Fatiado**, **Impresso**, **Acabamento** e **Embalado**. Quando uma encomenda em Arquivo tem o arquivo pronto e fatiado, aparece **Arquivo pronto · mover para A produzir**.
+
+Use **Receber** para registrar o sinal e o restante, com a forma de pagamento (Pix, dinheiro, cartão, transferência) e a data. O botão sugere o sinal definido em Configurações (50% se não for alterado) e o valor que falta. O cartão mostra **A receber**, **Pago em parte** ou **Pago**. Ao marcar como Entregue uma encomenda com saldo, o sistema confirma e ela fica nas pendências como **A receber**. Encomendas entregues antes desta função contam como pagas.
+
+**Mensagens** abre modelos prontos para cada etapa: pedido confirmado (com o sinal e a chave Pix), arquivo aprovado, em produção, pedido pronto (com o saldo), obrigado pela compra, pedido de avaliação e lembrete de pagamento. O modelo da etapa atual vem primeiro, o texto pode ser editado e o envio abre o WhatsApp do cliente cadastrado. Cadastre a chave Pix em **Configurações → Atendimento e pagamentos**.
 
 ## Vendas automáticas, estoque e fila
 
@@ -38,13 +50,15 @@ Ao entrar em **Em produção**, a encomenda dá baixa nos insumos da cotação, 
 
 Em **Vendas → Registrar venda**, ao preencher pelo Catálogo uma peça cotada com insumos, a venda também dá baixa no estoque. A tela mostra quanto sai de cada insumo e quanto sobra. Desmarque **Dar baixa nos insumos desta venda** se as peças já estavam prontas e os insumos já tinham sido descontados. Excluir a venda devolve os insumos. A venda criada por uma encomenda entregue não desconta de novo, porque a baixa já aconteceu na produção.
 
-A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**.
+A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**. As encomendas em Arquivo também entram na conta.
+
+Logo abaixo, **Próximas impressões** mostra o que colocar na impressora agora: as encomendas em A produzir pela ordem do prazo, com o tempo, o cliente e os avisos de atraso ou falta de insumos. **Iniciar impressão** move a encomenda para Em produção e dá baixa nos insumos.
 
 ## Pendências e atalhos
 
-Na Calculadora, a tela inicial, um resumo mostra as duas pendências mais urgentes e leva ao quadro completo. Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo e vendas com custo estimado. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
+Na Calculadora, a tela inicial, um resumo mostra as duas pendências mais urgentes e leva ao quadro completo. Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas entregues com valor a receber, arquivos já fatiados esperando a fila, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo e vendas com custo estimado. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
 
-Os insumos são reservados para as encomendas em **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
+Os insumos são reservados para as encomendas em **Arquivo** e **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
 
 Os registros levam uns aos outros: no cartão da encomenda, toque no cliente, na peça ou no número do orçamento. A ficha do cliente lista as encomendas e os orçamentos dele e permite criar uma encomenda já com o nome preenchido. A venda vinda de uma encomenda tem **Ver encomenda**. O orçamento aprovado leva direto à encomenda criada. Depois de salvar uma cotação, use **Criar encomenda** na própria Calculadora.
 

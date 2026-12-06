@@ -1,6 +1,6 @@
 import type { Data, Order } from './data';
-import { displayDate } from './format';
-import { orderDeadline } from './orders';
+import { displayDate, money } from './format';
+import { orderDeadline, orderPayment, readyToPrint } from './orders';
 import { printQueue } from './print-queue';
 import { proposalFollowUp, proposalNumber } from './proposals';
 import { orderSupplyNeeds, supplyRunningLow, supplyStock } from './supplies';
@@ -32,7 +32,7 @@ export function orderSupplyShortage(order: Order, data: Data, reserved = new Map
 export function supplyShortages(data: Data) {
   const reserved = new Map<string, number>();
   const shortages = new Map<string, ReturnType<typeof orderSupplyShortage>>();
-  const waiting = data.orders.filter(order => order.status === 'queued')
+  const waiting = data.orders.filter(order => order.status === 'file' || order.status === 'queued')
     .sort((a, b) => (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') || a.updatedAt.localeCompare(b.updatedAt));
   for (const order of waiting) {
     const missing = orderSupplyShortage(order, data, reserved);
@@ -71,9 +71,17 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
         detail: missing.map(item => `${item.name}: faltam ${item.missing} un.`).join(' · '), action: 'Ver insumos',
         target: { type: 'page', page: 'supplies' } });
     }
+    const { balance } = orderPayment(order);
     if (order.status === 'ready') {
       items.push({ id: `ready-${order.id}`, page: 'orders', severity: 'medium', title: `Pronta para entregar: ${order.name}`,
-        detail: `Avise ${order.customer ?? 'o cliente'} e marque como Entregue.`, action: 'Ver encomenda', target });
+        detail: `Avise ${order.customer ?? 'o cliente'} e marque como Entregue.${balance > 0 ? ` Falta receber ${money(balance)}.` : ''}`,
+        action: 'Ver encomenda', target });
+    } else if (order.status === 'delivered' && balance > 0) {
+      items.push({ id: `receive-${order.id}`, page: 'orders', severity: 'high', title: `A receber: ${order.name}`,
+        detail: `Entregue e falta receber ${money(balance)}${who(order)}`, action: 'Ver encomenda', target });
+    } else if (readyToPrint(order)) {
+      items.push({ id: `file-${order.id}`, page: 'orders', severity: 'low', title: `Arquivo pronto: ${order.name}`,
+        detail: 'Já está fatiado. Mova para A produzir.', action: 'Ver encomenda', target });
     }
   }
 

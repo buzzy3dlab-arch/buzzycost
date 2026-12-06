@@ -6,7 +6,7 @@ import type { Data, Proposal } from '../data';
 import { decimal, displayDate, download, money, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { createProposalPdf } from '../proposal-pdf';
-import { addDays, approveProposal, evaluateProposalPrice, nextProposalNumber, proposalFollowUp, proposalFollowUpMessage, proposalMessage,
+import { approveProposal, evaluateProposalPrice, nextProposalNumber, proposalFollowUp, proposalDates, proposalFollowUpMessage, proposalMessage,
   proposalNumber, proposalStatus, proposalTotal, type ProposalSeed } from '../proposals';
 import { findCustomer, whatsappLink } from '../customers';
 import type { Save } from '../use-workspace';
@@ -24,8 +24,8 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   seed: ProposalSeed; onSaved: (id: string) => void;
 }) {
   const [createdOn] = useState(today);
-  const [dueDate, setDueDate] = useState('');
-  const [validUntil, setValidUntil] = useState(() => addDays(createdOn, 7));
+  const [dueDate, setDueDate] = useState(() => proposalDates(data.settings, createdOn).dueDate);
+  const [validUntil, setValidUntil] = useState(() => proposalDates(data.settings, createdOn).validUntil);
   const [error, setError] = useState('');
   const { pricing, ...reference } = seed;
   const suggestedTotal = proposalTotal(reference);
@@ -115,7 +115,7 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
   }, [documentSource, readPhotos, number, retry]);
 
   async function copyMessage() {
-    const content = proposalMessage(proposal);
+    const content = proposalMessage(proposal, data.settings);
     try {
       await navigator.clipboard.writeText(content);
       setCopy({ content, copied: true });
@@ -170,7 +170,7 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
       </> : pdfError ? <Button onClick={() => { setPdfError(false); setRetry(count => count + 1); }}>Tentar gerar PDF</Button>
         : <span role="status">Preparando PDF…</span>}
       <Button onClick={() => void copyMessage()}><Copy aria-hidden="true" /> Copiar mensagem</Button>
-      <a className="button" target="_blank" rel="noopener noreferrer" href={whatsappLink(proposalMessage(proposal), phone)}>
+      <a className="button" target="_blank" rel="noopener noreferrer" href={whatsappLink(proposalMessage(proposal, data.settings), phone)}>
         <MessageCircle aria-hidden="true" /> Enviar no WhatsApp</a>
       {followUp && <a className="button" target="_blank" rel="noopener noreferrer" href={whatsappLink(proposalFollowUpMessage(proposal), phone)}>
         <MessageCircle aria-hidden="true" /> Lembrar cliente</a>}
