@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { attentionCounts, attentionItems, orderSupplyShortage, supplyShortages } from '../src/attention.ts';
+import { initial, type Data, type Order, type QuoteInputs } from '../src/data.ts';
+
+const day = '2026-12-06';
+const inputs: QuoteInputs = {
+  printerId: 'creality-hi', channelId: 'direct', minutes: 60, materials: [{ grams: 50, purge: 0 }],
+  labor: 0, packaging: 0, extras: 0, waste: 0, mode: 'margin', target: 55, discount: 0,
+  supplies: [{ supplyId: 'ring', name: 'Argola', unitCost: 0.25, basis: 'piece', quantity: 1 }]
+};
+const order = (id: string, changes: Partial<Order> = {}): Order => ({
+  id, name: `Peça ${id}`, units: 6, total: 60, status: 'queued', updatedAt: '2026-12-01T10:00:00.000Z',
+  productionPlan: { units: 1, inputs }, ...changes
+});
+
+function data(): Data {
+  return {
+    ...initial(),
+    supplies: [{ id: 'ring', name: 'Argola', minimum: 2, purchases: [{ id: 'c', date: '2026-12-01', quantity: 10, total: 5 }] }],
+    orders: [
+      order('a', { dueDate: '2026-12-05', customer: 'Ana' }),
+      order('b', { dueDate: '2026-12-08' }),
+      order('c', { status: 'ready' })
+    ],
+    proposals: [{ id: 'p', name: 'Vaso', customer: 'Bia', units: 1, unitPrice: 30, issuedOn: '2026-12-01',
+      validUntil: '2026-12-07', dueDate: '2026-12-10' }],
+    sales: [{ id: 's', name: 'Peça x', units: 1, revenue: 10, cost: 2, fees: 0, date: day, orderId: 'x', estimated: true }]
+  };
+}
+
+test('reserva os insumos pela ordem dos prazos e aponta quem fica sem estoque', () => {
+  const current = data();
+  const shortages = supplyShortages(current);
+  assert.equal(shortages.has('a'), false);
+  assert.deepEqual(shortages.get('b'), [{ supplyId: 'ring', name: 'Argola', missing: 2 }]);
+  assert.deepEqual(orderSupplyShortage(order('d', { units: 12 }), current), [{ supplyId: 'ring', name: 'Argola', missing: 2 }]);
+});
+
+test('lista as pendências por urgência e conta as que aparecem no menu', () => {
+  const items = attentionItems(data(), day);
+  assert.deepEqual(items.map(item => item.id), [
+    'late-a', 'supply-b', 'ready-c', 'proposal-p', 'estimated-sales'
+  ]);
+  assert.deepEqual(items[0].target, { type: 'order', id: 'a' });
+  assert.match(items[0].detail, /05\/12\/2026 · Ana/);
+  assert.deepEqual(attentionCounts(items), { orders: 2, supplies: 1, proposals: 1 });
+});
+
+test('aponta o estoque baixo depois que a produção consome os insumos', () => {
+  const current = data();
+  current.supplies[0].consumptions = [{ id: 'k', date: day, quantity: 9, orderId: 'a' }];
+  current.orders = [order('a', { status: 'printing' })];
+  const items = attentionItems(current, day);
+  assert.ok(items.some(item => item.id === 'low-ring'));
+  assert.equal(attentionItems({ ...initial() }, day).length, 0);
+});

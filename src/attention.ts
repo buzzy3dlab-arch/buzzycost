@@ -1,0 +1,115 @@
+import type { Data, Order } from './data';
+import { displayDate } from './format';
+import { orderDeadline } from './orders';
+import { printQueue } from './print-queue';
+import { proposalFollowUp, proposalNumber } from './proposals';
+import { orderSupplyNeeds, supplyRunningLow, supplyStock } from './supplies';
+
+export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard';
+export type AttentionTarget =
+  | { type: 'order'; id: string }
+  | { type: 'proposal'; id: string }
+  | { type: 'page'; page: AttentionPage };
+
+export type AttentionItem = {
+  id: string; page: AttentionPage; severity: 'high' | 'medium' | 'low';
+  title: string; detail: string; action: string; target: AttentionTarget;
+};
+
+/** Supplies missing for an order, given the current stock. */
+export function orderSupplyShortage(order: Order, data: Data, reserved = new Map<string, number>()) {
+  const missing: { supplyId: string; name: string; missing: number }[] = [];
+  for (const [supplyId, need] of orderSupplyNeeds(order)) {
+    const supply = data.supplies.find(item => item.id === supplyId);
+    if (!supply) continue;
+    const available = supplyStock(supply).quantity - (reserved.get(supplyId) ?? 0);
+    if (need > available) missing.push({ supplyId, name: supply.name, missing: need - Math.max(0, available) });
+  }
+  return missing;
+}
+
+/** Orders still to produce that the stock cannot cover, reserving supplies by due date. */
+export function supplyShortages(data: Data) {
+  const reserved = new Map<string, number>();
+  const shortages = new Map<string, ReturnType<typeof orderSupplyShortage>>();
+  const waiting = data.orders.filter(order => order.status === 'queued')
+    .sort((a, b) => (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') || a.updatedAt.localeCompare(b.updatedAt));
+  for (const order of waiting) {
+    const missing = orderSupplyShortage(order, data, reserved);
+    if (missing.length) shortages.set(order.id, missing);
+    for (const [supplyId, need] of orderSupplyNeeds(order)) reserved.set(supplyId, (reserved.get(supplyId) ?? 0) + need);
+  }
+  return shortages;
+}
+
+const severityOrder = { high: 0, medium: 1, low: 2 };
+
+/** Everything that needs an action today, most urgent first. */
+export function attentionItems(data: Data, day: string): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  const queue = printQueue(data, day);
+  const shortages = supplyShortages(data);
+  const who = (order: Order) => order.customer ? ` · ${order.customer}` : '';
+
+  for (const order of data.orders) {
+    const deadline = orderDeadline(order, day);
+    const target = { type: 'order', id: order.id } as const;
+    if (deadline === 'late') {
+      items.push({ id: `late-${order.id}`, page: 'orders', severity: 'high', title: `Encomenda atrasada: ${order.name}`,
+        detail: `Prazo ${displayDate(order.dueDate!)}${who(order)}`, action: 'Ver encomenda', target });
+    } else if (deadline === 'today') {
+      items.push({ id: `today-${order.id}`, page: 'orders', severity: 'high', title: `Entrega hoje: ${order.name}`,
+        detail: `${order.units} un.${who(order)}`, action: 'Ver encomenda', target });
+    } else if (queue.entries.get(order.id)?.late) {
+      items.push({ id: `risk-${order.id}`, page: 'orders', severity: 'medium', title: `Risco de atraso: ${order.name}`,
+        detail: `Previsão ${displayDate(queue.entries.get(order.id)!.finishOn!)}, prazo ${displayDate(order.dueDate!)}`,
+        action: 'Ver encomenda', target });
+    }
+    const missing = shortages.get(order.id);
+    if (missing) {
+      items.push({ id: `supply-${order.id}`, page: 'supplies', severity: 'high', title: `Faltam insumos para ${order.name}`,
+        detail: missing.map(item => `${item.name}: faltam ${item.missing} un.`).join(' · '), action: 'Ver insumos',
+        target: { type: 'page', page: 'supplies' } });
+    }
+    if (order.status === 'ready') {
+      items.push({ id: `ready-${order.id}`, page: 'orders', severity: 'medium', title: `Pronta para entregar: ${order.name}`,
+        detail: `Avise ${order.customer ?? 'o cliente'} e marque como Entregue.`, action: 'Ver encomenda', target });
+    }
+  }
+
+  for (const proposal of data.proposals) {
+    const followUp = proposalFollowUp(proposal, day);
+    if (!followUp) continue;
+    items.push({ id: `proposal-${proposal.id}`, page: 'proposals', severity: followUp === 'expiring' ? 'medium' : 'low',
+      title: `${followUp === 'expiring' ? 'Orçamento vencendo' : 'Orçamento sem resposta'}: ${proposal.name}`,
+      detail: `${proposalNumber(proposal)} · ${proposal.customer} · validade ${displayDate(proposal.validUntil)}`,
+      action: 'Lembrar cliente', target: { type: 'proposal', id: proposal.id } });
+  }
+
+  for (const supply of data.supplies) {
+    if (!supplyRunningLow(supply)) continue;
+    const { quantity } = supplyStock(supply);
+    items.push({ id: `low-${supply.id}`, page: 'supplies', severity: 'medium', title: `Estoque baixo: ${supply.name}`,
+      detail: `${quantity} un. em estoque${supply.minimum !== undefined ? ` · mínimo ${supply.minimum}` : ''}`,
+      action: 'Ver lista de compras', target: { type: 'page', page: 'supplies' } });
+  }
+
+  const estimated = data.sales.filter(sale => sale.estimated && sale.orderId).length;
+  if (estimated) {
+    items.push({ id: 'estimated-sales', page: 'dashboard', severity: 'low',
+      title: estimated === 1 ? '1 venda com custo estimado' : `${estimated} vendas com custo estimado`,
+      detail: 'Use Conferir lucro na encomenda para registrar o custo real.', action: 'Ver vendas',
+      target: { type: 'page', page: 'dashboard' } });
+  }
+
+  return items.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+}
+
+/** Badge counts per section; low-severity items do not count. */
+export function attentionCounts(items: readonly AttentionItem[]) {
+  const counts: Partial<Record<AttentionPage, number>> = {};
+  for (const item of items) {
+    if (item.severity !== 'low') counts[item.page] = (counts[item.page] ?? 0) + 1;
+  }
+  return counts;
+}

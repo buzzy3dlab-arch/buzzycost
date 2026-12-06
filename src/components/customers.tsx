@@ -1,10 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { MessageCircle, Plus, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ClipboardList, FileText, MessageCircle, Pencil, Plus, Search } from 'lucide-react';
 import { customerKey, customerSummaries, updateCustomer, whatsappLink } from '../customers';
 import type { Customer, Data } from '../data';
-import { displayDate, money, searchKey, text } from '../format';
+import { displayDate, money, searchKey, text, today } from '../format';
+import { orderStageNames } from '../orders';
+import { proposalNumber, proposalStatus, proposalTotal } from '../proposals';
+import type { Focus, Links } from './links';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
@@ -15,8 +18,18 @@ export function CustomerOptions({ id, data }: { id: string; data: Data }) {
   return <datalist id={id}>{data.customers.map(customer => <option key={customer.id} value={customer.name} />)}</datalist>;
 }
 
-export function Customers({ data, busy, save, reload }: { data: Data; busy: boolean; save: Save; reload?: () => void }) {
+export function Customers({ data, busy, save, reload, focus, links }: {
+  data: Data; busy: boolean; save: Save; reload?: () => void; focus: Focus; links: Links;
+}) {
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const viewed = data.customers.find(customer => customer.id === viewing);
+
+  useEffect(() => {
+    if (focus && data.customers.some(customer => customer.id === focus.id)) setViewing(focus.id);
+    // Run only when a new shortcut points here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
   const [query, setQuery] = useState('');
   const search = searchKey(query.trim());
   const summaries = useMemo(() => customerSummaries(data)
@@ -49,10 +62,12 @@ export function Customers({ data, busy, save, reload }: { data: Data; busy: bool
           <div className="row">
             {summary.customer.phone && <a className="button small" target="_blank" rel="noopener noreferrer"
               href={whatsappLink(`Olá, ${summary.customer.name}!`, summary.customer.phone)}><MessageCircle aria-hidden="true" /> WhatsApp</a>}
-            <Button size="small" disabled={busy} onClick={() => setEditing(summary.customer)}>Editar</Button>
+            <Button size="small" onClick={() => setViewing(summary.customer.id)}>Abrir ficha</Button>
           </div>
         ]} />
     </section>
+    {viewed && !editing && <CustomerDetail customer={viewed} data={data} busy={busy} links={links}
+      onEdit={() => setEditing(viewed)} onClose={() => setViewing(null)} />}
     {editing && <CustomerForm key={editing === 'new' ? 'new' : editing.id} customer={editing === 'new' ? undefined : editing}
       data={data} busy={busy} reload={reload} onClose={() => setEditing(null)}
       onSave={customer => save(updateCustomer(data, customer), editing === 'new' ? 'Cliente cadastrado.' : 'Cliente atualizado.')} />}
@@ -97,5 +112,49 @@ function CustomerForm({ customer, data, busy, reload, onSave, onClose }: {
       </div> : error && <p className="status error" role="alert">{error}</p>}
       <Submit busy={busy}>Salvar cliente</Submit>
     </form>
+  </CatalogDialog>;
+}
+
+function CustomerDetail({ customer, data, busy, links, onEdit, onClose }: {
+  customer: Customer; data: Data; busy: boolean; links: Links; onEdit: () => void; onClose: () => void;
+}) {
+  const summary = customerSummaries(data).find(item => item.customer.id === customer.id);
+  const key = customerKey(customer.name);
+  const orders = data.orders.filter(order => order.customer && customerKey(order.customer) === key)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const proposals = data.proposals.filter(proposal => customerKey(proposal.customer) === key)
+    .sort((a, b) => b.issuedOn.localeCompare(a.issuedOn));
+  const day = today();
+  return <CatalogDialog title={customer.name} onClose={onClose}>
+    <div className="row record-links">
+      {customer.phone && <a className="button small" target="_blank" rel="noopener noreferrer"
+        href={whatsappLink(`Olá, ${customer.name}!`, customer.phone)}><MessageCircle aria-hidden="true" /> WhatsApp</a>}
+      <Button size="small" disabled={busy} onClick={() => { onClose(); links.newOrder({ customer: customer.name }); }}>
+        <Plus aria-hidden="true" /> Nova encomenda</Button>
+      <Button size="small" disabled={busy} onClick={onEdit}><Pencil aria-hidden="true" /> Editar dados</Button>
+    </div>
+    <dl>
+      <div><dt>WhatsApp</dt><dd>{customer.phone ?? '—'}</dd></div>
+      <div><dt>E-mail</dt><dd>{customer.email ?? '—'}</dd></div>
+      <div><dt>Total comprado</dt><dd>{money(summary?.spent ?? 0)}</dd></div>
+    </dl>
+    {customer.notes && <p>{customer.notes}</p>}
+    <h3 className="supply-history">Encomendas</h3>
+    {orders.length ? <ul className="record-list">{orders.map(order => <li key={order.id}>
+      <button type="button" onClick={() => links.openOrder(order.id)}>
+        <ClipboardList aria-hidden="true" />
+        <span><strong>{order.name}</strong><small>{order.units} un. · {orderStageNames[order.status]}
+          {order.dueDate ? ` · prazo ${displayDate(order.dueDate)}` : ''}</small></span>
+        <strong>{money(order.total)}</strong>
+      </button>
+    </li>)}</ul> : <p className="empty">Nenhuma encomenda deste cliente.</p>}
+    <h3 className="supply-history">Orçamentos</h3>
+    {proposals.length ? <ul className="record-list">{proposals.map(proposal => <li key={proposal.id}>
+      <button type="button" onClick={() => { onClose(); links.openProposal(proposal.id); }}>
+        <FileText aria-hidden="true" />
+        <span><strong>{proposal.name}</strong><small>{proposalNumber(proposal)} · {proposalStatus(proposal, day)}</small></span>
+        <strong>{money(proposalTotal(proposal))}</strong>
+      </button>
+    </li>)}</ul> : <p className="empty">Nenhum orçamento deste cliente.</p>}
   </CatalogDialog>;
 }

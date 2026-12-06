@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Box, Percent, Plus, Receipt, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Box, CheckCircle2, ChevronRight, Percent, Plus, Receipt, Wallet } from 'lucide-react';
+import type { AttentionItem, AttentionTarget } from '../attention';
+import type { Links } from './links';
 import type { Data, Product, Sale } from '../data';
 import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, topSellers, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
@@ -12,7 +14,10 @@ import { PageTitle, Table, Tag } from './ui/display';
 
 import SalesChart from './sales-chart';
 
-type Props = { data: Data; busy: boolean; save: Save; newPrice: () => void };
+type Props = {
+  data: Data; busy: boolean; save: Save; newPrice: () => void;
+  attention: AttentionItem[]; onAttention: (target: AttentionTarget) => void; links: Links;
+};
 
 type PeriodChoice = SalesPreset | 'custom';
 
@@ -23,7 +28,7 @@ const periodOptions: { id: PeriodChoice; name: string }[] = [
   { id: 'custom', name: 'Escolher datas' }
 ];
 
-export function Dashboard({ data, busy, save, newPrice }: Props) {
+export function Dashboard({ data, busy, save, newPrice, attention, onAttention, links }: Props) {
   const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('all');
   const [period, setPeriod] = useState<SalesPeriod>({ from: '', until: '' });
   const [periodError, setPeriodError] = useState('');
@@ -74,6 +79,7 @@ export function Dashboard({ data, busy, save, newPrice }: Props) {
       </div>
     </PageTitle>
     {showSale && <SaleForm data={data} busy={busy} onSave={addSale} />}
+    <AttentionPanel items={attention} onOpen={onAttention} />
     <div className="dashboard-period">
       <Select label="Período das vendas" value={periodChoice} onChange={event => choosePeriod(event.target.value as PeriodChoice)}
         options={periodOptions} />
@@ -130,9 +136,15 @@ export function Dashboard({ data, busy, save, newPrice }: Props) {
       cells={sale => [displayDate(sale.date), <div className="proposal-identity">{sale.name}
           {(sale.orderId || sale.estimated) && <div className="row">
             {sale.orderId && <Tag neutral>Encomenda</Tag>}{sale.estimated && <Tag>Custo estimado</Tag>}</div>}</div>, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
-          <Button size="small" aria-label={`Excluir venda de ${sale.name}`} disabled={busy} onClick={() => {
-            if (window.confirm('Excluir esta venda?')) void save({ ...data, sales: data.sales.filter(x => x.id !== sale.id) }, 'Venda excluída.');
-          }}>Excluir</Button>]} />
+          <div className="row">
+            {sale.orderId && data.orders.some(order => order.id === sale.orderId) &&
+              <Button size="small" onClick={() => links.openOrder(sale.orderId!)}>Ver encomenda</Button>}
+            <Button size="small" aria-label={`Excluir venda de ${sale.name}`} disabled={busy} onClick={() => {
+              if (window.confirm(sale.orderId
+                ? 'Esta venda veio de uma encomenda entregue. Excluir mesmo assim? Ela volta se a encomenda for editada.'
+                : 'Excluir esta venda?')) void save({ ...data, sales: data.sales.filter(x => x.id !== sale.id) }, 'Venda excluída.');
+            }}>Excluir</Button>
+          </div>]} />
     </section>
   </>;
 }
@@ -185,4 +197,27 @@ function SaleFields({ product }: { product?: Product }) {
     </div>
     {changedQuantity && <p aria-live="polite">Informe as taxas do pedido para a nova quantidade. Confira os totais antes de salvar.</p>}
   </>;
+}
+
+const attentionPreview = 6;
+
+function AttentionPanel({ items, onOpen }: { items: AttentionItem[]; onOpen: (target: AttentionTarget) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? items : items.slice(0, attentionPreview);
+  if (!items.length) return <section className="panel attention attention-clear" aria-label="Pendências">
+    <CheckCircle2 aria-hidden="true" /><p><strong>Tudo em dia.</strong> Nenhuma encomenda atrasada, orçamento esperando retorno ou insumo em falta.</p>
+  </section>;
+  return <section className="panel attention" aria-labelledby="attention-title">
+    <div className="panel-head"><h2 id="attention-title"><AlertTriangle aria-hidden="true" /> Precisa de atenção</h2>
+      <span className="tag">{items.length}</span></div>
+    <ul>{shown.map(item => <li key={item.id}>
+      <button type="button" className="attention-item" data-severity={item.severity} onClick={() => onOpen(item.target)}>
+        <span className="attention-dot" aria-hidden="true" />
+        <span className="attention-text"><strong>{item.title}</strong><small>{item.detail}</small></span>
+        <span className="attention-action">{item.action}<ChevronRight aria-hidden="true" /></span>
+      </button>
+    </li>)}</ul>
+    {items.length > attentionPreview && <Button size="small" onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Mostrar menos' : `Ver todas (${items.length})`}</Button>}
+  </section>;
 }

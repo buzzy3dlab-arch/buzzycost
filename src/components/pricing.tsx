@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Copy, FileText, ImagePlus, Package, Plus, X } from 'lucide-react';
+import { ClipboardList, Copy, FileText, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs, SupplyUsage } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, withTax, type FilamentType } from '../catalog';
@@ -32,7 +32,9 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
 
-export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal }: {
+export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal,
+  createOrder }: {
+  createOrder: (product: Product) => void;
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
   repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
   showSupplies: () => void;
@@ -365,6 +367,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 ? combinedCopy : null} />
               {saveState?.status === 'saved' && <div className="row">
                 <span className="quote-saved" role="status">Salvo no catálogo</span>
+                <Button variant="primary" onClick={() => createOrder(saveState.product)}><ClipboardList aria-hidden="true" /> Criar encomenda</Button>
                 <Button onClick={() => openPhoto(saveState.product)}><ImagePlus aria-hidden="true" /> Adicionar foto</Button>
                 <Button onClick={showCatalog}><Package aria-hidden="true" /> Ver catálogo</Button>
               </div>}

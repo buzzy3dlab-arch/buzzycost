@@ -9,8 +9,8 @@ import { CustomerOptions } from './customers';
 import { Button } from './ui/button';
 import { Field, Numeric, Submit, submitData } from './ui/form';
 
-export function OrderDialog({ order, product, data, busy, save, onClose, reload }: {
-  order?: Order; product?: Product; data: Data; busy: boolean; save: Save; onClose: () => void; reload?: () => void;
+export function OrderDialog({ order, product, customer, data, busy, save, onClose, reload }: {
+  order?: Order; product?: Product; customer?: string; data: Data; busy: boolean; save: Save; onClose: () => void; reload?: () => void;
 }) {
   const [units, setUnits] = useState(String(order?.units ?? product?.units ?? 1));
   const [agreed, setAgreed] = useState<string | null>(order ? String(order.total) : null);
@@ -47,7 +47,7 @@ export function OrderDialog({ order, product, data, busy, save, onClose, reload 
   return <CatalogDialog title={order ? 'Editar encomenda' : 'Nova encomenda'} onClose={onClose}>
     <form className="order-form" onSubmit={submitData(saveOrder)}>
       <Field label="Peça" name="name" maxLength={160} required defaultValue={order?.name ?? product?.name} />
-      <Field label="Cliente (opcional)" name="customer" maxLength={160} defaultValue={order?.customer} list="order-customers"
+      <Field label="Cliente (opcional)" name="customer" maxLength={160} defaultValue={order?.customer ?? customer} list="order-customers"
         autoComplete="off" />
       <CustomerOptions id="order-customers" data={data} />
       <div className="fields">

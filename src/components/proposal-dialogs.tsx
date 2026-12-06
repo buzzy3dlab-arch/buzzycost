@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, MessageCircle, Share2 } from 'lucide-react';
+import { Check, Copy, Download, MessageCircle, Package, Share2, User } from 'lucide-react';
 import type { Data, Proposal } from '../data';
 import { decimal, displayDate, download, money, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
@@ -12,6 +12,7 @@ import { findCustomer, whatsappLink } from '../customers';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CustomerOptions } from './customers';
+import type { Links } from './links';
 import { QuoteCopyFeedback } from './copy-quote';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
@@ -88,8 +89,8 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   </CatalogDialog>;
 }
 
-export function ProposalDetail({ proposal, data, busy, save, onClose, reload, readPhotos, onViewOrders }: CommonProps & {
-  proposal: Proposal; readPhotos: ReadCatalogPhotos; onViewOrders: () => void;
+export function ProposalDetail({ proposal, data, busy, save, onClose, reload, readPhotos, links }: CommonProps & {
+  proposal: Proposal; readPhotos: ReadCatalogPhotos; links: Links;
 }) {
   const [documentSource] = useState(proposal);
   const [pdf, setPdf] = useState<{ file: File; photoIncluded: boolean }>();
@@ -147,7 +148,12 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
 
   return <CatalogDialog title={`Orçamento ${number}`} onClose={onClose}>
     <div className="proposal-identity proposal-detail-heading">
-      <strong>{proposal.name}</strong><p>{proposal.customer}</p>
+      <strong>{proposal.name}</strong>
+      <div className="row record-links">
+        <Button size="small" onClick={() => links.openCustomer(proposal.customer)}><User aria-hidden="true" /> {proposal.customer}</Button>
+        {proposal.productId && data.products.some(item => item.id === proposal.productId) &&
+          <Button size="small" onClick={() => links.openProduct(proposal.productId!)}><Package aria-hidden="true" /> Ver peça no Catálogo</Button>}
+      </div>
     </div>
     <Tag neutral={Boolean(proposal.orderId)}>{proposalStatus(proposal, today())}</Tag>
     <dl>
@@ -178,7 +184,7 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
     {reload ? <ReloadProposal reload={reload} /> : approvalFailed && <p className="status error" role="alert">Não foi possível registrar a aprovação. Tente novamente.</p>}
     <div className="row proposal-approval">
       {proposal.orderId
-        ? <Button variant="primary" onClick={onViewOrders}>Ver encomendas</Button>
+        ? <Button variant="primary" onClick={() => links.openOrder(proposal.orderId!)}>Ver encomenda</Button>
         : <Button variant="primary" disabled={busy} onClick={() => void approve()}><Check aria-hidden="true" /> Registrar aprovação</Button>}
     </div>
   </CatalogDialog>;

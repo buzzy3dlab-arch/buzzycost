@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
+import { attentionCounts, attentionItems, type AttentionTarget } from '../attention';
+import { findCustomer } from '../customers';
 import type { Order, Product } from '../data';
-import { text } from '../format';
+import { text, today } from '../format';
+import type { Focus, Links } from './links';
 import type { ProposalSeed } from '../proposals';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { useWorkspace } from '../use-workspace';
@@ -148,7 +151,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   });
   const hasDraft = useRef(Boolean(quote.draft));
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
-  const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product } | null>(null);
+  const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product; customer?: string } | null>(null);
+  const [focus, setFocus] = useState<Record<'order' | 'customer' | 'product', Focus>>({ order: null, customer: null, product: null });
   const [profitOrderId, setProfitOrderId] = useState<string | null>(null);
   const [proposalSeed, setProposalSeed] = useState<ProposalSeed | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
@@ -157,6 +161,9 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const profitOrder = data.orders.find(order => order.id === profitOrderId);
   const proposal = data.proposals.find(item => item.id === proposalId);
   const userId = model.userId;
+  const attention = useMemo(() => attentionItems(data, today()), [data]);
+  const badges: Partial<Record<Page, number>> = attentionCounts(attention);
+  const moreBadge = moreNavigation.reduce((total, item) => total + (badges[item.key] ?? 0), 0);
   const saveDraft = useCallback((draft: QuoteDraft | null) => {
     hasDraft.current = draft !== null;
     writeQuoteDraft(userId, draft);
@@ -207,6 +214,27 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   };
 
   const newPrice = () => startQuote(null);
+  function point(type: keyof typeof focus, id: string, page: Page) {
+    setFocus(current => ({ ...current, [type]: { id, nonce: (current[type]?.nonce ?? 0) + 1 } }));
+    navigate(page);
+  }
+  const links: Links = {
+    openOrder: id => { setProposalId(null); point('order', id, 'orders'); },
+    openCustomer: name => {
+      const customer = findCustomer(data.customers, name);
+      setProposalId(null);
+      if (customer) point('customer', customer.id, 'customers');
+      else navigate('customers');
+    },
+    openProduct: id => { setProposalId(null); point('product', id, 'products'); },
+    openProposal: id => setProposalId(id),
+    newOrder: seed => setOrderEditor(seed)
+  };
+  function openTarget(target: AttentionTarget) {
+    if (target.type === 'order') links.openOrder(target.id);
+    else if (target.type === 'proposal') links.openProposal(target.id);
+    else navigate(target.page);
+  }
   const context = { data, busy: model.busy || model.loading || model.conflict, save: model.save, notify: model.setStatus };
   const reload = model.conflict && !model.loading && !model.busy ? model.reload : undefined;
 
@@ -217,7 +245,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
       <nav aria-label="Menu principal">{navigationGroups.map(group => <div key={group.id} className={`nav-group nav-group-${group.id}`}>
         {group.title && <p className="nav-group-title">{group.title}</p>}
         {navigation.filter(item => item.group === group.id).map(({ key, icon: Icon, name }) => <Button key={key}
-          onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}
+          onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}
+          <Badge count={badges[key]} /></Button>)}
       </div>)}</nav>
     </aside>
     <div className="workspace">
@@ -233,25 +262,27 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
           {model.loading ? 'Recarregando…' : 'Recarregar dados'}
         </Button>}
-        {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} />}
+        {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} attention={attention} onAttention={openTarget}
+          links={links} />}
         <div hidden={page !== 'pricing'}>
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
             restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
-            showPrinters={() => navigate('printers')} showSupplies={() => navigate('supplies')} newPrice={newPrice} createProposal={setProposalSeed} />
+            showPrinters={() => navigate('printers')} showSupplies={() => navigate('supplies')} newPrice={newPrice} createProposal={setProposalSeed}
+            createOrder={product => setOrderEditor({ product })} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
             photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} reload={reload}
-            removePhoto={productId => model.writePhoto(productId, null)}
+            removePhoto={productId => model.writePhoto(productId, null)} focus={focus.product}
             createOrder={product => setOrderEditor({ product })} createProposal={setProposalSeed} />
         </div>}
-        {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos}
+        {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos} focus={focus.order} links={links}
           onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} onProfit={setProfitOrderId} />}
         {page === 'proposals' && <Proposals proposals={data.proposals}
           onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
         {page === 'supplies' && <Supplies {...context} reload={reload} />}
-        {page === 'customers' && <Customers {...context} reload={reload} />}
+        {page === 'customers' && <Customers {...context} reload={reload} focus={focus.customer} links={links} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}
@@ -269,10 +300,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             navigate('proposals');
           }} />}
         {proposal && <ProposalDetail key={proposal.id} {...context} proposal={proposal} reload={reload} readPhotos={model.readCatalogPhotos}
-          onClose={() => setProposalId(null)} onViewOrders={() => {
-            setProposalId(null);
-            navigate('orders');
-          }} />}
+          links={links}
+          onClose={() => setProposalId(null)} />}
       </main>
     </div>
     {menu && <div className="more-backdrop" onClick={() => setMenu(false)} aria-hidden="true" />}
@@ -288,17 +317,23 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
           {moreNavigation.filter(item => item.group === group.id).map(({ key, icon: Icon, name, hint }) => <Button key={key}
             className="more-sheet-item" onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}>
             <span className="more-sheet-icon"><Icon aria-hidden="true" /></span>
-            <span><strong>{name}</strong><small>{hint}</small></span>
+            <span><strong>{name}</strong><small>{hint}</small></span><Badge count={badges[key]} />
           </Button>)}
         </div>
       </section>)}
     </div>}
     <nav className="mobile-tabs" aria-label="Atalhos">
       {quickNavigation.map(({ key, icon: Icon, name }) => <Button key={key}
-        onClick={() => navigate(key)} aria-current={page === key && !menu ? 'page' : undefined}><Icon aria-hidden="true" />{name}</Button>)}
+        onClick={() => navigate(key)} aria-current={page === key && !menu ? 'page' : undefined}>
+        <span className="tab-icon"><Icon aria-hidden="true" /><Badge count={badges[key]} /></span>{name}</Button>)}
       <Button ref={menuButton} aria-expanded={menu} aria-controls="more-menu" onClick={toggleMenu}
         aria-current={menu || moreNavigation.some(item => item.key === page) ? 'page' : undefined}>
-        <Menu aria-hidden="true" />Mais</Button>
+        <span className="tab-icon"><Menu aria-hidden="true" /><Badge count={moreBadge} /></span>Mais</Button>
     </nav>
   </div>;
+}
+
+function Badge({ count }: { count?: number }) {
+  if (!count) return null;
+  return <span className="nav-badge" aria-label={`${count} ${count === 1 ? 'pendência' : 'pendências'}`}>{count > 9 ? '9+' : count}</span>;
 }

@@ -36,6 +36,14 @@ Ao entrar em **Em produção**, a encomenda dá baixa nos insumos da cotação, 
 
 A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**.
 
+## Pendências e atalhos
+
+Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo e vendas com custo estimado. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
+
+Os insumos são reservados para as encomendas em **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
+
+Os registros levam uns aos outros: no cartão da encomenda, toque no cliente, na peça ou no número do orçamento. A ficha do cliente lista as encomendas e os orçamentos dele e permite criar uma encomenda já com o nome preenchido. A venda vinda de uma encomenda tem **Ver encomenda**. O orçamento aprovado leva direto à encomenda criada. Depois de salvar uma cotação, use **Criar encomenda** na própria Calculadora.
+
 ## Clientes e WhatsApp
 
 Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail e observações. A lista mostra pedidos, total comprado e clientes recorrentes. Ao mudar o nome, as encomendas e os orçamentos acompanham.

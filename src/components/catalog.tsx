@@ -12,6 +12,7 @@ import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopy
 import { proposalSeed, type ProposalSeed } from '../proposals';
 import { totalSupplyCost } from '../supplies';
 import type { Save } from '../use-workspace';
+import type { Focus } from './links';
 import { CatalogDialog } from './catalog-dialog';
 import { CatalogEditor } from './catalog-editor';
 import { CopyQuote } from './copy-quote';
@@ -32,8 +33,8 @@ const reviewFilters = [
 ];
 
 export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active, reload,
-  removePhoto }: {
-  removePhoto: (productId: string) => Promise<void>;
+  removePhoto, focus }: {
+  removePhoto: (productId: string) => Promise<void>; focus: Focus;
   data: Data; busy: boolean; save: Save; newPrice: () => void; openPhoto: (product: Product) => void; recalculate: (product: Product) => boolean;
   createOrder: (product: Product) => void; createProposal: (seed: ProposalSeed) => void;
   readPhotos: ReadCatalogPhotos; photoRevision: number; active: boolean; reload?: () => void;
@@ -80,6 +81,13 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
     });
     return () => request.abort();
   }, [active, pageItems, photoRevision, readPhotos]);
+
+  useEffect(() => {
+    const product = focus && data.products.find(item => item.id === focus.id);
+    if (product) setOverlay({ type: 'product', product });
+    // Run only when a new shortcut points here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
 
   function openMenu(event: MouseEvent<HTMLButtonElement>, menu: Overlay) {
     opener.current = event.currentTarget;

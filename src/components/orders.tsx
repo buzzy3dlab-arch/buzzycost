@@ -1,7 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, MessageCircle, Pencil, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ClipboardList, FileText, MessageCircle, Package, Pencil, Plus, User } from 'lucide-react';
+import { orderSupplyShortage, supplyShortages } from '../attention';
+import { proposalNumber } from '../proposals';
+import type { Focus, Links } from './links';
 import { findCustomer, orderReadyMessage, whatsappLink } from '../customers';
 import type { Data, Order } from '../data';
 import { decimal, displayDate, money, today } from '../format';
@@ -17,10 +20,12 @@ import { Select } from './ui/form';
 const stageOptions = orderStages.map(id => ({ id, name: orderStageNames[id] }));
 const cardsPerStage = 12;
 
-export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }: {
+export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, focus, links }: {
   data: Data; busy: boolean; save: Save; readPhotos: ReadCatalogPhotos; onNew: () => void; onEdit: (order: Order) => void;
-  onProfit: (id: string) => void;
+  onProfit: (id: string) => void; focus: Focus; links: Links;
 }) {
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const board = useRef<HTMLDivElement>(null);
   const [mobileStage, setMobileStage] = useState<OrderStage>('queued');
   const [visible, setVisible] = useState<Partial<Record<OrderStage, number>>>({});
   const [day, setDay] = useState(today);
@@ -29,6 +34,9 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
   const [photos, setPhotos] = useState<Map<string, string>>(() => new Map());
   const groups = useMemo(() => groupOrders(data.orders), [data.orders]);
   const queue = useMemo(() => printQueue(data, day), [data, day]);
+  const shortages = useMemo(() => supplyShortages(data), [data]);
+  const proposalsByOrder = useMemo(() => new Map(data.proposals.flatMap(item => item.orderId ? [[item.orderId, item]] : [])),
+    [data.proposals]);
   const catalogIds = useMemo(() => new Set(data.products.map(product => product.id)), [data.products]);
   const stages = orderStages.map(id => ({ id, orders: groups[id].slice(0, visible[id] ?? cardsPerStage) }));
   const photoIds = new Set<string>();
@@ -38,6 +46,21 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
     }
   }
   const photoKey = JSON.stringify([...photoIds].sort());
+
+  useEffect(() => {
+    const order = focus && data.orders.find(item => item.id === focus.id);
+    if (!order) return;
+    const position = groups[order.status].findIndex(item => item.id === order.id);
+    setMobileStage(order.status);
+    setVisible(current => ({ ...current, [order.status]: Math.max(current[order.status] ?? cardsPerStage, position + 1) }));
+    setHighlight(order.id);
+    const frame = requestAnimationFrame(() => board.current?.querySelector(`[data-order="${CSS.escape(order.id)}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    const timer = window.setTimeout(() => setHighlight(null), 2500);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); };
+    // Run only when a new shortcut points here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setDay(today()), 60_000);
@@ -65,6 +88,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
 
   function changeStatus(id: string, status: OrderStage) {
     if (busy) return;
+    const order = data.orders.find(item => item.id === id);
+    if (order?.status === 'queued' && status !== 'queued') {
+      const missing = orderSupplyShortage(order, data);
+      if (missing.length && !window.confirm(`Faltam insumos para esta encomenda: ${missing.map(item =>
+        `${item.name} (${item.missing} un.)`).join(', ')}. O estoque ficará negativo até você registrar a compra. Continuar?`)) return;
+    }
     const orders = moveOrder(data.orders, id, status, new Date().toISOString());
     if (orders !== data.orders) void save({ ...data, orders }, `Encomenda movida para ${orderStageNames[status]}.`);
   }
@@ -95,7 +124,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
         <Select label="Etapa do quadro" value={mobileStage} onChange={event => setMobileStage(event.target.value as OrderStage)}
           options={stageOptions.map(({ id, name }) => ({ id, name: `${name} (${groups[id].length})` }))} />
       </div>
-      <div className="orders-board" role="group" aria-label="Quadro de encomendas">
+      <div className="orders-board" role="group" aria-label="Quadro de encomendas" ref={board}>
         {stages.map(({ id, orders }) => <section key={id} aria-labelledby={`orders-${id}`}
           className={`orders-column orders-${id}${mobileStage !== id ? ' orders-mobile-hidden' : ''}${dropStage === id ? ' orders-drop-target' : ''}`}
           onDragOver={event => {
@@ -120,7 +149,11 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
             const profit = savedOrderProfit(order, data.settings.minimumMargin);
             const forecast = queue.entries.get(order.id);
             const phone = findCustomer(data.customers, order.customer)?.phone;
-            return <article key={order.id} className="order-card" aria-label={order.name}
+            const missing = shortages.get(order.id);
+            const proposal = proposalsByOrder.get(order.id);
+            const inCatalog = order.productId && catalogIds.has(order.productId);
+            return <article key={order.id} data-order={order.id}
+              className={highlight === order.id ? 'order-card order-card-focus' : 'order-card'} aria-label={order.name}
               draggable={!busy} onDragStart={event => {
                 if (busy) { event.preventDefault(); return; }
                 setDragged(order);
@@ -131,7 +164,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
                 {photo && <img src={photo} width={44} height={44} alt="" draggable={false} />}
                 <div>
                   <h3>{order.name}</h3>
-                  {order.customer && <p>{order.customer}</p>}
+                  {order.customer && <button type="button" className="link-button" onClick={() => links.openCustomer(order.customer!)}>
+                    <User aria-hidden="true" />{order.customer}</button>}
                 </div>
                 <Button size="small" className="order-edit" aria-label={`Editar encomenda de ${order.name}`}
                   title="Editar encomenda" onClick={() => onEdit(order)} disabled={busy}><Pencil aria-hidden="true" /></Button>
@@ -140,6 +174,14 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit }
               {order.dueDate && <p className="order-due">Prazo {displayDate(order.dueDate)}
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
               </p>}
+              {missing && <p className="order-forecast"><Tag>Faltam insumos</Tag>
+                <small>{missing.map(item => `${item.name}: ${item.missing} un.`).join(' · ')}</small></p>}
+              {(inCatalog || proposal) && <div className="row record-links">
+                {inCatalog && <button type="button" className="link-button" onClick={() => links.openProduct(order.productId!)}>
+                  <Package aria-hidden="true" />Peça</button>}
+                {proposal && <button type="button" className="link-button" onClick={() => links.openProposal(proposal.id)}>
+                  <FileText aria-hidden="true" />{proposalNumber(proposal)}</button>}
+              </div>}
               {forecast?.finishOn && <p className="order-forecast">Previsão {displayDate(forecast.finishOn)}
                 {forecast.late && <Tag>Risco de atraso</Tag>}</p>}
               {order.status === 'ready' && <a className="button small order-notify" target="_blank" rel="noopener noreferrer"
