@@ -38,7 +38,7 @@ A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e p
 
 ## Pendências e atalhos
 
-Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo e vendas com custo estimado. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
+Na Calculadora, a tela inicial, um resumo mostra as duas pendências mais urgentes e leva ao quadro completo. Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo e vendas com custo estimado. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
 
 Os insumos são reservados para as encomendas em **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
 

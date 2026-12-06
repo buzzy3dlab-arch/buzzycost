@@ -11,6 +11,7 @@ import type { Focus, Links } from './links';
 import type { ProposalSeed } from '../proposals';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { useWorkspace } from '../use-workspace';
+import { AttentionStrip } from './attention-strip';
 import { Pricing } from './pricing';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
@@ -269,7 +270,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
             showPrinters={() => navigate('printers')} showSupplies={() => navigate('supplies')} newPrice={newPrice} createProposal={setProposalSeed}
-            createOrder={product => setOrderEditor({ product })} />
+            createOrder={product => setOrderEditor({ product })}
+            notice={<AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}

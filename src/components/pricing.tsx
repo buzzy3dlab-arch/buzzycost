@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { ClipboardList, Copy, FileText, ImagePlus, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs, SupplyUsage } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
@@ -33,8 +33,8 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
 }).format;
 
 export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal,
-  createOrder }: {
-  createOrder: (product: Product) => void;
+  createOrder, notice }: {
+  createOrder: (product: Product) => void; notice?: ReactNode;
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
   repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
   showSupplies: () => void;
@@ -286,6 +286,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
       : undefined}>
       <Button onClick={newPrice} disabled={busy}><Plus aria-hidden="true" /> Nova cotação</Button>
     </PageTitle>
+    {notice}
     {!printers.length
       ? <section className="panel"><p>Cadastre ou reative uma impressora para calcular.</p>
         <Button onClick={showPrinters}>Ir para Impressoras</Button>
