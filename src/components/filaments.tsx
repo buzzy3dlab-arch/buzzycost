@@ -48,27 +48,28 @@ export function RollCard({ supply, busy, onWeigh, onBuy, onEdit, onHistory }: {
   const usedSince = stock.count ? (supply.consumptions ?? []).slice(stock.count.consumptionCount ?? 0)
     .reduce((total, record) => total + record.quantity, 0) : 0;
   const type = supply.filamentType ? filamentNames[supply.filamentType] : 'Filamento';
+  const state = supply.archived ? <Tag neutral>Arquivado</Tag> : level.grams <= 0 ? <Tag>Vazio</Tag> : low && <Tag>Acabando</Tag>;
   return <article className="roll-card" data-low={low || undefined}>
     <div className="roll-head">
       <span className="roll-swatch" style={supply.color ? { background: supply.color } : undefined} data-empty={!supply.color || undefined}
         aria-hidden="true" />
       <div className="roll-title">
         <strong>{supply.name}</strong>
-        <small>{type}{latest ? ` · ${money(supplyPurchaseUnitCost(latest) * 1000)}/kg` : ''}</small>
+        <small>{type}{latest ? ` · ${money(supplyPurchaseUnitCost(latest) * 1000)}/kg` : ''} {state}</small>
       </div>
-      <CardTools name={supply.name} busy={busy} onEdit={onEdit} onHistory={onHistory} />
+      <div className="roll-weight"><strong>{grams(level.grams)} g</strong>
+        <small>{level.rolls > 1.05 ? `≈ ${rollsFormat(level.rolls)} rolos` : `de ${grams(size)} g`}</small></div>
     </div>
-    <p className="supply-amount"><strong>{grams(level.grams)} g</strong>
-      <span>{level.rolls > 1.05 ? `≈ ${rollsFormat(level.rolls)} rolos de ${grams(size)} g` : `de ${grams(size)} g`}</span>
-      {supply.archived ? <Tag neutral>Arquivado</Tag> : level.grams <= 0 ? <Tag>Vazio</Tag> : low && <Tag>Acabando</Tag>}</p>
     <div className="roll-bar" role="meter" aria-label={`Quanto sobrou de ${supply.name}`} aria-valuemin={0} aria-valuemax={100}
       aria-valuenow={Math.round(level.fill * 100)}><span style={{ width: `${level.fill * 100}%` }} /></div>
-    <small>{stock.count
-      ? `Pesado em ${displayDate(stock.count.date)}${usedSince > 0 ? ` · ${grams(usedSince)} g impressos depois` : ''}`
-      : 'Estimado pelas compras e impressões · ainda não pesado'}</small>
-    <div className="supply-card-actions">
+    <small className="roll-note">{stock.count
+      ? `Pesado em ${displayDate(stock.count.date).slice(0, 5)}${usedSince > 0 ? ` · ${grams(usedSince)} g impressos depois` : ''}`
+      : 'Ainda não pesado · saldo estimado'}</small>
+    <div className="roll-actions">
       <Button size="small" disabled={busy} onClick={onWeigh}><Scale aria-hidden="true" /> Pesar</Button>
-      <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar rolo</Button>
+      <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar</Button>
+      <Button size="small" disabled={busy} aria-label={`Editar ${supply.name}`} title="Editar" onClick={onEdit}><Pencil aria-hidden="true" /></Button>
+      <Button size="small" aria-label={`Histórico de ${supply.name}`} title="Histórico" onClick={onHistory}><History aria-hidden="true" /></Button>
     </div>
   </article>;
 }

@@ -778,7 +778,7 @@ button.danger:hover { background: #3a2521; }
 .filament-summary div { display: grid; gap: .1rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .7rem; background: #1b1b1b; min-width: 0; }
 .filament-summary strong { font-size: 1.2rem; letter-spacing: -.02em; }
 .filament-summary small { color: var(--muted); font-size: .76rem; line-height: 1.3; }
-.supply-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr)); gap: .75rem; }
+.supply-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); gap: .6rem; }
 .roll-card, .supply-card { display: flex; flex-direction: column; gap: .55rem; min-width: 0; padding: .9rem; border: 1px solid var(--line); border-radius: .85rem; background: #1b1b1b; }
 .roll-card[data-low], .supply-card[data-low] { border-color: var(--accent-line); }
 .roll-head, .supply-card-head { display: flex; align-items: center; gap: .65rem; min-width: 0; }
@@ -861,3 +861,22 @@ button.danger:hover { background: #3a2521; }
 .scale-roll > .scale-warning { color: #f0a08a; }
 .scale-remove { grid-column: 2; grid-row: 1; width: 2.55rem; min-height: 2.55rem; padding: 0; }
 @media (max-width: 760px) { .scale-remove { width: 44px; min-height: 44px; } .scale-rolls > button { min-height: 44px; } }
+/* Cartão de filamento compacto */
+.roll-card { gap: .45rem; padding: .7rem .8rem; }
+.roll-card .roll-head { gap: .6rem; }
+.roll-card .roll-swatch { width: 1.9rem; height: 1.9rem; }
+.roll-card .roll-title strong { line-height: 1.25; }
+.roll-card .roll-title small { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; font-size: .76rem; }
+.roll-card .roll-title .tag { padding: .05rem .4rem; font-size: .7rem; }
+.roll-weight { display: grid; flex: none; justify-items: end; text-align: right; }
+.roll-weight strong { font-size: 1.3rem; letter-spacing: -.03em; line-height: 1.1; }
+.roll-weight small { color: var(--muted); font-size: .74rem; }
+.roll-card .roll-bar { height: .4rem; }
+.roll-card .roll-note { color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.roll-actions { display: flex; gap: .35rem; margin-top: auto; padding-top: .1rem; }
+.roll-actions > :nth-child(-n+2) { flex: 1 1 0; }
+.roll-actions > :nth-child(n+3) { flex: none; width: 2.3rem; padding: 0; }
+@media (max-width: 760px) {
+  .roll-actions button { min-height: 44px; }
+  .roll-actions > :nth-child(n+3) { width: 44px; }
+}
