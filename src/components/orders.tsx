@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ClipboardList, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
+import { CalendarDays, Check, ClipboardList, Link2, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
 import { orderSupplyShortage, supplyShortages } from '../attention';
 import { proposalNumber } from '../proposals';
 import type { Focus, Links } from './links';
@@ -9,11 +9,12 @@ import { findCustomer, whatsappLink } from '../customers';
 import type { Data, Order } from '../data';
 import { decimal, displayDate, money, today } from '../format';
 import { savedOrderProfit } from '../order-profit';
+import { estimateOrderSale } from '../order-sync';
 import { printQueue } from '../print-queue';
 import { orderMessages } from '../messages';
 import {
   checklistDone, checklistSteps, groupOrders, moveOrder, orderDeadline, orderPayment, orderStageNames, orderStages, paymentStatusNames,
-  readyToPrint, toggleChecklist, type OrderStage
+  readyToPrint, toggleChecklist, weekAgenda, type OrderStage
 } from '../orders';
 import { MessagesDialog } from './order-messages';
 import { PaymentDialog } from './order-payments';
@@ -45,6 +46,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
   const [photos, setPhotos] = useState<Map<string, string>>(() => new Map());
   const groups = useMemo(() => groupOrders(data.orders), [data.orders]);
   const queue = useMemo(() => printQueue(data, day), [data, day]);
+  const agenda = useMemo(() => weekAgenda(data.orders, day), [data.orders, day]);
   const shortages = useMemo(() => supplyShortages(data), [data]);
   const proposalsByOrder = useMemo(() => new Map(data.proposals.flatMap(item => item.orderId ? [[item.orderId, item]] : [])),
     [data.proposals]);
@@ -105,7 +107,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     if (waiting(order.status) && !waiting(status)) {
       const missing = orderSupplyShortage(order, data);
       if (missing.length && !window.confirm(`Faltam insumos para esta encomenda: ${missing.map(item =>
-        `${item.name} (${item.missing} un.)`).join(', ')}. O estoque ficará negativo até você registrar a compra. Continuar?`)) return;
+        `${item.name} (${item.missing} ${item.unit})`).join(', ')}. O estoque ficará negativo até você registrar a compra. Continuar?`)) return;
     }
     const { balance } = orderPayment(order);
     if (status === 'delivered' && balance > 0 && !window.confirm(`Ainda falta receber ${money(balance)} desta encomenda. ` +
@@ -151,6 +153,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
             return <li key={order.id}>
               <button type="button" className="link-button next-print-name" onClick={() => links.openOrder(order.id)}>
                 <strong>{order.name}</strong></button>
+              {order.notes && <small className="next-print-notes">{order.notes}</small>}
               <small>{order.units} un.{entry?.minutes ? ` · ${formatMinutes(entry.minutes)}` : ' · sem tempo'}
                 {order.dueDate ? ` · prazo ${displayDate(order.dueDate)}` : ''}{order.customer ? ` · ${order.customer}` : ''}</small>
               <span className="next-print-tags">
@@ -167,6 +170,23 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
           {groups.file.some(readyToPrint) ? ' (algumas já fatiadas: mova para A produzir)' : ''}.</p>}
       </div>}
     </section>}
+    {agenda.days.some(entry => entry.orders.length) || agenda.late.length ? <section className="panel week-agenda" aria-labelledby="week-title">
+      <h2 id="week-title"><CalendarDays aria-hidden="true" /> Entregas da semana</h2>
+      <div className="week-days">
+        {agenda.late.length > 0 && <div className="week-day" data-late="true">
+          <strong>Atrasadas</strong><span className="week-count">{agenda.late.length}</span>
+          {agenda.late.map(order => <button key={order.id} type="button" className="link-button" onClick={() => links.openOrder(order.id)}>
+            {order.name}</button>)}
+        </div>}
+        {agenda.days.map(entry => <div key={entry.date} className="week-day" data-empty={!entry.orders.length}>
+          <strong>{entry.label}</strong><small>{displayDate(entry.date).slice(0, 5)}</small>
+          {entry.orders.length > 0 && <span className="week-count">{entry.orders.length}</span>}
+          {entry.orders.map(order => <button key={order.id} type="button" className="link-button" onClick={() => links.openOrder(order.id)}>
+            {order.name}{order.customer ? ` · ${order.customer}` : ''}</button>)}
+        </div>)}
+      </div>
+      {agenda.later > 0 && <p>{agenda.later === 1 ? '1 entrega depois' : `${agenda.later} entregas depois`} desta semana.</p>}
+    </section> : null}
     {data.orders.length === 0 ? <section className="panel orders-empty">
       <ClipboardList aria-hidden="true" />
       <p>Crie uma encomenda aqui ou a partir de uma peça do Catálogo.</p>
@@ -204,6 +224,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
             const proposal = proposalsByOrder.get(order.id);
             const inCatalog = order.productId && catalogIds.has(order.productId);
             const payment = orderPayment(order);
+            const roll = order.filamentId ? data.supplies.find(supply => supply.id === order.filamentId) : undefined;
+            const estimate = !profit && order.items ? estimateOrderSale(order, data) : null;
             return <article key={order.id} data-order={order.id}
               className={highlight === order.id ? 'order-card order-card-focus' : 'order-card'} aria-label={order.name}
               draggable={!busy} onDragStart={event => {
@@ -225,11 +247,19 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
               <p className="order-total"><strong>{money(order.total)}</strong> <span>· {order.units} un.</span>
                 <span className="payment-status" data-status={payment.status}>{paymentStatusNames[payment.status]}
                   {payment.status === 'partial' && ` · falta ${money(payment.balance)}`}</span></p>
+              {order.items && <ul className="order-items">{order.items.map(item => <li key={item.id}>
+                <span>{item.units}× {item.name}</span><small>{money(item.total)}</small></li>)}</ul>}
+              {(order.notes || order.fileLink || roll) && <div className="order-notes">
+                {order.notes && <p>{order.notes}</p>}
+                {order.fileLink && <a href={order.fileLink} target="_blank" rel="noopener noreferrer" className="link-button">
+                  <Link2 aria-hidden="true" />Abrir arquivo</a>}
+                {roll && <small>Filamento: {roll.name}</small>}
+              </div>}
               {order.dueDate && <p className="order-due">Prazo {displayDate(order.dueDate)}
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
               </p>}
               {missing && <p className="order-forecast"><Tag>Faltam insumos</Tag>
-                <small>{missing.map(item => `${item.name}: ${item.missing} un.`).join(' · ')}</small></p>}
+                <small>{missing.map(item => `${item.name}: ${item.missing} ${item.unit}`).join(' · ')}</small></p>}
               {(inCatalog || proposal) && <div className="row record-links">
                 {inCatalog && <button type="button" className="link-button" onClick={() => links.openProduct(order.productId!)}>
                   <Package aria-hidden="true" />Ver peça</button>}
@@ -258,10 +288,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
                 value={order.status} disabled={busy} onChange={event => changeStatus(order.id, event.target.value as OrderStage)} />
               {profit ? <p className={profit.profit < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
                 Lucro estimado <strong>{money(profit.profit)}</strong>
+              </p> : estimate ? <p className={order.total - estimate.cost - estimate.fees < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
+                Lucro estimado pelas cotações <strong>{money(order.total - estimate.cost - estimate.fees)}</strong>
               </p> : order.profitReview && <p className="order-profit-notice">Revise a conferência do lote.</p>}
-              <Button size="small" className="order-profit-button" disabled={busy} onClick={() => onProfit(order.id)}>
+              {!order.items && <Button size="small" className="order-profit-button" disabled={busy} onClick={() => onProfit(order.id)}>
                 Conferir lucro
-              </Button>
+              </Button>}
             </article>;
           })}
           {orders.length < groups[id].length && <Button size="small" onClick={() => {

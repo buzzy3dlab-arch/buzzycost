@@ -2,13 +2,19 @@ import { quoteRate } from './catalog-review';
 import type { Data, Order, Sale } from './data';
 import { addCustomerNames } from './customers';
 import { calculateOrderProfit, savedOrderProfit } from './order-profit';
-import { orderConsumption, orderSupplyNeeds, saleSupplyNeeds } from './supplies';
+import { itemOrder } from './orders';
+import { orderConsumption, orderStockNeeds, saleSupplyNeeds } from './supplies';
 
 const consumingStages = new Set<Order['status']>(['printing', 'ready', 'delivered']);
 const cents = (value: number) => Math.round(value * 100) / 100;
 
 /** Cost and fees of a delivered order: the saved profit review first, then the quote, then the catalog price. */
-export function estimateOrderSale(order: Order, data: Data) {
+export function estimateOrderSale(order: Order, data: Data): { cost: number; fees: number; estimated: boolean } {
+  if (order.items?.length) {
+    return order.items.map(item => estimateOrderSale(itemOrder(order, item), data))
+      .reduce((total, part) => ({ cost: total.cost + part.cost, fees: total.fees + part.fees, estimated: true }),
+        { cost: 0, fees: 0, estimated: true });
+  }
   const saved = savedOrderProfit(order, data.settings.minimumMargin);
   if (saved) return { cost: saved.cost, fees: saved.fees, estimated: false };
 
@@ -78,7 +84,7 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
     const tracked = supplies.some(supply => supply.consumptions?.some(record => record.orderId === order.id));
     const stageChanged = (old ? consumingStages.has(old.status) : false) !== consumingStages.has(order.status);
     if (!tracked && !stageChanged) continue;
-    const needs = consumingStages.has(order.status) ? orderSupplyNeeds(order) : new Map<string, number>();
+    const needs = consumingStages.has(order.status) ? orderStockNeeds(order, next.supplies) : new Map<string, number>();
     supplies = supplies.map(supply => {
       const delta = (needs.get(supply.id) ?? 0) - orderConsumption(supply, order.id);
       if (delta === 0) return supply;
@@ -97,7 +103,7 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
     changes.set(supplyId, [...(changes.get(supplyId) ?? []), record]);
   for (const sale of next.sales) {
     if (soldBefore.has(sale.id)) continue;
-    for (const [supplyId, quantity] of saleSupplyNeeds(sale, next.products)) {
+    for (const [supplyId, quantity] of saleSupplyNeeds(sale, next.products, next.supplies)) {
       change(supplyId, { saleId: sale.id, note: `Venda · ${sale.name}`, quantity });
     }
   }

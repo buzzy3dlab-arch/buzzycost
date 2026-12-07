@@ -1,4 +1,4 @@
-import type { Order, OrderPayment } from './data';
+import type { Order, OrderItem, OrderPayment } from './data';
 
 export const orderStages = ['file', 'queued', 'printing', 'ready', 'delivered'] as const;
 export type OrderStage = typeof orderStages[number];
@@ -96,4 +96,66 @@ export function addPayment(order: Order, payment: OrderPayment, updatedAt: strin
 
 export function removePayment(order: Order, paymentId: string, updatedAt: string): Order {
   return { ...order, payments: (order.payments ?? []).filter(payment => payment.id !== paymentId), updatedAt };
+}
+
+/** The pieces of an order; a single-piece order is its own only item. */
+export function orderItems(order: Order): OrderItem[] {
+  if (order.items?.length) return order.items;
+  return [{ id: order.id, productId: order.productId, name: order.name, units: order.units, total: order.total,
+    productionPlan: order.productionPlan }];
+}
+
+/** The order as if it had only this piece, so per-piece rules (time, supplies, cost) can run on it. */
+export function itemOrder(order: Order, item: OrderItem): Order {
+  if (!order.items?.length) return order;
+  return { ...order, ...item, id: order.id, items: undefined, profitReview: undefined,
+    productId: item.productId, productionPlan: item.productionPlan };
+}
+
+/** Short title for several pieces: "Chaveiro + Vaso" or "Chaveiro + 2 peças". */
+export function itemsTitle(items: readonly { name: string }[]) {
+  if (items.length <= 1) return items[0]?.name ?? '';
+  const title = items.length === 2 ? `${items[0].name} + ${items[1].name}` : `${items[0].name} + ${items.length - 1} peças`;
+  return title.length > 160 ? `${title.slice(0, 157)}...` : title;
+}
+
+/** Splits a total across pieces in proportion to their value, keeping whole cents. */
+export function spreadTotal(values: readonly number[], total: number) {
+  const sum = values.reduce((acc, value) => acc + Math.round(value * 100), 0);
+  const target = Math.round(total * 100);
+  if (!sum) return values.map((_, index) => index === 0 ? target / 100 : 0);
+  let given = 0;
+  return values.map((value, index) => {
+    const share = index === values.length - 1 ? target - given : Math.round(Math.round(value * 100) * target / sum);
+    given += share;
+    return share / 100;
+  });
+}
+
+/** Builds the order fields from its pieces: one piece keeps the plain shape, several become `items`. */
+export function withItems(order: Order, items: OrderItem[]): Order {
+  if (items.length === 1) {
+    const [item] = items;
+    return { ...order, items: undefined, productId: item.productId, name: item.name, units: item.units, total: item.total,
+      productionPlan: item.productionPlan };
+  }
+  const total = items.reduce((acc, item) => acc + Math.round(item.total * 100), 0) / 100;
+  return { ...order, items, productId: undefined, productionPlan: undefined, profitReview: undefined,
+    name: itemsTitle(items), units: items.reduce((acc, item) => acc + item.units, 0), total };
+}
+
+const weekdayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+/** Deliveries for the next 7 days, with late orders apart, for a weekly view. */
+export function weekAgenda(orders: readonly Order[], day: string) {
+  const open = orders.filter(order => order.status !== 'delivered' && order.dueDate)
+    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.name.localeCompare(b.name, 'pt-BR'));
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(`${day}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + index);
+    const iso = date.toISOString().slice(0, 10);
+    const label = index === 0 ? 'Hoje' : index === 1 ? 'Amanhã' : weekdayNames[date.getUTCDay()];
+    return { date: iso, label, orders: open.filter(order => order.dueDate === iso) };
+  });
+  return { late: open.filter(order => order.dueDate! < day), days, later: open.filter(order => order.dueDate! > days[6].date).length };
 }

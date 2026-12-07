@@ -13,7 +13,7 @@ export function SupplyUsageFields({ supplies, uses, units, onChange, openSupplie
 }) {
   const available = supplies.flatMap(supply => {
     const purchase = latestSupplyPurchase(supply);
-    return !supply.archived && purchase ? [supplySnapshot(supply, purchase)] : [];
+    return !supply.archived && !supply.filamentType && purchase ? [supplySnapshot(supply, purchase)] : [];
   });
   const remaining = available.filter(item => !uses.some(use => use.supplyId === item.supplyId));
   const quoteUnits = Number.isSafeInteger(units) && units > 0 ? units : 0;

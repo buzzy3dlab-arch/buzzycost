@@ -9,7 +9,13 @@ const amount = z.number().check(z.gte(0), z.lte(1e12));
 const units = z.int().check(z.gte(1), z.lte(1_000_000));
 const date = z.iso.date();
 const profile = z.enum(['Pessoa física', 'Pessoa jurídica']);
-const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.check(z.positive()), estimated: z.boolean(), archived: z.optional(z.boolean()) });
+const maintenanceTask = z.object({ id: text, name: text, everyHours: amount.check(z.positive(), z.lte(100_000)),
+  doneAtHours: amount, doneOn: z.optional(z.iso.date()) });
+const printer = z.object({ id: text, name: text, price: amount, watts: amount, life: amount.check(z.positive()), estimated: z.boolean(), archived: z.optional(z.boolean()),
+  /** Hours printed before the app started counting. */
+  hourOffset: z.optional(amount.check(z.lte(1_000_000))),
+  maintenance: z.optional(z.array(maintenanceTask).check(z.maxLength(20),
+    z.refine(list => new Set(list.map(item => item.id)).size === list.length))) });
 const filament = z.object({ id: text, name: text, price: amount, color: z.string().check(z.regex(/^#[0-9a-f]{6}$/i)) });
 const channel = z.object({ id: text, name: text, fee: amount.check(z.lt(100)), fixed: amount, confirmed: z.boolean(), archived: z.optional(z.boolean()) });
 const nuvemshop = z.object({ plan: z.enum(nuvemshopPlans),
@@ -57,8 +63,15 @@ const orderPayment = z.object({
   method: z.enum(paymentMethodIds),
   note: z.optional(text)
 });
+const orderItem = z.object({ id: text, productId: z.optional(text), name: text, units, total: amount,
+  productionPlan: z.optional(productionPlan) });
+const uniqueItems = <T extends { id: string }>(list: T[]) => new Set(list.map(item => item.id)).size === list.length;
+const note = z.string().check(z.maxLength(1000));
+const link = z.string().check(z.maxLength(500), z.regex(/^https?:\/\/\S+$/i));
 const order = z.object({
   id: text, productId: z.optional(text), name: text, customer: z.optional(text), units, total: amount,
+  items: z.optional(z.array(orderItem).check(z.minLength(2), z.maxLength(50), z.refine(uniqueItems))),
+  notes: z.optional(note), fileLink: z.optional(link), filamentId: z.optional(text),
   dueDate: z.optional(date), status: z.enum(orderStages), updatedAt: z.iso.datetime(),
   productionPlan: z.optional(productionPlan),
   profitReview: z.optional(orderProfitReview),
@@ -67,8 +80,11 @@ const order = z.object({
   payments: z.optional(z.array(orderPayment).check(z.maxLength(100),
     z.refine(list => new Set(list.map(item => item.id)).size === list.length)))
 });
+const proposalItem = z.object({ id: text, productId: z.optional(text), name: text, units, unitPrice: amount,
+  productionPlan: z.optional(productionPlan) });
 const proposal = z.object({
   id: text, productId: z.optional(text), name: text, customer: text, units, unitPrice: amount,
+  items: z.optional(z.array(proposalItem).check(z.minLength(2), z.maxLength(50), z.refine(uniqueItems))),
   total: z.optional(amount.check(z.refine(value => value === Math.round(value * 100) / 100))),
   description: z.optional(z.string().check(z.maxLength(500))), issuedOn: date, validUntil: date, dueDate: date,
   productionPlan: z.optional(productionPlan), orderId: z.optional(text),
@@ -96,6 +112,8 @@ const supplyConsumption = z.object({
 });
 const supply = z.object({
   id: text, name: text, archived: z.optional(z.boolean()), purchases: records(supplyPurchase),
+  /** A filament roll is counted in grams and taken out of stock by the weight of the prints. */
+  filamentType: z.optional(z.enum(filamentTypes)),
   stockCounts: z.optional(records(supplyStockCount)), minimum: z.optional(stockQuantity),
   consumptions: z.optional(z.array(supplyConsumption).check(z.maxLength(100_000),
     z.refine(list => new Set(list.map(record => record.id)).size === list.length)))
@@ -107,6 +125,10 @@ const customer = z.object({
   email: z.optional(z.string().check(z.maxLength(160))),
   notes: z.optional(z.string().check(z.maxLength(500)))
 });
+
+const expense = z.object({ id: text, name: text, amount: amount.check(z.positive()), date,
+  /** Repeats every month from `date` until `until`, when given. */
+  monthly: z.optional(z.boolean()), until: z.optional(date) });
 
 const schema = z.object({
   version: z.literal(1),
@@ -126,7 +148,8 @@ const schema = z.object({
   products: records(product), sales: records(sale), stock: z._default(records(movement), []),
   orders: z._default(records(order), []), proposals: z._default(records(proposal), []),
   supplies: z._default(records(supply), []),
-  customers: z._default(records(customer), [])
+  customers: z._default(records(customer), []),
+  expenses: z._default(records(expense), [])
 });
 
 export type Data = z.infer<typeof schema>;
@@ -145,6 +168,10 @@ export type OrderPayment = z.infer<typeof orderPayment>;
 export type OrderProfitReview = z.infer<typeof orderProfitReview>;
 export type SupplyConsumption = z.infer<typeof supplyConsumption>;
 export type Customer = z.infer<typeof customer>;
+export type Expense = z.infer<typeof expense>;
+export type OrderItem = z.infer<typeof orderItem>;
+export type ProposalItem = z.infer<typeof proposalItem>;
+export type MaintenanceTask = z.infer<typeof maintenanceTask>;
 export type Movement = z.infer<typeof movement>;
 export type Profile = z.infer<typeof profile>;
 
@@ -160,7 +187,8 @@ export const initial = (): Data => ({
   orders: [],
   proposals: [],
   supplies: [],
-  customers: []
+  customers: [],
+  expenses: []
 });
 
 export function stockBalances(movements: Movement[]) {

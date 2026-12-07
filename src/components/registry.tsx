@@ -9,13 +9,15 @@ import { defaultNuvemshop, nuvemshopPlanNames, nuvemshopRate, nuvemshopRatesUrl,
   type NuvemshopDays, type NuvemshopPlan } from '../nuvemshop';
 import type { Save } from '../use-workspace';
 import { feeLabel, nuvemPagoMethods, nuvemshopPayoutOptions, nuvemshopPlanOptions } from './nuvemshop-fees';
+import { dueMaintenance, printedHours } from '../maintenance';
+import { PrinterCare } from './printer-care';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
 const labels = {
   printers: { title: 'Impressoras', description: 'Cadastre as máquinas usadas na produção.', add: 'Nova impressora',
-    columns: ['Impressora', 'Aquisição', 'Potência média', 'Vida útil', 'Base', 'Ações'] },
+    columns: ['Impressora', 'Aquisição', 'Potência média', 'Vida útil', 'Horas impressas', 'Base', 'Ações'] },
   channels: { title: 'Canais de venda', description: 'Configure a Nuvemshop, a venda direta e outros canais.', add: 'Novo canal',
     columns: ['Canal', 'Taxa percentual', 'Taxa por lote', 'Status', 'Ações'] }
 };
@@ -25,6 +27,8 @@ export function Registry({ kind, data, busy, save }: {
   kind: RegistryKey; data: Data; busy: boolean; save: Save;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
+  const [caring, setCaring] = useState<string | null>(null);
+  const caredPrinter = data.printers.find(item => item.id === caring);
   const channels: Channel[] = data.channels.some(item => item.id === 'direct') ? data.channels : [defaultDirect, ...data.channels];
   const items = kind === 'printers' ? data.printers : channels;
   const selected = items.find(item => item.id === editing);
@@ -35,8 +39,9 @@ export function Registry({ kind, data, busy, save }: {
     const replace = <T extends { id: string }>(list: T[], item: T) =>
       selected ? list.map(record => record.id === selected.id ? item : record) : [...list, item];
     const next = { ...data };
+    const previous = data.printers.find(item => item.id === selected?.id);
     if (kind === 'printers') next.printers = replace(data.printers, {
-      ...base, price: number(form, 'price'), watts: number(form, 'watts'),
+      ...previous, ...base, price: number(form, 'price'), watts: number(form, 'watts'),
       life: number(form, 'life'), estimated: form.has('estimated'), archived: selected?.archived
     });
     if (kind === 'channels') next.channels = replace(channels, {
@@ -58,11 +63,15 @@ export function Registry({ kind, data, busy, save }: {
     const name = <>{!builtIn && item.name === 'Nuvemshop' && kind === 'channels' ? 'Nuvemshop (personalizado)' : item.name}
       {!builtIn && item.archived && <> <Tag neutral>Arquivado</Tag></>}</>;
     const values = 'watts' in item
-      ? [name, money(item.price), `${decimal(item.watts)} W`, `${decimal(item.life)} h`, <Tag neutral={!item.estimated}>{item.estimated ? 'Estimativa' : 'Informado'}</Tag>]
+      ? [name, money(item.price), `${decimal(item.watts)} W`, `${decimal(item.life)} h`, <span className="printer-hours">
+        {decimal(printedHours(data, item))} h
+        {dueMaintenance(data).some(entry => entry.printer.id === item.id) && <Tag>Manutenção</Tag>}</span>,
+        <Tag neutral={!item.estimated}>{item.estimated ? 'Estimativa' : 'Informado'}</Tag>]
       : [name, `${decimal(item.fee)}%`, money(item.fixed),
         <Tag neutral={item.confirmed}>{item.confirmed ? 'Confirmada' : 'Não confirmada'}</Tag>];
     return [...values, <div className="row">
       <Button size="small" disabled={busy} onClick={() => setEditing(item.id)}>Editar</Button>
+      {'watts' in item && <Button size="small" disabled={busy} onClick={() => setCaring(item.id)}>Manutenção</Button>}
       {!builtIn && <Button size="small" disabled={busy} onClick={() => void toggleArchive(item)}>
         {item.archived ? 'Reativar' : 'Arquivar'}
       </Button>}
@@ -74,6 +83,7 @@ export function Registry({ kind, data, busy, save }: {
       <Button variant="primary" onClick={() => setEditing('new')}><Plus /> {labelsForKind.add}</Button>
     </PageTitle>
     {kind === 'channels' && <NuvemshopChannel data={data} busy={busy} save={save} />}
+    {caredPrinter && <PrinterCare key={caredPrinter.id} printer={caredPrinter} data={data} busy={busy} save={save} onClose={() => setCaring(null)} />}
     <section className="panel">
       {editing && <form key={editing} className="inline-form" onSubmit={submitData(saveItem)}>
         <h2>{selected ? 'Editar cadastro' : labelsForKind.add}</h2>

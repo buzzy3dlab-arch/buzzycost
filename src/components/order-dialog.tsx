@@ -1,26 +1,56 @@
 'use client';
 
 import { useState } from 'react';
-import type { Data, Order, Product } from '../data';
-import { number, text, today } from '../format';
+import { Plus, Trash2 } from 'lucide-react';
+import type { Data, Order, OrderItem, Product } from '../data';
+import { money, text, today } from '../format';
 import { proposalDates } from '../proposals';
-import { initialOrderStage } from '../orders';
+import { orderItems, withItems } from '../orders';
+import { filamentFor } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CustomerOptions } from './customers';
 import { Button } from './ui/button';
-import { Field, Numeric, Submit, submitData } from './ui/form';
+import { Field, Select, Submit, submitData } from './ui/form';
 
-export function OrderDialog({ order, product, customer, data, busy, save, onClose, onCreated, reload }: {
-  order?: Order; product?: Product; customer?: string; data: Data; busy: boolean; save: Save; onClose: () => void;
-  onCreated?: (id: string) => void; reload?: () => void;
+type Row = {
+  id: string; name: string; units: string; total: string | null; productId?: string;
+  productionPlan?: OrderItem['productionPlan']; unitPrice?: number;
+};
+
+const productRow = (product: Product): Row => ({
+  id: crypto.randomUUID(), name: product.name, units: String(product.units), total: null, productId: product.id,
+  productionPlan: product.inputs ? { units: product.units, inputs: product.inputs } : undefined, unitPrice: product.price
+});
+const itemRow = (item: OrderItem): Row => ({
+  id: item.id, name: item.name, units: String(item.units), total: String(item.total), productId: item.productId,
+  productionPlan: item.productionPlan
+});
+
+function rowTotal(row: Row) {
+  if (row.total !== null) return row.total;
+  const units = Number(row.units);
+  const estimate = row.unitPrice !== undefined && units > 0 ? row.unitPrice * units : NaN;
+  return Number.isFinite(estimate) && estimate <= 1e12 ? estimate.toFixed(2) : '';
+}
+
+export function OrderDialog({ order, product, items, customer, notes, data, busy, save, onClose, onCreated, reload }: {
+  order?: Order; product?: Product; items?: OrderItem[]; customer?: string; notes?: string; data: Data; busy: boolean; save: Save;
+  onClose: () => void; onCreated?: (id: string) => void; reload?: () => void;
 }) {
   const [defaultDue] = useState(() => order ? order.dueDate : proposalDates(data.settings, today()).dueDate);
-  const [units, setUnits] = useState(String(order?.units ?? product?.units ?? 1));
-  const [agreed, setAgreed] = useState<string | null>(order ? String(order.total) : null);
+  const [rows, setRows] = useState<Row[]>(() => order ? orderItems(order).map(itemRow)
+    : items?.length ? items.map(itemRow) : product ? [productRow(product)]
+    : [{ id: crypto.randomUUID(), name: '', units: '1', total: null }]);
   const [error, setError] = useState('');
-  const estimate = product ? product.price * Number(units) : 0;
-  const total = agreed ?? (product && Number(units) > 0 && estimate <= 1e12 ? estimate.toFixed(2) : '');
+  const rolls = data.supplies.filter(supply => supply.filamentType && !supply.archived);
+  const firstPlan = rows.find(row => row.productionPlan)?.productionPlan;
+  const automaticRoll = firstPlan && filamentFor(data.supplies, firstPlan.inputs.filament?.type);
+  const products = data.products.filter(item => !rows.some(row => row.productId === item.id));
+  const sum = rows.reduce((total, row) => total + (Number(rowTotal(row)) || 0), 0);
+  const several = rows.length > 1;
+
+  const update = (id: string, change: Partial<Row>) => setRows(current => current.map(row => row.id === id ? { ...row, ...change } : row));
 
   async function saveOrder(form: FormData) {
     if (busy) return;
@@ -29,39 +59,73 @@ export function OrderDialog({ order, product, customer, data, busy, save, onClos
       setError('Esta encomenda saiu do quadro.');
       return;
     }
-    const name = text(form, 'name');
-    if (!name) {
-      setError('Informe o nome da peça.');
-      return;
+    const pieces: OrderItem[] = [];
+    for (const row of rows) {
+      const name = row.name.trim().replace(/\s+/g, ' ');
+      const units = Number(row.units);
+      const total = Number(rowTotal(row));
+      if (!name) return setError(several ? 'Informe o nome de todas as peças.' : 'Informe o nome da peça.');
+      if (!Number.isSafeInteger(units) || units < 1 || units > 1e6) return setError(`Confira a quantidade de ${name}.`);
+      if (!Number.isFinite(total) || total < 0 || total > 1e12) return setError(`Confira o valor de ${name}.`);
+      pieces.push({ id: row.id, name, units, total: Math.round(total * 100) / 100, productId: row.productId, productionPlan: row.productionPlan });
     }
-    const next: Order = {
-      ...current,
-      id: current?.id ?? crypto.randomUUID(), productId: current?.productId ?? product?.id,
-      name, customer: text(form, 'customer') || undefined, dueDate: text(form, 'dueDate') || undefined,
-      units: number(form, 'units'), total: number(form, 'total'), status: current?.status ?? initialOrderStage(current?.productId ?? product?.id),
-      payments: current ? current.payments : [], updatedAt: new Date().toISOString(),
-      productionPlan: current?.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined)
+    const fileLink = text(form, 'fileLink');
+    if (fileLink && !/^https?:\/\/\S+$/i.test(fileLink)) return setError('O link do arquivo deve começar com http:// ou https://.');
+    const base: Order = {
+      ...(current ?? { id: crypto.randomUUID(), payments: [], status: pieces.every(item => item.productId) ? 'queued' : 'file' }),
+      name: pieces[0].name, units: pieces[0].units, total: pieces[0].total,
+      customer: text(form, 'customer') || undefined, dueDate: text(form, 'dueDate') || undefined,
+      notes: text(form, 'notes') || undefined, fileLink: fileLink || undefined,
+      filamentId: text(form, 'filamentId') || undefined, updatedAt: new Date().toISOString()
     };
+    const next = withItems(base, pieces);
     const orders = current ? data.orders.map(item => item.id === current.id ? next : item) : [...data.orders, next];
     setError('');
     if (await save({ ...data, orders }, current ? 'Encomenda atualizada.' : 'Encomenda cadastrada.')) {
       onClose();
       if (!current) onCreated?.(next.id);
-    }
-    else setError('Não foi possível salvar a encomenda. Tente novamente.');
+    } else setError('Não foi possível salvar a encomenda. Tente novamente.');
   }
 
   return <CatalogDialog title={order ? 'Editar encomenda' : 'Nova encomenda'} onClose={onClose}>
     <form className="order-form" onSubmit={submitData(saveOrder)}>
-      <Field label="Peça" name="name" maxLength={160} required defaultValue={order?.name ?? product?.name} />
       <Field label="Cliente (opcional)" name="customer" maxLength={160} defaultValue={order?.customer ?? customer} list="order-customers"
         autoComplete="off" />
       <CustomerOptions id="order-customers" data={data} />
-      <div className="fields">
-        <Numeric label="Quantidade" name="units" value={units} onChange={event => setUnits(event.target.value)} min={1} max={1e6} step={1} />
-        <Numeric label="Valor total combinado (R$)" name="total" value={total} onChange={event => setAgreed(event.target.value)} max={1e12} step={0.01} />
+      <div className="order-rows">
+        {rows.map((row, index) => <fieldset key={row.id} className="order-row">
+          {several && <legend>Peça {index + 1}</legend>}
+          <Field label={several ? `Nome da peça ${index + 1}` : 'Peça'} maxLength={160} required value={row.name}
+            onChange={event => update(row.id, { name: event.target.value })} />
+          <div className="fields">
+            <Field label={several ? `Quantidade da peça ${index + 1}` : 'Quantidade'} type="number" inputMode="numeric" min={1} max={1e6} step={1}
+              required value={row.units} onChange={event => update(row.id, { units: event.target.value })} />
+            <Field label={several ? `Valor da peça ${index + 1} (R$)` : 'Valor total combinado (R$)'} type="number" inputMode="decimal"
+              min={0} max={1e12} step={0.01} required value={rowTotal(row)} onChange={event => update(row.id, { total: event.target.value })} />
+          </div>
+          {several && <Button size="small" className="order-row-remove" onClick={() => setRows(current => current.filter(item => item.id !== row.id))}>
+            <Trash2 aria-hidden="true" /> Tirar peça {index + 1}</Button>}
+        </fieldset>)}
       </div>
+      <div className="row order-add">
+        <Button size="small" onClick={() => setRows(current => [...current, { id: crypto.randomUUID(), name: '', units: '1', total: null }])}>
+          <Plus aria-hidden="true" /> Adicionar peça</Button>
+        {products.length > 0 && <Select label="Adicionar do catálogo" value="" onChange={event => {
+          const chosen = data.products.find(item => item.id === event.target.value);
+          if (chosen) setRows(current => [...current, productRow(chosen)]);
+        }} options={[{ id: '', name: 'Escolha uma peça…' }, ...products.map(item => ({ id: item.id, name: `${item.name} · ${money(item.price)}` }))]} />}
+      </div>
+      {several && <p className="order-sum">Total da encomenda <strong>{money(sum)}</strong></p>}
       <Field label="Prazo de entrega (opcional)" name="dueDate" type="date" defaultValue={defaultDue} max="9999-12-31" />
+      <label className="publication-caption">Detalhes (cor, tamanho, nome a gravar, acabamento)
+        <textarea name="notes" rows={3} maxLength={1000} defaultValue={order?.notes ?? notes}
+          placeholder="Ex.: azul e branco, 12 cm, escrever “Ana”" />
+      </label>
+      <Field label="Link do arquivo ou referência (opcional)" name="fileLink" type="url" maxLength={500} defaultValue={order?.fileLink}
+        placeholder="https://… (Drive, Printables, foto)" />
+      {rolls.length > 0 && <Select label="Filamento (baixa no estoque)" name="filamentId" defaultValue={order?.filamentId ?? ''}
+        options={[{ id: '', name: automaticRoll ? `Automático (${automaticRoll.name})` : 'Automático pelo tipo da cotação' },
+          ...rolls.map(roll => ({ id: roll.id, name: roll.name }))]} />}
       {reload ? <div className="row">
         <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p>
         <Button onClick={reload}>Recarregar no formulário</Button>

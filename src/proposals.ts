@@ -1,6 +1,6 @@
-import type { Data, Order, Product, Proposal } from './data';
+import type { Data, Order, Product, Proposal, ProposalItem } from './data';
 import { displayDate, money } from './format';
-import { DEFAULT_DEPOSIT_PERCENT, initialOrderStage } from './orders';
+import { DEFAULT_DEPOSIT_PERCENT, initialOrderStage, itemsTitle, spreadTotal } from './orders';
 import { evaluateRevenue, quoteCopySafety } from './pricing';
 
 export type ProposalPricing = {
@@ -10,9 +10,34 @@ export type ProposalPricing = {
   currentCosts?: boolean;
   feesFromSavedQuote?: boolean;
 };
-export type ProposalSeed = Pick<Proposal, 'productId' | 'name' | 'units' | 'unitPrice' | 'description' | 'productionPlan'> & {
+export type ProposalSeed = Pick<Proposal, 'productId' | 'name' | 'units' | 'unitPrice' | 'description' | 'productionPlan' | 'items'> & {
   pricing: ProposalPricing;
+  /** Prefills the customer in the editor; not stored on the seed's proposal. */
+  customer?: string;
 };
+
+const itemSubtotal = (item: Pick<ProposalItem, 'unitPrice' | 'units'>) => Math.round(item.unitPrice * 100) * item.units / 100;
+
+/** The pieces of a proposal; a single-piece proposal is its own only item. */
+export function proposalItems(proposal: Pick<Proposal, 'id' | 'productId' | 'name' | 'units' | 'unitPrice' | 'productionPlan' | 'items'>): ProposalItem[] {
+  if (proposal.items?.length) return proposal.items;
+  return [{ id: proposal.id, productId: proposal.productId, name: proposal.name, units: proposal.units,
+    unitPrice: proposal.unitPrice, productionPlan: proposal.productionPlan }];
+}
+
+/** One seed for several calculated pieces: costs add up and the first piece's channel sets the fees. */
+export function combineSeeds(seeds: readonly ProposalSeed[]): ProposalSeed {
+  if (seeds.length === 1) return seeds[0];
+  const items: ProposalItem[] = seeds.map((seed, index) => ({ id: `item-${index + 1}`, productId: seed.productId, name: seed.name,
+    units: seed.units, unitPrice: seed.unitPrice, productionPlan: seed.productionPlan }));
+  const total = items.reduce((acc, item) => acc + itemSubtotal(item), 0);
+  const units = items.reduce((acc, item) => acc + item.units, 0);
+  return {
+    name: itemsTitle(items), units, unitPrice: Math.round(total / units * 100) / 100, items,
+    pricing: { ...seeds[0].pricing, cost: seeds.reduce((acc, seed) => acc + seed.pricing.cost, 0),
+      minimumMargin: Math.max(...seeds.map(seed => seed.pricing.minimumMargin)) }
+  };
+}
 
 export function proposalNumber(proposal: Pick<Proposal, 'id' | 'number' | 'issuedOn'>) {
   return proposal.number
@@ -32,7 +57,7 @@ export function proposalDates(settings: Pick<Data['settings'], 'leadDays' | 'val
 
 /** A proposal ready to send, straight from the Calculadora, with the default dates. */
 export function quickProposal(data: Pick<Data, 'proposals' | 'settings'>, seed: ProposalSeed, customer: string, day: string, id: string): Proposal {
-  const { pricing: _pricing, ...reference } = seed;
+  const { pricing: _pricing, customer: _customer, ...reference } = seed;
   return {
     ...reference, id, number: nextProposalNumber(data.proposals), customer: customer.trim().replace(/\s+/g, ' '),
     issuedOn: day, ...proposalDates(data.settings, day)
@@ -53,8 +78,11 @@ export function proposalFollowUpMessage(proposal: Proposal) {
     `Ele vale até ${displayDate(proposal.validUntil)}. Posso ajudar com alguma dúvida?`
   ].join('\n\n');
 }
-export const proposalTotal = (proposal: Pick<Proposal, 'unitPrice' | 'units' | 'total'>) =>
-  proposal.total ?? Math.round(proposal.unitPrice * 100) * proposal.units / 100;
+export const proposalSubtotal = (proposal: Pick<Proposal, 'unitPrice' | 'units' | 'items'>) => proposal.items?.length
+  ? proposal.items.reduce((acc, item) => acc + Math.round(itemSubtotal(item) * 100), 0) / 100
+  : itemSubtotal(proposal);
+export const proposalTotal = (proposal: Pick<Proposal, 'unitPrice' | 'units' | 'total' | 'items'>) =>
+  proposal.total ?? proposalSubtotal(proposal);
 
 export function proposalSeed(product: Product, pricing: ProposalPricing): ProposalSeed {
   return {
@@ -89,9 +117,13 @@ export function proposalMessage(proposal: Proposal, settings: Pick<Data['setting
     ? `Para iniciar, peço um sinal de ${percent < 100 ? `${percent}% (${money(deposit)})` : money(deposit)}` +
       `${settings.pixKey ? ` via Pix: ${settings.pixKey}` : ''}.`
     : settings.pixKey ? `Pagamento via Pix: ${settings.pixKey}.` : '';
+  const lines = proposal.items?.length
+    ? [proposal.items.map(item => `• ${item.name} · ${item.units} un. · ${money(itemSubtotal(item))}`).join('\n'),
+      total < proposalSubtotal(proposal) ? `Total com desconto: ${money(total)}` : `Total: ${money(total)}`]
+    : [`${proposal.name} · ${proposal.units} un. · Total ${money(total)}`];
   return [
     `Olá, ${proposal.customer}! Segue o orçamento ${proposalNumber(proposal)} da Buzzy 3D Lab.`,
-    `${proposal.name} · ${proposal.units} un. · Total ${money(total)}`,
+    ...lines,
     `Entrega prevista em ${displayDate(proposal.dueDate)}. Válido até ${displayDate(proposal.validUntil)}.`,
     'Para aprovar, responda a esta mensagem.',
     payment
@@ -101,10 +133,17 @@ export function proposalMessage(proposal: Proposal, settings: Pick<Data['setting
 export function approveProposal(data: Data, proposalId: string, orderId: string, updatedAt: string): Data | null {
   const proposal = data.proposals.find(item => item.id === proposalId);
   if (!proposal || proposal.orderId || data.orders.some(item => item.id === orderId)) return null;
+  const total = proposalTotal(proposal);
+  const pieces = proposalItems(proposal);
+  const shares = spreadTotal(pieces.map(itemSubtotal), total);
+  const items = pieces.map((item, index) => ({ id: item.id, productId: item.productId, name: item.name, units: item.units,
+    total: shares[index], productionPlan: item.productionPlan }));
   const order: Order = {
-    id: orderId, name: proposal.name, customer: proposal.customer, units: proposal.units, total: proposalTotal(proposal),
+    id: orderId, name: proposal.name, customer: proposal.customer, units: proposal.units, total,
     productId: proposal.productId, dueDate: proposal.dueDate, productionPlan: proposal.productionPlan,
-    status: initialOrderStage(proposal.productId), payments: [], updatedAt
+    ...(items.length > 1 ? { items, productId: undefined, productionPlan: undefined } : {}),
+    ...(proposal.description ? { notes: proposal.description } : {}),
+    status: items.every(item => item.productId) ? initialOrderStage(items[0].productId) : 'file', payments: [], updatedAt
   };
   return {
     ...data, orders: [...data.orders, order],

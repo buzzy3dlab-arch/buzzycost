@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Check, ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus, X } from 'lucide-react';
-import type { Data, Product, QuoteInputs, SupplyUsage } from '../data';
+import type { Data, OrderItem, Product, QuoteInputs, SupplyUsage } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, withTax, type FilamentType } from '../catalog';
 import { decimal, displayDate, money, text, today } from '../format';
 import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import type { QuoteDraft } from '../quote-draft';
-import { proposalDates, proposalMessage, proposalNumber, quickProposal, type ProposalSeed } from '../proposals';
+import { combineSeeds, proposalDates, proposalMessage, proposalNumber, quickProposal, type ProposalSeed } from '../proposals';
+import { emptyBasket, seedOrderItems, type Basket } from '../basket';
 import { findCustomer, whatsappLink } from '../customers';
 import { CustomerOptions } from './customers';
 import { allowQuoteCopy, CopyQuote } from './copy-quote';
@@ -35,8 +36,10 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
 }).format;
 
 export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal,
-  createOrder, notice, openProposal }: {
+  createOrder, notice, openProposal, basket, onBasket, nextPiece, createBasketOrder }: {
   createOrder: (product: Product, customer?: string) => void; notice?: ReactNode; openProposal: (id: string) => void;
+  basket: Basket; onBasket: (basket: Basket) => void; nextPiece: () => void;
+  createBasketOrder: (items: OrderItem[], customer?: string) => void;
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
   repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
   showSupplies: () => void;
@@ -108,7 +111,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const [copyStatus, setCopyStatus] = useState('');
   const [quoteName, setQuoteName] = useState(restoredDraft?.name ?? repriceProduct?.name ?? '');
   const [targetId, setTargetId] = useState(restoredDraft?.productId ?? repriceProduct?.id ?? null);
-  const [quickCustomer, setQuickCustomer] = useState('');
+  const quickCustomer = basket.customer;
+  const setQuickCustomer = (customer: string) => onBasket({ ...basket, customer });
   const [quickSent, setQuickSent] = useState<{ id: string; label: string; failed?: boolean } | null>(null);
   const customerInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -202,6 +206,20 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     quote.channel, quote.result.minimumMargin)) : 'loss';
   const editTarget = data.products.find(item => item.id === targetId);
   const quickDates = proposalDates(data.settings, today());
+  const pieceCount = basket.items.length + (quote ? 1 : 0);
+  const sendLabel = pieceCount > 1 ? `Enviar orçamento (${pieceCount} peças) no WhatsApp` : 'Enviar orçamento no WhatsApp';
+  const customerField = <>
+    <Field label="Cliente" ref={customerInput} value={quickCustomer} maxLength={160} required={false} list="quick-customers"
+      autoComplete="off" placeholder="Para enviar o orçamento"
+      onChange={event => { event.stopPropagation(); setQuickCustomer(event.target.value); setQuickSent(null);
+        event.target.setCustomValidity(''); }} />
+    <CustomerOptions id="quick-customers" data={data} />
+  </>;
+  const sentNotice = quickSent && <p className={quickSent.failed ? 'status error' : 'quote-saved'} role="status">
+    {quickSent.failed ? 'O WhatsApp abriu, mas o orçamento não foi salvo. Tente novamente.' : <>
+      Orçamento {quickSent.label} salvo.{' '}
+      <button type="button" className="link-button" onClick={() => openProposal(quickSent.id)}>Ver orçamento e PDF</button></>}
+  </p>;
 
   function proposalSeed(): ProposalSeed | null {
     if (!quote) return null;
@@ -214,17 +232,42 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     };
   }
 
+  /** The pieces to send: those already added plus the current calculation, if there is one. */
+  function pieces() {
+    const current = quote ? proposalSeed() : null;
+    if (current && !current.name) {
+      requestQuoteName();
+      return null;
+    }
+    if (current && copySafety === 'loss') return null;
+    const seeds = [...basket.items, ...(current ? [current] : [])];
+    return seeds.length ? seeds : null;
+  }
+
   function startProposal() {
-    const seed = proposalSeed();
-    if (busy || !seed) return;
-    createProposal(seed);
+    const seeds = busy ? null : pieces();
+    if (seeds) createProposal({ ...combineSeeds(seeds), customer: quickCustomer.trim() || undefined });
+  }
+
+  function addPiece() {
+    const seed = quote && !busy ? proposalSeed() : null;
+    if (!seed) return;
+    if (!seed.name) return requestQuoteName();
+    if (basket.items.length >= 49) return;
+    onBasket({ ...basket, items: [...basket.items, seed] });
+    nextPiece();
+  }
+
+  function orderPieces() {
+    const seeds = busy ? null : pieces();
+    if (seeds) createBasketOrder(seedOrderItems(seeds), quickCustomer.trim() || undefined);
   }
 
   /** Saves a proposal with the default dates and opens WhatsApp in the same click, so the browser allows the new tab. */
   async function sendQuickQuote() {
-    const seed = proposalSeed();
-    if (busy || !seed || copySafety === 'loss') return;
-    if (!seed.name) return requestQuoteName();
+    const seeds = busy ? null : pieces();
+    if (!seeds) return;
+    const seed = combineSeeds(seeds);
     const customer = quickCustomer.trim();
     if (!customer) {
       customerInput.current?.setCustomValidity('Informe o cliente para enviar o orçamento.');
@@ -237,6 +280,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     window.open(whatsappLink(proposalMessage(proposal, data.settings), phone), '_blank', 'noopener,noreferrer');
     const saved = await save({ ...data, proposals: [...data.proposals, proposal] }, `Orçamento ${proposalNumber(proposal)} salvo.`);
     setQuickSent({ id: proposal.id, label: proposalNumber(proposal), failed: !saved });
+    if (saved && basket.items.length) onBasket(emptyBasket(customer));
   }
 
   async function saveQuote(form: FormData, _form: HTMLFormElement, submitter: HTMLElement | null) {
@@ -334,6 +378,31 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
         </section>
         <section className="panel quote" aria-label="Resultado da cotação">
           <h2>Resultado da cotação</h2>
+          {basket.items.length > 0 && <div className="basket" aria-label="Peças do orçamento">
+            <div className="basket-head">
+              <h3>Orçamento com {pieceCount} {pieceCount === 1 ? 'peça' : 'peças'}</h3>
+              <button type="button" className="link-button" disabled={busy}
+                onClick={() => window.confirm('Tirar todas as peças já adicionadas?') && onBasket(emptyBasket(quickCustomer))}>Esvaziar</button>
+            </div>
+            <ol>{basket.items.map((item, index) => <li key={index}>
+              <span>{item.units}× {item.name}</span><small>{money(Math.round(item.unitPrice * 100) * item.units / 100)}</small>
+              <button type="button" className="basket-remove" aria-label={`Tirar ${item.name} do orçamento`} disabled={busy}
+                onClick={() => onBasket({ ...basket, items: basket.items.filter((_, position) => position !== index) })}><X aria-hidden="true" /></button>
+            </li>)}
+            {quote && <li className="basket-current"><span>+ esta cotação{quoteName.trim() ? `: ${quoteName.trim()}` : ''}</span>
+              <small>{money(quote.result.revenue)}</small></li>}</ol>
+            {!quote && <>
+              <p>Calcule a próxima peça aqui em cima ou envie só estas.</p>
+              <div className="quote-names">{customerField}</div>
+              <div className="quote-main-actions">
+                <Button variant="primary" disabled={busy} onClick={() => void sendQuickQuote()}>
+                  <MessageCircle aria-hidden="true" /> {sendLabel}</Button>
+                <Button disabled={busy} onClick={orderPieces}><ClipboardList aria-hidden="true" /> Criar encomenda</Button>
+                <Button disabled={busy} onClick={startProposal}><FileText aria-hidden="true" /> Orçamento com PDF</Button>
+              </div>
+              {sentNotice}
+            </>}
+          </div>}
           {quote ? <>
             <div aria-live="polite" aria-atomic="true">
               <dl className="quote-key-values">
@@ -354,17 +423,15 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               <div className="quote-names">
                 <Field label="Nome da peça" name="name" required maxLength={160} ref={nameInput} value={quoteName}
                   onChange={event => setQuoteName(event.target.value)} />
-                <Field label="Cliente" ref={customerInput} value={quickCustomer} maxLength={160} required={false} list="quick-customers"
-                  autoComplete="off" placeholder="Para enviar o orçamento"
-                  onChange={event => { event.stopPropagation(); setQuickCustomer(event.target.value); setQuickSent(null);
-                    event.target.setCustomValidity(''); }} />
-                <CustomerOptions id="quick-customers" data={data} />
+                {customerField}
               </div>
               <div className="quote-main-actions">
                 <Button variant="primary" className="quote-primary-save" disabled={busy || saveState?.status === 'saving' || copySafety === 'loss'}
                   onClick={() => void sendQuickQuote()}>
-                  <MessageCircle aria-hidden="true" /> Enviar orçamento no WhatsApp</Button>
-                {saveState?.status === 'saved'
+                  <MessageCircle aria-hidden="true" /> {sendLabel}</Button>
+                {basket.items.length > 0 ? <Button onClick={orderPieces} disabled={busy}>
+                  <ClipboardList aria-hidden="true" /> Criar encomenda ({pieceCount} peças)</Button>
+                : saveState?.status === 'saved'
                   ? <Button onClick={() => createOrder(saveState.product, quickCustomer.trim() || undefined)}>
                     <ClipboardList aria-hidden="true" /> Criar encomenda</Button>
                   : <Button type="submit" value="order" disabled={busy || saveState?.status === 'saving' || Boolean(targetId && !editTarget)}>
@@ -373,14 +440,12 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                   ? <span className="quote-saved" role="status"><Check aria-hidden="true" /> Salvo no catálogo</span>
                   : (!targetId || editTarget) && <Button type="submit" value="save" disabled={busy || saveState?.status === 'saving'}>
                     <Package aria-hidden="true" /> {saveState?.status === 'saving' ? 'Salvando…' : editTarget ? 'Atualizar no catálogo' : 'Salvar no catálogo'}</Button>}
+                <Button className="quote-add-piece" disabled={busy} onClick={addPiece}>
+                  <Plus aria-hidden="true" /> Adicionar outra peça ao orçamento</Button>
               </div>
               <small className="quote-hint">O orçamento é enviado com entrega em {displayDate(quickDates.dueDate)} e validade até{' '}
                 {displayDate(quickDates.validUntil)} e fica salvo em Orçamentos.</small>
-              {quickSent && <p className={quickSent.failed ? 'status error' : 'quote-saved'} role="status">
-                {quickSent.failed ? 'O WhatsApp abriu, mas o orçamento não foi salvo. Tente novamente.' : <>
-                  Orçamento {quickSent.label} salvo.{' '}
-                  <button type="button" className="link-button" onClick={() => openProposal(quickSent.id)}>Ver orçamento e PDF</button></>}
-              </p>}
+              {sentNotice}
               {targetId && !editTarget && <p>Esta cotação saiu do catálogo. Você pode salvar o rascunho como nova cotação.</p>}
               {saveState?.status === 'retry' && <p role="status">Cotação ainda não salva. Tente novamente.</p>}
               <details className="quote-more">
@@ -411,7 +476,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               <p className="quote-feedback" aria-live="polite">{copyStatus}</p>
             </details>
           </> : error ? <p className="status error" role="alert">{error}</p>
-            : <p className="empty">Os valores aparecem assim que o peso, o tempo e o canal estiverem preenchidos.</p>}
+            : <>{basket.items.length === 0 && sentNotice}
+              <p className="empty">{basket.items.length ? 'Informe o peso e o tempo da próxima peça.'
+                : 'Os valores aparecem assim que o peso, o tempo e o canal estiverem preenchidos.'}</p></>}
         </section>
         <details className="panel pricing-options">
           <summary>Mais opções</summary>

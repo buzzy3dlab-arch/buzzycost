@@ -30,9 +30,15 @@ Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em apar
 
 Na Calculadora, depois de informar peso e tempo, preencha o nome da peça e o **Cliente** e toque em **Enviar orçamento no WhatsApp**. O orçamento é salvo com número, entrega e validade padrão e a conversa abre com a mensagem pronta (com o sinal e a chave Pix, se cadastrados). Use **Ver orçamento e PDF** para baixar o PDF quando o cliente pedir. O prazo de entrega e a validade padrão ficam em **Configurações → Atendimento e pagamentos** (7 dias cada, se não forem alterados).
 
+### Orçamento com várias peças
+
+Para cotar mais de uma peça para o mesmo cliente, calcule a primeira, dê o nome e toque em **Adicionar outra peça ao orçamento**. A calculadora limpa os campos para a próxima peça e o quadro **Orçamento com N peças** guarda as anteriores (dá para tirar uma peça ou **Esvaziar**). A cotação aberta entra junto ao enviar. **Enviar orçamento no WhatsApp** manda a lista de peças com o total, **Criar encomenda** cria uma encomenda única com todas as peças, e o PDF mostra uma tabela com quantidade e valor de cada uma. Desconto no valor final é dividido entre as peças.
+
 ## Encomendas
 
 Use **Encomendas → Nova encomenda** para cadastrar uma peça avulsa ou **Catálogo → Mais ações → Criar encomenda** para aproveitar nome, foto e preço da peça. O valor total confirmado fica registrado na encomenda. A foto aparece no cartão enquanto está vinculada à peça no catálogo.
+
+Uma encomenda pode ter várias peças: use **Adicionar peça** ou **Adicionar do catálogo** no formulário. Em **Detalhes**, anote cor, tamanho, nome a gravar e acabamento; em **Link do arquivo**, cole o endereço do Drive, Printables ou foto de referência. O cartão mostra as peças, os detalhes e o botão **Abrir arquivo**. A descrição do orçamento aprovado vira os detalhes da encomenda.
 
 Passe pelos estados **Arquivo**, **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
 
@@ -54,7 +60,13 @@ Ao entrar em **Em produção**, a encomenda dá baixa nos insumos da cotação, 
 
 Em **Vendas → Registrar venda**, ao preencher pelo Catálogo uma peça cotada com insumos, a venda também dá baixa no estoque. A tela mostra quanto sai de cada insumo e quanto sobra. Desmarque **Dar baixa nos insumos desta venda** se as peças já estavam prontas e os insumos já tinham sido descontados. Excluir a venda devolve os insumos. A venda criada por uma encomenda entregue não desconta de novo, porque a baixa já aconteceu na produção.
 
+### Filamento
+
+Em **Insumos → Novo filamento**, cadastre cada rolo com o tipo (PLA, PETG…), o peso comprado em gramas (1.000 g por padrão) e o valor pago. O estoque mínimo começa em 300 g. Ao colocar uma encomenda em produção, o sistema desconta as gramas da cotação (peças e purga) do rolo do mesmo tipo, ou do rolo escolhido em **Filamento** na encomenda. Vendas do Catálogo também descontam. Quando o rolo fica abaixo do mínimo, ele aparece em **Precisa de atenção** e na **Lista de compras**. Para acertar o saldo, use **Conferir estoque** e informe o peso que sobrou.
+
 A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**. As encomendas em Arquivo também entram na conta.
+
+**Entregas da semana** mostra as encomendas em aberto por dia (hoje, amanhã e os próximos dias), as atrasadas e quantas ficam para depois. Toque em uma encomenda para abri-la.
 
 Logo abaixo, **Próximas impressões** mostra o que colocar na impressora agora: as encomendas em A produzir pela ordem do prazo, com o tempo, o cliente e os avisos de atraso ou falta de insumos. **Iniciar impressão** move a encomenda para Em produção e dá baixa nos insumos.
 
@@ -65,6 +77,14 @@ Na Calculadora, a tela inicial, um resumo mostra as duas pendências mais urgent
 Os insumos são reservados para as encomendas em **Arquivo** e **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
 
 Os registros levam uns aos outros: no cartão da encomenda, toque no cliente, na peça ou no número do orçamento. A ficha do cliente lista as encomendas e os orçamentos dele e permite criar uma encomenda já com o nome preenchido. A venda vinda de uma encomenda tem **Ver encomenda**. O orçamento aprovado leva direto à encomenda criada. Depois de salvar uma cotação, use **Criar encomenda** na própria Calculadora.
+
+## Fechamento do mês
+
+Em **Vendas → Fechamento do mês**, escolha o mês e veja as vendas, o lucro das vendas, as despesas, o **Lucro real** (o que sobrou depois das despesas), o **Recebido no mês** (pagamentos registrados e vendas avulsas) e o que está **A receber** nas encomendas. Use **Adicionar despesa** para lançar contas como MEI/DAS, internet, aluguel ou manutenção; marque **Repete todo mês** para contas fixas e use **Parar** quando deixar de pagar.
+
+## Manutenção das impressoras
+
+Em **Impressoras**, a coluna **Horas impressas** soma o tempo das encomendas que entraram em produção e das vendas do Catálogo. Em **Manutenção**, adicione tarefas sugeridas (limpar e lubrificar eixos, nivelar a mesa, trocar o bico, conferir correias) ou crie as suas, com o intervalo em horas, e informe as horas que a máquina já tinha. Quando uma tarefa vence, ela aparece em **Precisa de atenção**. Toque em **Feito** depois de fazer.
 
 ## Clientes e WhatsApp
 

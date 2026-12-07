@@ -10,6 +10,7 @@ import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, t
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
+import { MonthClose } from './month-close';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 import { PageTitle, Table, Tag } from './ui/display';
 
@@ -81,6 +82,7 @@ export function Dashboard({ data, busy, save, attention, onAttention, links }: P
     </PageTitle>
     {showSale && <SaleForm data={data} busy={busy} onSave={addSale} />}
     <AttentionPanel items={attention} onOpen={onAttention} />
+    <MonthClose data={data} busy={busy} save={save} />
     <div className="dashboard-period">
       <Select label="Período das vendas" value={periodChoice} onChange={event => choosePeriod(event.target.value as PeriodChoice)}
         options={periodOptions} />

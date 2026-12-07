@@ -5,11 +5,12 @@ import dynamic from 'next/dynamic';
 import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
 import { attentionCounts, attentionItems, type AttentionTarget } from '../attention';
 import { findCustomer } from '../customers';
-import type { Order, Product } from '../data';
+import type { Order, OrderItem, Product } from '../data';
 import { text, today } from '../format';
 import type { Focus, Links } from './links';
 import type { ProposalSeed } from '../proposals';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
+import { emptyBasket, readBasket, writeBasket, type Basket } from '../basket';
 import { useWorkspace } from '../use-workspace';
 import { AttentionStrip } from './attention-strip';
 import { SetupGuide } from './setup-guide';
@@ -152,8 +153,9 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     return { version: 0, product, draft };
   });
   const hasDraft = useRef(Boolean(quote.draft));
+  const [basket, setBasketState] = useState<Basket>(() => readBasket(model.userId));
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
-  const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product; customer?: string } | null>(null);
+  const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product; items?: OrderItem[]; customer?: string; notes?: string } | null>(null);
   const [focus, setFocus] = useState<Record<'order' | 'customer' | 'product', Focus>>({ order: null, customer: null, product: null });
   const [profitOrderId, setProfitOrderId] = useState<string | null>(null);
   const [proposalSeed, setProposalSeed] = useState<ProposalSeed | null>(null);
@@ -166,6 +168,10 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const attention = useMemo(() => attentionItems(data, today()), [data]);
   const badges: Partial<Record<Page, number>> = attentionCounts(attention);
   const moreBadge = moreNavigation.reduce((total, item) => total + (badges[item.key] ?? 0), 0);
+  const setBasket = useCallback((next: Basket) => {
+    setBasketState(next);
+    writeBasket(userId, next);
+  }, [userId]);
   const saveDraft = useCallback((draft: QuoteDraft | null) => {
     hasDraft.current = draft !== null;
     writeQuoteDraft(userId, draft);
@@ -215,7 +221,15 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     setPhotoRevision(revision => revision + 1);
   };
 
-  const newPrice = () => startQuote(null);
+  const newPrice = () => {
+    if (startQuote(null) && !basket.items.length && basket.customer) setBasket(emptyBasket());
+  };
+  function nextPiece() {
+    saveDraft(null);
+    setQuote(current => ({ version: current.version + 1, product: null, draft: null }));
+    window.scrollTo({ top: 0 });
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="grams-0"]')?.focus({ preventScroll: true }));
+  }
   function point(type: keyof typeof focus, id: string, page: Page) {
     setFocus(current => ({ ...current, [type]: { id, nonce: (current[type]?.nonce ?? 0) + 1 } }));
     navigate(page);
@@ -272,6 +286,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
             showPrinters={() => navigate('printers')} showSupplies={() => navigate('supplies')} newPrice={newPrice} createProposal={setProposalSeed}
             createOrder={(product, customer) => setOrderEditor({ product, customer })} openProposal={links.openProposal}
+            basket={basket} onBasket={setBasket} nextPiece={nextPiece}
+            createBasketOrder={(items, customer) => setOrderEditor({ items, customer })}
             notice={<>
               <SetupGuide {...context} open={navigate} />
               <AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />
@@ -296,7 +312,10 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
         {orderEditor && <OrderDialog {...context} {...orderEditor} onClose={() => setOrderEditor(null)}
-          onCreated={id => { if (page !== 'orders') links.openOrder(id); }} reload={reload} />}
+          onCreated={id => {
+            if (orderEditor.items && basket.items.length) setBasket(emptyBasket(basket.customer));
+            if (page !== 'orders') links.openOrder(id);
+          }} reload={reload} />}
         {profitOrder && <OrderProfitDialog key={profitOrder.id} {...context} order={profitOrder} onClose={() => setProfitOrderId(null)}
           reload={reload} />}
         {proposalSeed && <ProposalEditor {...context} seed={proposalSeed} reload={reload} onClose={() => setProposalSeed(null)}

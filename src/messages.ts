@@ -16,7 +16,7 @@ function pixLine(settings: Pick<Settings, 'pixKey'>, amount: number) {
 /** Ready-to-send WhatsApp messages for each step of an order, the one for its current step first. */
 export function orderMessages(order: Order, settings: Pick<Settings, 'pixKey' | 'depositPercent'>): MessageTemplate[] {
   const hello = order.customer ? `Olá, ${order.customer.split(' ')[0]}!` : 'Olá!';
-  const piece = `${order.name} (${order.units} un.)`;
+  const piece = order.items ? order.name : `${order.name} (${order.units} un.)`;
   const { paid, balance } = orderPayment(order);
   const deposit = Math.min(balance, depositAmount(order.total, settings.depositPercent ?? DEFAULT_DEPOSIT_PERCENT));
   const due = order.dueDate ? ` A previsão de entrega é ${displayDate(order.dueDate)}.` : '';

@@ -7,6 +7,7 @@ import { filamentNames } from '../catalog';
 import { catalogProposalPricing, catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
+import { orderItems } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopySafety } from '../pricing';
 import { proposalSeed, type ProposalSeed } from '../proposals';
@@ -259,7 +260,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
       <div className="catalog-menu-footer">
         <Button className="catalog-delete" disabled={busy} onClick={() => {
           const removed = productInMenu;
-          const openOrders = data.orders.filter(order => order.productId === removed.id && order.status !== 'delivered').length;
+          const openOrders = data.orders.filter(order => order.status !== 'delivered' && orderItems(order).some(item => item.productId === removed.id)).length;
           const linked = data.orders.filter(order => order.productId === removed.id).length +
             data.proposals.filter(proposal => proposal.productId === removed.id).length;
           if (!window.confirm(openOrders

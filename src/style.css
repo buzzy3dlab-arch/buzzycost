@@ -695,3 +695,90 @@ button.danger:hover { background: #3a2521; }
 .order-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
 .order-actions button { justify-content: center; }
 .order-notify { justify-self: stretch; }
+.order-items { margin: 0; padding: 0; list-style: none; display: grid; gap: .2rem; font-size: .82rem; }
+.order-items li { display: flex; justify-content: space-between; gap: .5rem; color: #e6e6e6; }
+.order-items small { color: var(--muted); white-space: nowrap; }
+.order-notes { display: grid; gap: .3rem; padding: .45rem .55rem; border-left: 2px solid var(--accent-line); background: #1c1c1c; border-radius: .35rem; }
+.order-notes p { font-size: .82rem; color: #e6e6e6; white-space: pre-line; overflow-wrap: anywhere; }
+.order-notes small { color: var(--muted); font-size: .76rem; }
+.order-notes .link-button { justify-self: start; }
+.next-print-notes { grid-column: 2; color: var(--accent-text) !important; white-space: pre-line; overflow-wrap: anywhere; }
+.order-rows { display: grid; gap: .6rem; }
+.order-row { display: grid; gap: .5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.order-rows:has(.order-row + .order-row) .order-row { padding: .6rem; border: 1px solid var(--line); border-radius: .55rem; }
+.order-row legend { padding: 0 .3rem; font-weight: 600; font-size: .85rem; }
+.order-row-remove { justify-self: start; }
+.order-add { align-items: end; gap: .5rem; }
+.order-add label { flex: 1 1 12rem; }
+.order-sum { font-size: .9rem; }
+.order-form textarea { width: 100%; font: inherit; }
+
+/* Orçamento com várias peças */
+.basket { display: grid; gap: .5rem; margin-bottom: .8rem; padding: .7rem .8rem; border: 1px solid var(--accent-line); border-radius: .7rem; background: #261c16; }
+.basket-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.basket h3 { margin: 0; font-size: .95rem; color: var(--accent-text); }
+.basket ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .3rem; }
+.basket li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .5rem; font-size: .86rem; }
+.basket li small { color: var(--muted); }
+.basket-current { color: var(--accent-text); grid-template-columns: minmax(0, 1fr) auto !important; }
+.basket-remove { min-height: 2rem; width: 2rem; padding: 0; }
+.quote-add-piece { grid-column: 1 / -1; border-style: dashed; }
+.proposal-items { margin: .5rem 0; }
+@media (max-width: 700px) { .basket-remove { min-height: 44px; width: 44px; } }
+
+/* Fechamento do mês */
+.month-close { display: grid; gap: .8rem; margin-bottom: 1rem; }
+.month-close > .panel-head { justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .5rem; }
+.month-close > .panel-head label { min-width: 12rem; }
+.month-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.month-numbers > div { display: grid; gap: .15rem; padding: .6rem .7rem; border-radius: .55rem; background: #1a1a1a; border: 0; }
+.month-numbers dt { color: var(--muted); font-size: .8rem; }
+.month-numbers dd { margin: 0; display: grid; font-weight: 700; font-size: 1.05rem; color: #f5f5f5; }
+.month-numbers dd small { font-weight: 400; font-size: .74rem; color: var(--muted); }
+.month-result { background: #1f3326 !important; }
+.month-result dd { color: #cfe8d8 !important; font-size: 1.2rem !important; }
+.month-result[data-negative="true"] { background: #3a2521 !important; }
+.month-result[data-negative="true"] dd { color: #ffb6a9 !important; }
+.month-expenses { display: grid; gap: .5rem; }
+.month-expenses .panel-head { justify-content: space-between; }
+.month-expenses h3 { margin: 0; font-size: .93rem; }
+.month-expenses ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
+.month-expenses li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .6rem; padding: .4rem 0; border-bottom: 1px solid var(--line); }
+.month-expenses li > span:first-child { display: grid; min-width: 0; }
+.month-expenses li small { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); font-size: .76rem; }
+.month-expenses li small svg { width: .8rem; height: .8rem; }
+@media (max-width: 700px) {
+  .month-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .month-expenses li { grid-template-columns: minmax(0, 1fr) auto; }
+  .month-expenses li > .row { grid-column: 1 / -1; }
+  .month-expenses button { min-height: 44px; }
+}
+
+/* Entregas da semana */
+.week-agenda { display: grid; gap: .6rem; margin-bottom: 1rem; }
+.week-agenda h2 { display: flex; align-items: center; gap: .45rem; }
+.week-agenda h2 svg { width: 1.1rem; height: 1.1rem; color: var(--accent); }
+.week-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(8.5rem, 1fr); gap: .45rem; overflow-x: auto; padding-bottom: .2rem; }
+.week-day { position: relative; display: grid; align-content: start; gap: .2rem; min-height: 5rem; padding: .5rem .55rem;
+  border: 1px solid var(--line); border-radius: .55rem; background: #1b1b1b; }
+.week-day[data-empty="true"] { opacity: .55; }
+.week-day[data-late="true"] { border-color: #6b3a31; background: #2b1c19; }
+.week-day strong { font-size: .85rem; }
+.week-day small { color: var(--muted); font-size: .74rem; }
+.week-day .link-button { justify-self: start; text-align: left; font-size: .8rem; overflow-wrap: anywhere; }
+.week-count { position: absolute; top: .45rem; right: .5rem; border-radius: 1rem; padding: 0 .4rem; background: var(--accent); color: var(--ink); font-size: .72rem; font-weight: 700; }
+.week-day[data-late="true"] .week-count { background: #ffb6a9; }
+
+/* Manutenção das impressoras */
+.printer-hours { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.care-list { margin: .6rem 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+.care-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.care-list li > span:first-child { display: grid; min-width: 0; }
+.care-list small { color: var(--muted); font-size: .78rem; }
+.care-suggestions { gap: .4rem; margin: .4rem 0 .8rem; }
+.care-form { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+@media (max-width: 700px) {
+  .care-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .care-list li > .row { grid-column: 1 / -1; }
+  .care-list button, .care-suggestions button { min-height: 44px; }
+}

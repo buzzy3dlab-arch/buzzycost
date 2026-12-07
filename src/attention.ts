@@ -1,11 +1,12 @@
 import type { Data, Order } from './data';
-import { displayDate, money } from './format';
+import { decimal, displayDate, money } from './format';
+import { dueMaintenance } from './maintenance';
 import { orderDeadline, orderPayment, readyToPrint } from './orders';
 import { printQueue } from './print-queue';
 import { proposalFollowUp, proposalNumber } from './proposals';
-import { orderSupplyNeeds, supplyRunningLow, supplyStock } from './supplies';
+import { orderStockNeeds, supplyRunningLow, supplyStock, supplyUnit } from './supplies';
 
-export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard';
+export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard' | 'printers';
 export type AttentionTarget =
   | { type: 'order'; id: string }
   | { type: 'proposal'; id: string }
@@ -18,12 +19,12 @@ export type AttentionItem = {
 
 /** Supplies missing for an order, given the current stock. */
 export function orderSupplyShortage(order: Order, data: Data, reserved = new Map<string, number>()) {
-  const missing: { supplyId: string; name: string; missing: number }[] = [];
-  for (const [supplyId, need] of orderSupplyNeeds(order)) {
+  const missing: { supplyId: string; name: string; missing: number; unit: string }[] = [];
+  for (const [supplyId, need] of orderStockNeeds(order, data.supplies)) {
     const supply = data.supplies.find(item => item.id === supplyId);
     if (!supply) continue;
     const available = supplyStock(supply).quantity - (reserved.get(supplyId) ?? 0);
-    if (need > available) missing.push({ supplyId, name: supply.name, missing: need - Math.max(0, available) });
+    if (need > available) missing.push({ supplyId, name: supply.name, missing: need - Math.max(0, available), unit: supplyUnit(supply) });
   }
   return missing;
 }
@@ -37,7 +38,7 @@ export function supplyShortages(data: Data) {
   for (const order of waiting) {
     const missing = orderSupplyShortage(order, data, reserved);
     if (missing.length) shortages.set(order.id, missing);
-    for (const [supplyId, need] of orderSupplyNeeds(order)) reserved.set(supplyId, (reserved.get(supplyId) ?? 0) + need);
+    for (const [supplyId, need] of orderStockNeeds(order, data.supplies)) reserved.set(supplyId, (reserved.get(supplyId) ?? 0) + need);
   }
   return shortages;
 }
@@ -68,7 +69,7 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
     const missing = shortages.get(order.id);
     if (missing) {
       items.push({ id: `supply-${order.id}`, page: 'supplies', severity: 'high', title: `Faltam insumos para ${order.name}`,
-        detail: missing.map(item => `${item.name}: faltam ${item.missing} un.`).join(' · '), action: 'Ver insumos',
+        detail: missing.map(item => `${item.name}: faltam ${item.missing} ${item.unit}`).join(' · '), action: 'Ver insumos',
         target: { type: 'page', page: 'supplies' } });
     }
     const { balance } = orderPayment(order);
@@ -98,8 +99,14 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
     if (!supplyRunningLow(supply)) continue;
     const { quantity } = supplyStock(supply);
     items.push({ id: `low-${supply.id}`, page: 'supplies', severity: 'medium', title: `Estoque baixo: ${supply.name}`,
-      detail: `${quantity} un. em estoque${supply.minimum !== undefined ? ` · mínimo ${supply.minimum}` : ''}`,
+      detail: `${quantity} ${supplyUnit(supply)} em estoque${supply.minimum !== undefined ? ` · mínimo ${supply.minimum}` : ''}`,
       action: 'Ver lista de compras', target: { type: 'page', page: 'supplies' } });
+  }
+
+  for (const { printer, task, since } of dueMaintenance(data)) {
+    items.push({ id: `care-${printer.id}-${task.id}`, page: 'printers', severity: 'medium',
+      title: `Manutenção: ${task.name}`, detail: `${printer.name} · ${decimal(since)} h desde a última (a cada ${decimal(task.everyHours)} h)`,
+      action: 'Ver impressoras', target: { type: 'page', page: 'printers' } });
   }
 
   const estimated = data.sales.filter(sale => sale.estimated && sale.orderId).length;

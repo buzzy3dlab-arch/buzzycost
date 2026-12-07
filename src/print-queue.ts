@@ -1,10 +1,15 @@
 import type { Data, Order } from './data';
+import { itemOrder } from './orders';
 import { addDays } from './proposals';
 
 export const DEFAULT_PRINT_HOURS_PER_DAY = 16;
 
 /** Printing minutes for the ordered quantity, from the profit review or the quote. */
-export function orderPrintMinutes(order: Order, data: Data) {
+export function orderPrintMinutes(order: Order, data: Data): number | null {
+  if (order.items?.length) {
+    const parts = order.items.map(item => orderPrintMinutes(itemOrder(order, item), data));
+    return parts.every(part => part === null) ? null : parts.reduce<number>((total, part) => total + (part ?? 0), 0);
+  }
   if (order.profitReview && order.profitReview.units === order.units) return order.profitReview.inputs.minutes;
   const product = order.productId ? data.products.find(item => item.id === order.productId) : undefined;
   const plan = order.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined);

@@ -2,7 +2,7 @@ import { fitImage, loadPdfBrand, pdfText } from './catalog-publication';
 import type { Proposal } from './data';
 import { displayDate, money } from './format';
 import type { ReadCatalogPhotos } from './photos';
-import { proposalNumber, proposalTotal } from './proposals';
+import { proposalNumber, proposalSubtotal, proposalTotal } from './proposals';
 
 export async function createProposalPdf(proposal: Proposal, readPhotos: ReadCatalogPhotos, signal: AbortSignal) {
   const { productId } = proposal;
@@ -51,7 +51,7 @@ export async function createProposalPdf(proposal: Proposal, readPhotos: ReadCata
   doc.text(customer, 16, 66);
   const itemTop = 80 + (customer.length - 1) * 5;
   let photoIncluded = false;
-  if (photo) {
+  if (photo && !proposal.items?.length) {
     try {
       const image = doc.getImageProperties(photo);
       doc.addImage(photo, 'JPEG', ...fitImage(image.width, image.height, 133, itemTop, 61, 53), 'product', 'FAST');
@@ -61,6 +61,43 @@ export async function createProposalPdf(proposal: Proposal, readPhotos: ReadCata
     }
   }
 
+  let bottom: number;
+  if (proposal.items?.length) {
+    label('PEÇAS SOB ENCOMENDA', 16, itemTop + 5);
+    label('QTD.', 150, itemTop + 5);
+    doc.text('VALOR', 194, itemTop + 5, { align: 'right' });
+    let y = itemTop + 13;
+    for (const item of proposal.items) {
+      if (y > 215) {
+        label(`+ ${proposal.items.length - proposal.items.indexOf(item)} peça(s) no total abaixo`, 16, y);
+        y += 7;
+        break;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor('#151515');
+      const lines: string[] = doc.splitTextToSize(pdfText(item.name) || 'Peça', 128);
+      doc.text(lines.slice(0, 2), 16, y);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`${item.units}`, 150, y);
+      doc.text(pdfText(money(Math.round(item.unitPrice * 100) * item.units / 100)), 194, y, { align: 'right' });
+      y += Math.min(lines.length, 2) * 5 + 3;
+      doc.setDrawColor('#ece9e6');
+      doc.line(16, y - 3, 194, y - 3);
+    }
+    const subtotal = proposalSubtotal(proposal);
+    const discount = Math.round((subtotal - proposalTotal(proposal)) * 100) / 100;
+    if (discount > 0) {
+      label('SUBTOTAL', 16, y + 2);
+      doc.text(pdfText(money(subtotal)), 194, y + 2, { align: 'right' });
+      label('DESCONTO', 16, y + 8);
+      doc.text(pdfText(`− ${money(discount)}`), 194, y + 8, { align: 'right' });
+      y += 12;
+    }
+    bottom = y + 2;
+  } else bottom = singleItem();
+
+  function singleItem() {
   label('PEÇA SOB ENCOMENDA', 16, itemTop + 5);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor('#151515');
@@ -78,7 +115,8 @@ export async function createProposalPdf(proposal: Proposal, readPhotos: ReadCata
   label('QUANTIDADE', 16, detailsTop);
   value(`${proposal.units} un.`, 16, detailsTop + 7);
 
-  let bottom = Math.max(detailsTop + 15, photoIncluded ? itemTop + 58 : 0);
+  return Math.max(detailsTop + 15, photoIncluded ? itemTop + 58 : 0);
+  }
   if (proposal.description) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);

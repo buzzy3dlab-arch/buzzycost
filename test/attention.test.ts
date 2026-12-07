@@ -33,8 +33,8 @@ test('reserva os insumos pela ordem dos prazos e aponta quem fica sem estoque', 
   const current = data();
   const shortages = supplyShortages(current);
   assert.equal(shortages.has('a'), false);
-  assert.deepEqual(shortages.get('b'), [{ supplyId: 'ring', name: 'Argola', missing: 2 }]);
-  assert.deepEqual(orderSupplyShortage(order('d', { units: 12 }), current), [{ supplyId: 'ring', name: 'Argola', missing: 2 }]);
+  assert.deepEqual(shortages.get('b'), [{ supplyId: 'ring', name: 'Argola', missing: 2, unit: 'un.' }]);
+  assert.deepEqual(orderSupplyShortage(order('d', { units: 12 }), current), [{ supplyId: 'ring', name: 'Argola', missing: 2, unit: 'un.' }]);
 });
 
 test('lista as pendências por urgência e conta as que aparecem no menu', () => {

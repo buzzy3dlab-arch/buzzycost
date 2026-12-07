@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, MessageCircle, Package, Share2, User } from 'lucide-react';
-import type { Data, Proposal } from '../data';
+import type { Data, Proposal, ProposalItem } from '../data';
 import { decimal, displayDate, download, money, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { createProposalPdf } from '../proposal-pdf';
@@ -27,7 +27,7 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   const [dueDate, setDueDate] = useState(() => proposalDates(data.settings, createdOn).dueDate);
   const [validUntil, setValidUntil] = useState(() => proposalDates(data.settings, createdOn).validUntil);
   const [error, setError] = useState('');
-  const { pricing, ...reference } = seed;
+  const { pricing, customer: seedCustomer, ...reference } = seed;
   const suggestedTotal = proposalTotal(reference);
   const [agreed, setAgreed] = useState(() => suggestedTotal.toFixed(2));
   const price = evaluateProposalPrice(agreed, pricing);
@@ -53,12 +53,14 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   }
 
   return <CatalogDialog title="Gerar orçamento" onClose={onClose}>
-    <p>{seed.units} un. · Valor de referência <strong>{money(suggestedTotal)}</strong></p>
-    {!seed.productId && <p>Para usar a foto da peça no PDF, gere o orçamento a partir do Catálogo.</p>}
+    {seed.items ? <ProposalItemsList items={seed.items} /> : <p>{seed.units} un. · Valor de referência <strong>{money(suggestedTotal)}</strong></p>}
+    {seed.items && <p>Soma das peças <strong>{money(suggestedTotal)}</strong>. Para dar desconto, mude o valor final.</p>}
+    {!seed.productId && !seed.items && <p>Para usar a foto da peça no PDF, gere o orçamento a partir do Catálogo.</p>}
     <form className="proposal-form" onSubmit={submitData(saveProposal)}>
-      <Field label="Nome do cliente" name="customer" maxLength={160} required list="proposal-customers" autoComplete="off" />
+      <Field label="Nome do cliente" name="customer" maxLength={160} required list="proposal-customers" autoComplete="off"
+        defaultValue={seedCustomer} />
       <CustomerOptions id="proposal-customers" data={data} />
-      <Field label="Peça" name="name" maxLength={160} defaultValue={seed.name} required />
+      <Field label={seed.items ? 'Título do orçamento' : 'Peça'} name="name" maxLength={160} defaultValue={seed.name} required />
       <Numeric label="Valor final do orçamento (R$)" name="total" max={1e12} step={0.01} value={agreed}
         onChange={event => setAgreed(event.target.value)} />
       {price && <div className="proposal-price-preview" aria-live="polite">
@@ -139,11 +141,11 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
     const expired = proposal.validUntil < today();
     if (!window.confirm(expired
       ? 'A validade deste orçamento encerrou. O cliente confirmou as mesmas condições e o prazo de entrega?'
-      : 'O cliente aprovou este orçamento? A encomenda será criada em A produzir.')) return;
+      : 'O cliente aprovou este orçamento? A encomenda será criada no quadro de Encomendas.')) return;
     const next = approveProposal(data, proposal.id, crypto.randomUUID(), new Date().toISOString());
     if (!next) return;
     setApprovalFailed(false);
-    if (!await save(next, 'Aprovação registrada. Encomenda criada em A produzir.')) setApprovalFailed(true);
+    if (!await save(next, 'Aprovação registrada. Encomenda criada.')) setApprovalFailed(true);
   }
 
   return <CatalogDialog title={`Orçamento ${number}`} onClose={onClose}>
@@ -156,6 +158,7 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
       </div>
     </div>
     <Tag neutral={Boolean(proposal.orderId)}>{proposalStatus(proposal, today())}</Tag>
+    {proposal.items && <ProposalItemsList items={proposal.items} />}
     <dl>
       <div><dt>Quantidade</dt><dd>{proposal.units} un.</dd></div>
       <div><dt>Valor total</dt><dd>{money(proposalTotal(proposal))}</dd></div>
@@ -188,6 +191,12 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
         : <Button variant="primary" disabled={busy} onClick={() => void approve()}><Check aria-hidden="true" /> Registrar aprovação</Button>}
     </div>
   </CatalogDialog>;
+}
+
+function ProposalItemsList({ items }: { items: ProposalItem[] }) {
+  return <ul className="order-items proposal-items">{items.map(item => <li key={item.id}>
+    <span>{item.units}× {item.name}</span><small>{money(Math.round(item.unitPrice * 100) * item.units / 100)}</small>
+  </li>)}</ul>;
 }
 
 function ReloadProposal({ reload }: { reload: () => void }) {
