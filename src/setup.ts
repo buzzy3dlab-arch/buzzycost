@@ -1,7 +1,7 @@
 import type { Data } from './data';
 
 export type SetupPage = 'printers' | 'channels' | 'settings';
-export type SetupStep = { id: string; title: string; detail: string; done: boolean; page?: SetupPage; action?: string };
+type SetupStep = { id: string; title: string; detail: string; done: boolean; page?: SetupPage; action?: string };
 
 /** What a new account still needs before the prices can be trusted, in the order to do it. */
 export function setupSteps(data: Data): SetupStep[] {

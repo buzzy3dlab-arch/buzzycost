@@ -4,7 +4,7 @@ type Settings = Data['settings'];
 import { displayDate, money } from './format';
 import { DEFAULT_DEPOSIT_PERCENT, orderPayment, type OrderStage } from './orders';
 
-export type MessageTemplate = { id: string; name: string; text: string };
+type MessageTemplate = { id: string; name: string; text: string };
 
 export const depositAmount = (total: number, percent = DEFAULT_DEPOSIT_PERCENT) => Math.round(total * percent) / 100;
 

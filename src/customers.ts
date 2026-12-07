@@ -62,8 +62,3 @@ export function whatsappNumber(phone?: string) {
 export function whatsappLink(message: string, phone?: string) {
   return `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(message)}`;
 }
-
-export function orderReadyMessage(order: { name: string; customer?: string; units: number }) {
-  const greeting = order.customer ? `Olá, ${order.customer}!` : 'Olá!';
-  return `${greeting} Sua encomenda de ${order.name} (${order.units} un.) está pronta na Buzzy 3D Lab. Vamos combinar a entrega?`;
-}

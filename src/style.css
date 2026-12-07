@@ -139,15 +139,12 @@ input[type="color"] { padding: .25rem; }
   .metric small { font-size: .7rem; }
 }
 
-.period-filter { align-items: end; margin-bottom: 1rem; }
-.period-filter > label { min-width: min(10rem, 100%); }
 .dashboard-overview { margin-bottom: 1rem; }
 .chart { margin-top: 1rem; min-width: 0; }
 .reload-button { margin-bottom: .85rem; }
 .skip-link { position: fixed; z-index: 2; left: 1rem; top: .5rem; transform: translateY(-150%); background: var(--accent); color: var(--ink); border-radius: .4rem; padding: .65rem; }
 .skip-link:focus-visible { transform: translateY(0); }
 @media (max-width: 470px) {
-  .period-filter > label { flex: 1 1 8rem; }
 }
 
 /* Safe areas apply in both Safari and the installed web app. */
@@ -602,7 +599,6 @@ button.danger:hover { background: #3a2521; }
 .chip svg { width: .8rem; height: .8rem; }
 .order-checklist { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 .order-checklist small { width: 100%; color: var(--muted); font-size: .74rem; }
-.order-payment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
 .payment-status { border-radius: .32rem; padding: .13rem .45rem; font-size: .74rem; background: #3a2521; color: #ffb6a9; }
 .payment-status[data-status="partial"] { background: var(--accent-panel); color: var(--accent-text); }
 .payment-status[data-status="paid"] { background: #1f3326; color: #b9d8c5; }
@@ -633,18 +629,8 @@ button.danger:hover { background: #3a2521; }
   .next-prints li { grid-template-columns: auto minmax(0, 1fr); }
   .next-prints li > button:last-child { grid-column: 1 / -1; grid-row: auto; min-height: 44px; }
   .chip { min-height: 2.3rem; }
-  .order-payment button, .order-actions .button, .order-actions button { min-height: 44px; }
+  .order-actions .button, .order-actions button { min-height: 44px; }
 }
-.quick-quote {
-  display: grid; gap: .5rem; margin: .8rem 0 0; padding: .7rem .8rem .8rem; min-width: 0;
-  border: 1px solid var(--accent-line); border-radius: .7rem; background: #261c16;
-}
-.quick-quote legend { padding: 0 .35rem; font-weight: 650; color: var(--accent-text); }
-.quick-quote-row { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
-.quick-quote-row label { flex: 1 1 12rem; min-width: 0; }
-.quick-quote small { color: var(--muted); font-size: .8rem; line-height: 1.45; }
-.quick-quote .quote-saved { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-@media (max-width: 700px) { .quick-quote-row button { width: 100%; min-height: 44px; } }
 
 /* Ações da cotação: enviar, criar encomenda, salvar */
 .quote-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }

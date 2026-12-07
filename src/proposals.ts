@@ -19,7 +19,7 @@ export type ProposalSeed = Pick<Proposal, 'productId' | 'name' | 'units' | 'unit
 const itemSubtotal = (item: Pick<ProposalItem, 'unitPrice' | 'units'>) => Math.round(item.unitPrice * 100) * item.units / 100;
 
 /** The pieces of a proposal; a single-piece proposal is its own only item. */
-export function proposalItems(proposal: Pick<Proposal, 'id' | 'productId' | 'name' | 'units' | 'unitPrice' | 'productionPlan' | 'items'>): ProposalItem[] {
+function proposalItems(proposal: Pick<Proposal, 'id' | 'productId' | 'name' | 'units' | 'unitPrice' | 'productionPlan' | 'items'>): ProposalItem[] {
   if (proposal.items?.length) return proposal.items;
   return [{ id: proposal.id, productId: proposal.productId, name: proposal.name, units: proposal.units,
     unitPrice: proposal.unitPrice, productionPlan: proposal.productionPlan }];

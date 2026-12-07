@@ -7,7 +7,7 @@ import { hourlyRanking, openOrders, topSellers } from '../src/finance.ts';
 import { syncOrders } from '../src/order-sync.ts';
 import { printQueue } from '../src/print-queue.ts';
 import { nextProposalNumber, proposalFollowUp, proposalNumber } from '../src/proposals.ts';
-import { orderSupplyNeeds, supplyRunningLow, supplyShoppingList, supplyStock } from '../src/supplies.ts';
+import { orderStockNeeds, supplyRunningLow, supplyShoppingList, supplyStock } from '../src/supplies.ts';
 
 const day = '2026-12-05';
 const inputs: QuoteInputs = {
@@ -75,9 +75,9 @@ test('usa o consumo real da conferência de lucro para a baixa', () => {
     units: 4, printer: initial().printers[0], energy: 1, rate: { name: 'Venda direta', fee: 0, fixed: 0, confirmed: true },
     inputs: { ...inputs, supplies: [{ ...inputs.supplies![1], quantity: 3 }] }
   };
-  const needs = orderSupplyNeeds({ ...order, profitReview: review });
+  const needs = orderStockNeeds({ ...order, profitReview: review }, []);
   assert.deepEqual([...needs], [['bag', 3]]);
-  assert.deepEqual([...orderSupplyNeeds(order)], [['ring', 8], ['bag', 2]]);
+  assert.deepEqual([...orderStockNeeds(order, [])], [['ring', 8], ['bag', 2]]);
 });
 
 test('registra a venda ao entregar, atualiza ao editar e remove ao desfazer a entrega', () => {

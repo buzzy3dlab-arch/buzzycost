@@ -91,9 +91,6 @@ const proposal = z.object({
   number: z.optional(z.int().check(z.gte(1), z.lte(999_999)))
 }).check(z.refine(item => (item.total ?? item.unitPrice * item.units) <= 1e12 &&
   item.issuedOn <= item.validUntil && item.validUntil <= item.dueDate));
-const movement = z.object({ id: text, filamentId: text, filamentName: text, date,
-  grams: z.number().check(z.positive(), z.lte(1e9), z.refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-5)),
-  direction: z.enum(['in', 'out']), note: text });
 
 function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
   return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
@@ -145,7 +142,7 @@ const schema = z.object({
     setupDismissed: z.optional(z.boolean()),
     marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
-  products: records(product), sales: records(sale), stock: z._default(records(movement), []),
+  products: records(product), sales: records(sale),
   orders: z._default(records(order), []), proposals: z._default(records(proposal), []),
   supplies: z._default(records(supply), []),
   customers: z._default(records(customer), []),
@@ -154,7 +151,6 @@ const schema = z.object({
 
 export type Data = z.infer<typeof schema>;
 export type Printer = z.infer<typeof printer>;
-export type Filament = z.infer<typeof filament>;
 export type Channel = z.infer<typeof channel>;
 export type Product = z.infer<typeof product>;
 export type QuoteInputs = z.infer<typeof quoteInputs>;
@@ -166,13 +162,11 @@ export type SupplyPurchase = z.infer<typeof supplyPurchase>;
 export type SupplyUsage = z.infer<typeof supplyUsage>;
 export type OrderPayment = z.infer<typeof orderPayment>;
 export type OrderProfitReview = z.infer<typeof orderProfitReview>;
-export type SupplyConsumption = z.infer<typeof supplyConsumption>;
 export type Customer = z.infer<typeof customer>;
 export type Expense = z.infer<typeof expense>;
 export type OrderItem = z.infer<typeof orderItem>;
 export type ProposalItem = z.infer<typeof proposalItem>;
 export type MaintenanceTask = z.infer<typeof maintenanceTask>;
-export type Movement = z.infer<typeof movement>;
 export type Profile = z.infer<typeof profile>;
 
 export const initial = (): Data => ({
@@ -183,7 +177,6 @@ export const initial = (): Data => ({
   channels: [{ id: 'direct', name: 'Venda direta', fee: 0, fixed: 0, confirmed: false }],
   products: [],
   sales: [],
-  stock: [],
   orders: [],
   proposals: [],
   supplies: [],
@@ -191,26 +184,9 @@ export const initial = (): Data => ({
   expenses: []
 });
 
-export function stockBalances(movements: Movement[]) {
-  // Represent grams in hundredths to avoid negative balances caused by binary decimals.
-  const balances = new Map<string, number>();
-  const chronological = movements.every((item, i) => i === 0 || movements[i - 1].date <= item.date)
-    ? movements : [...movements].sort((a, b) => a.date.localeCompare(b.date));
-  for (const item of chronological) {
-    const delta = Math.round(item.grams * 100) * (item.direction === 'in' ? 1 : -1);
-    const balance = (balances.get(item.filamentId) ?? 0) + delta;
-    if (!Number.isSafeInteger(balance) || balance < 0) {
-      throw new Error('O movimento deixaria o saldo de filamento negativo ou fora do limite.');
-    }
-    balances.set(item.filamentId, balance);
-  }
-  return new Map([...balances].map(([id, value]) => [id, value / 100]));
-}
-
 export function parseData(value: unknown): Data {
   const parsed = z.safeParse(schema, value);
   if (!parsed.success) throw new Error('Dados inválidos ou incompatíveis. Confira os campos preenchidos.');
-  stockBalances(parsed.data.stock);
   const data = parsed.data;
   if (!data.settings.marginVersion) {
     data.settings = { ...data.settings, target: Math.max(data.settings.target, DEFAULT_MARGIN), marginVersion: 1 };

@@ -17,7 +17,7 @@ export function orderPrintMinutes(order: Order, data: Data): number | null {
   return Math.round(plan.inputs.minutes * order.units / plan.units);
 }
 
-export type QueueEntry = { minutes: number | null; finishOn: string | null; late: boolean };
+type QueueEntry = { minutes: number | null; finishOn: string | null; late: boolean };
 
 /**
  * Estimates when each open order finishes if the printers work through them by due date.

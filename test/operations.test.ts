@@ -1,30 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initial, parseData, stockBalances, type Movement, type Sale } from '../src/data.ts';
+import { initial, parseData, type Sale } from '../src/data.ts';
 import { monthlySales, summarizeSales } from '../src/finance.ts';
 
-test('carrega um backup anterior sem estoque e conserva os registros existentes', () => {
-  const { stock: _unused, ...legacy } = initial();
+test('carrega um backup anterior com o estoque antigo de filamento e conserva os registros existentes', () => {
   const products = [{
     id: 'piece', name: 'Suporte', channel: 'Direta', units: 4, cost: 25, price: 15,
     fees: 4, estimated: true, date: '2026-11-29'
   }];
-  const data = parseData({ ...legacy, products });
-  assert.deepEqual(data.stock, []);
+  const stock = [{ id: 'out', filamentId: 'pla', filamentName: 'PLA', date: '2026-11-15', grams: 10, direction: 'out', note: 'Antigo' }];
+  const data = parseData({ ...initial(), stock, products });
+  assert.equal('stock' in data, false);
   assert.deepEqual(data.products, [{ ...products[0], taxPending: true }]);
-  assert.deepEqual(data.printers, legacy.printers);
-});
-
-test('usa a precisão de centésimos de grama e impede origem de saldo negativo', () => {
-  const base = { filamentId: 'pla', filamentName: 'PLA', date: '2026-11-15', note: 'Registro de teste' };
-  const movements: Movement[] = [
-    { ...base, id: 'one', grams: 0.30, direction: 'in' },
-    { ...base, id: 'two', grams: 0.1, direction: 'out' },
-    { ...base, id: 'three', grams: 0.2, direction: 'out' }
-  ];
-  assert.equal(stockBalances(movements).get('pla'), 0);
-  assert.throws(() => stockBalances([...movements, { ...base, id: 'four', grams: 0.01, direction: 'out' }]), /saldo/);
-  assert.throws(() => stockBalances([{ ...movements[0], date: '2026-11-16' }, movements[1]]), /saldo/);
+  assert.deepEqual(data.printers, initial().printers);
 });
 
 test('agrupa receitas e lucros com as respectivas taxas em ordem cronológica', () => {

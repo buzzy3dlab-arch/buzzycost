@@ -1,4 +1,4 @@
-export const PHOTO_MAX_BYTES = 200_000;
+const PHOTO_MAX_BYTES = 200_000;
 
 export type Photos = {
   read: (productId: string) => Promise<string | null>;

@@ -49,7 +49,7 @@ export const checklistSteps = [
   { id: 'finished', name: 'Acabamento' },
   { id: 'packed', name: 'Embalado' }
 ] as const;
-export type ChecklistStep = typeof checklistSteps[number]['id'];
+type ChecklistStep = typeof checklistSteps[number]['id'];
 
 export function toggleChecklist(order: Order, step: ChecklistStep, updatedAt: string): Order {
   const checklist = { ...order.checklist, [step]: !order.checklist?.[step] };

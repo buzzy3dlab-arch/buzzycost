@@ -81,9 +81,10 @@ export async function createProposalPdf(proposal: Proposal, readPhotos: ReadCata
       doc.setFont('helvetica', 'normal');
       doc.text(`${item.units}`, 150, y);
       doc.text(pdfText(money(Math.round(item.unitPrice * 100) * item.units / 100)), 194, y, { align: 'right' });
-      y += Math.min(lines.length, 2) * 5 + 3;
+      const rule = y + (Math.min(lines.length, 2) - 1) * 5 + 2.5;
       doc.setDrawColor('#ece9e6');
-      doc.line(16, y - 3, 194, y - 3);
+      doc.line(16, rule, 194, rule);
+      y = rule + 6.5;
     }
     const subtotal = proposalSubtotal(proposal);
     const discount = Math.round((subtotal - proposalTotal(proposal)) * 100) / 100;

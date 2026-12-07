@@ -21,7 +21,7 @@ const labels = {
   channels: { title: 'Canais de venda', description: 'Configure a Nuvemshop, a venda direta e outros canais.', add: 'Novo canal',
     columns: ['Canal', 'Taxa percentual', 'Taxa por lote', 'Status', 'Ações'] }
 };
-export type RegistryKey = keyof typeof labels;
+type RegistryKey = keyof typeof labels;
 
 export function Registry({ kind, data, busy, save }: {
   kind: RegistryKey; data: Data; busy: boolean; save: Save;
@@ -29,6 +29,7 @@ export function Registry({ kind, data, busy, save }: {
   const [editing, setEditing] = useState<string | null>(null);
   const [caring, setCaring] = useState<string | null>(null);
   const caredPrinter = data.printers.find(item => item.id === caring);
+  const careDue = new Set(kind === 'printers' ? dueMaintenance(data).map(entry => entry.printer.id) : []);
   const channels: Channel[] = data.channels.some(item => item.id === 'direct') ? data.channels : [defaultDirect, ...data.channels];
   const items = kind === 'printers' ? data.printers : channels;
   const selected = items.find(item => item.id === editing);
@@ -65,7 +66,7 @@ export function Registry({ kind, data, busy, save }: {
     const values = 'watts' in item
       ? [name, money(item.price), `${decimal(item.watts)} W`, `${decimal(item.life)} h`, <span className="printer-hours">
         {decimal(printedHours(data, item))} h
-        {dueMaintenance(data).some(entry => entry.printer.id === item.id) && <Tag>Manutenção</Tag>}</span>,
+        {careDue.has(item.id) && <Tag>Manutenção</Tag>}</span>,
         <Tag neutral={!item.estimated}>{item.estimated ? 'Estimativa' : 'Informado'}</Tag>]
       : [name, `${decimal(item.fee)}%`, money(item.fixed),
         <Tag neutral={item.confirmed}>{item.confirmed ? 'Confirmada' : 'Não confirmada'}</Tag>];
