@@ -1,31 +1,56 @@
 'use client';
 
 import { useState } from 'react';
-import { Archive, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, Copy, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import type { Data, Supply, SupplyPurchase } from '../data';
 import { displayDate, money, number, searchKey, text, today } from '../format';
-import { canDeletePurchase, deletePurchase, isFilament, latestSupplyPurchase, supplyUnit, supplyReferences, maxSupplyQuantity, maxSupplyStock, supplyPurchaseUnitCost, supplyRunningLow, supplyShoppingList,
-  supplyStock, supplyUnitMoney } from '../supplies';
+import { canDeletePurchase, deletePurchase, filamentSummary, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
+  rollWeight, supplyPurchaseUnitCost, supplyReferences, supplyRunningLow, supplyShoppingList, supplyStock, supplyUnit,
+  supplyUnitMoney } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
+import { CardTools, FilamentForm, RollCard, WeighForm, type FilamentValues } from './filaments';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
-import { Field, Numeric, Select, Submit, submitData } from './ui/form';
-import { filamentNames, filamentTypes, type FilamentType } from '../catalog';
+import { Field, Numeric, Submit, submitData } from './ui/form';
 
+type Tab = 'filament' | 'other';
 type Editor = { mode: 'new'; filament?: boolean } | { mode: 'history' | 'buy' | 'rename' | 'count'; id: string; purchaseId?: string };
 const stockUnits = new Intl.NumberFormat('pt-BR').format;
+const kilos = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format;
+/** What to buy: whole rolls for filament, units for the rest. */
+function toBuy(supply: Supply, missing: number) {
+  if (!isFilament(supply)) return `${stockUnits(missing)} un.`;
+  const rolls = Math.max(1, Math.ceil(missing / rollWeight(supply)));
+  return rolls === 1 ? '1 rolo' : `${rolls} rolos`;
+}
 
 export function Supplies({ data, busy, save, reload }: { data: Data; busy: boolean; save: Save; reload?: () => void }) {
+  const filaments = data.supplies.filter(isFilament);
+  const others = data.supplies.filter(item => !isFilament(item));
+  const [tab, setTab] = useState<Tab>(() => (!filaments.length && others.length) ||
+    (others.some(supplyRunningLow) && !filaments.some(supplyRunningLow)) ? 'other' : 'filament');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
   const [listCopied, setListCopied] = useState('');
-  const shopping = supplyShoppingList(data.supplies);
-  const pending = data.supplies.filter(item => !item.archived && !item.stockCounts?.length);
-  const shown = onlyPending ? pending : data.supplies;
+  const shopping = supplyShoppingList(data.supplies).filter(({ supply }) => isFilament(supply) === (tab === 'filament'));
+  const summary = filamentSummary(data.supplies);
+  const list = tab === 'filament' ? filaments : others;
+  const active = list.filter(item => !item.archived);
+  const archived = list.filter(item => item.archived);
+  const pending = active.filter(item => !item.stockCounts?.length);
+  const shown = tab === 'other' && onlyPending ? pending : active;
+  const lowCount = (items: Supply[]) => items.filter(supplyRunningLow).length;
   const selected = editor?.mode !== 'new' && editor ? data.supplies.find(item => item.id === editor.id) : undefined;
   const purchase = editor?.mode === 'buy' ? selected?.purchases.find(entry => entry.id === editor.purchaseId) : undefined;
   const close = () => setEditor(null);
+  const open = (mode: 'history' | 'buy' | 'rename' | 'count', item: Supply) => setEditor({ mode, id: item.id });
+
+  const change = (item: Supply, message: string) => save({
+    ...data, supplies: data.supplies.some(supply => supply.id === item.id)
+      ? data.supplies.map(supply => supply.id === item.id ? item : supply)
+      : [...data.supplies, item]
+  }, message);
 
   async function archive(item: Supply) {
     if (await change({ ...item, archived: !item.archived }, item.archived ? 'Insumo reativado.' : 'Insumo arquivado.')) close();
@@ -47,103 +72,119 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     if (!window.confirm('Excluir esta compra? O estoque e o custo de referência serão recalculados.')) return;
     if (await change(deletePurchase(item, purchaseId), 'Compra excluída.')) setEditor({ mode: 'history', id: item.id });
   }
-  const change = (item: Supply, message: string) => save({
-    ...data, supplies: data.supplies.some(supply => supply.id === item.id)
-      ? data.supplies.map(supply => supply.id === item.id ? item : supply)
-      : [...data.supplies, item]
-  }, message);
+
+  const nameTaken = (name: string, id?: string) => data.supplies.some(item => item.id !== id && searchKey(item.name) === searchKey(name));
+
+  async function saveFilament({ item, message }: FilamentValues) {
+    if (busy) return '';
+    if (nameTaken(item.name, item.id)) return 'Já existe um insumo com esse nome.';
+    return await change(item, message) ? '' : 'Não foi possível salvar o filamento.';
+  }
 
   function onSave(values: FormData) {
     if (busy || !editor || editor.mode === 'history' || editor.mode === 'count') return Promise.resolve('');
     const name = editor.mode === 'buy' ? selected?.name : text(values, 'name');
     if (!name) return Promise.resolve('Informe o nome do insumo.');
-    if (editor.mode !== 'buy' && data.supplies.some(item => item.id !== selected?.id && searchKey(item.name) === searchKey(name))) {
-      return Promise.resolve('Já existe um insumo com esse nome.');
-    }
-    const type = text(values, 'filamentType') as FilamentType | '';
-    const item: Supply = selected ?? { id: crypto.randomUUID(), name, purchases: [],
-      ...(editor.mode === 'new' && editor.filament ? { filamentType: type || 'pla', minimum: 300 } : {}) };
+    if (editor.mode !== 'buy' && nameTaken(name, selected?.id)) return Promise.resolve('Já existe um insumo com esse nome.');
+    const item: Supply = selected ?? { id: crypto.randomUUID(), name, purchases: [] };
     const minimum = text(values, 'minimum');
-    if (editor.mode === 'rename') return change({ ...item, name, minimum: minimum === '' ? undefined : Number(minimum),
-      ...(item.filamentType && type ? { filamentType: type } : {}) }, 'Insumo atualizado.')
+    if (editor.mode === 'rename') return change({ ...item, name, minimum: minimum === '' ? undefined : Number(minimum) }, 'Insumo atualizado.')
       .then(saved => saved ? '' : 'Não foi possível salvar o insumo.');
     const date = text(values, 'date');
     const count = item.stockCounts?.at(-1);
+    const rolls = values.has('rolls') ? number(values, 'rolls') : 0;
     const entry: SupplyPurchase = {
       id: purchase?.id ?? crypto.randomUUID(), date,
       includedInCountId: count?.date === date ? (values.has('includedInCount') ? count.id : undefined) : purchase?.includedInCountId,
-      total: number(values, 'total'), quantity: number(values, 'quantity')
+      total: rolls ? Math.round(rolls * number(values, 'rollPrice') * 100) / 100 : number(values, 'total'),
+      quantity: rolls ? rolls * number(values, 'rollWeight') : number(values, 'quantity')
     };
     const purchases = purchase ? item.purchases.map(record => record.id === purchase.id ? entry : record) : [...item.purchases, entry];
-    return change({ ...item, purchases }, purchase ? 'Compra atualizada.' : 'Compra registrada.')
+    return change({ ...item, purchases, ...(rolls ? { rollWeight: number(values, 'rollWeight') } : {}) },
+      purchase ? 'Compra atualizada.' : rolls ? `${rolls === 1 ? 'Rolo registrado' : `${rolls} rolos registrados`}.` : 'Compra registrada.')
       .then(saved => saved ? '' : 'Não foi possível salvar a compra.');
   }
 
+  const saveCount = (item: Supply, quantity: number, note?: string, extra: Partial<Supply> = {}) => change({
+    ...item, ...extra, stockCounts: [...(item.stockCounts ?? []), {
+      id: crypto.randomUUID(), date: today(), quantity, previousQuantity: Math.max(0, supplyStock(item).quantity),
+      purchaseCount: item.purchases.length, consumptionCount: item.consumptions?.length ?? 0, note
+    }]
+  }, isFilament(item) ? 'Peso salvo. Estoque atualizado.' : 'Contagem salva. Estoque atualizado.');
+
+  const cards = (items: Supply[]) => items.map(item => isFilament(item)
+    ? <RollCard key={item.id} supply={item} busy={busy} onWeigh={() => open('count', item)} onBuy={() => open('buy', item)}
+      onEdit={() => open('rename', item)} onHistory={() => open('history', item)} />
+    : <SupplyCard key={item.id} supply={item} busy={busy} onCount={() => open('count', item)} onBuy={() => open('buy', item)}
+      onEdit={() => open('rename', item)} onHistory={() => open('history', item)} />);
+
   return <>
-    <PageTitle title="Insumos">
-      <div className="row">
-        <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new', filament: true })}><Plus aria-hidden="true" /> Novo filamento</Button>
-        <Button disabled={busy} onClick={() => setEditor({ mode: 'new' })}><Plus aria-hidden="true" /> Novo insumo</Button>
-      </div>
+    <PageTitle title="Insumos" description="Filamentos em gramas e os demais insumos por unidade, com lista de compras.">
+      <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new', filament: tab === 'filament' })}>
+        <Plus aria-hidden="true" /> {tab === 'filament' ? 'Novo filamento' : 'Novo insumo'}</Button>
     </PageTitle>
+    <div className="supply-tabs" role="tablist" aria-label="Tipo de insumo">
+      {([['filament', 'Filamentos', filaments], ['other', 'Outros insumos', others]] as const).map(([id, label, items]) =>
+        <button key={id} type="button" role="tab" id={`supply-tab-${id}`} aria-controls="supply-tab-panel" aria-selected={tab === id}
+          onClick={() => { setTab(id); setOnlyPending(false); }}>
+          {label} <span className="supply-tab-count">{items.filter(item => !item.archived).length}</span>
+          {lowCount(items) > 0 && <span className="supply-tab-low" title={`${lowCount(items)} acabando`}>
+            <span className="sr-only">, {lowCount(items)} acabando</span></span>}
+        </button>)}
+    </div>
     {shopping.length > 0 && <section className="panel supplies-shopping" aria-label="Lista de compras">
       <h2>Lista de compras</h2>
       <ul>{shopping.map(({ supply, quantity, missing }) => <li key={supply.id}>
         <strong>{supply.name}</strong> · {stockUnits(quantity)} {supplyUnit(supply)} em estoque
-        {supply.minimum !== undefined && <> (mínimo {stockUnits(supply.minimum)} {supplyUnit(supply)})</>} · comprar cerca de {stockUnits(missing)} {supplyUnit(supply)}
+        {supply.minimum !== undefined && <> (mínimo {stockUnits(supply.minimum)} {supplyUnit(supply)})</>} · comprar {toBuy(supply, missing)}
       </li>)}</ul>
       <div className="row">
         <Button size="small" onClick={() => {
           const content = ['Lista de compras · Buzzy 3D Lab',
-            ...shopping.map(({ supply, missing }) => `- ${supply.name}: ${missing} ${supplyUnit(supply)}`)].join('\n');
+            ...shopping.map(({ supply, missing }) => `- ${supply.name}: ${toBuy(supply, missing)}`)].join('\n');
           void navigator.clipboard.writeText(content).then(() => setListCopied('Lista copiada.'),
             () => setListCopied('Não foi possível copiar. Selecione o texto da lista.'));
         }}><Copy aria-hidden="true" /> Copiar lista</Button>
         <span role="status">{listCopied}</span>
       </div>
     </section>}
-    <section className="panel supplies-panel" aria-label="Cadastro de insumos">
-      {data.supplies.length > 0 && <label className="check">
-        <input type="checkbox" checked={onlyPending} onChange={event => setOnlyPending(event.target.checked)} />
-        Mostrar só os sem contagem física ({pending.length})
-      </label>}
-      <Table cardsOnMobile columns={['Insumo', 'Em estoque', 'Custo unitário', 'Ações']}
-        items={shown} filter={String(onlyPending)}
-        empty={onlyPending ? 'Todos os insumos ativos têm uma contagem física.' : 'Cadastre sua primeira compra de insumos para usar na Calculadora.'}
-        cells={item => {
-          const latest = latestSupplyPurchase(item);
-          const stock = supplyStock(item);
-          return [
-            <div className="proposal-identity"><strong>{item.name}</strong>
-              {item.filamentType && <Tag neutral>Filamento {filamentNames[item.filamentType]}</Tag>}{item.archived && <Tag neutral>Arquivado</Tag>}
-              {supplyRunningLow(item) && <Tag>Estoque baixo</Tag>}</div>,
-            <div className="proposal-identity supply-stock-quantity">
-              <strong>{stockUnits(stock.quantity)} {supplyUnit(item)}</strong>
-              <small>{stock.count ? `Última contagem em ${displayDate(stock.count.date)}` : 'Saldo estimado pelas compras, encomendas e vendas'}</small>
-            </div>,
-            <div className="proposal-identity"><strong>{latest ? isFilament(item) ? `${money(supplyPurchaseUnitCost(latest) * 1000)}/kg`
-              : supplyUnitMoney(supplyPurchaseUnitCost(latest)) : '—'}</strong>
-              <small>{latest ? `Compra de ${displayDate(latest.date)}` : 'Sem compras registradas'}</small></div>,
-            <div className="row">
-              <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'count', id: item.id })}>Conferir estoque</Button>
-              <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'buy', id: item.id })}>Registrar compra</Button>
-              <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'rename', id: item.id })}>
-                <Pencil aria-hidden="true" /> Editar</Button>
-              <Button size="small" onClick={() => setEditor({ mode: 'history', id: item.id })}>Histórico</Button>
-            </div>
-          ];
-        }} />
+    <section className="panel supplies-panel" id="supply-tab-panel" role="tabpanel" aria-labelledby={`supply-tab-${tab}`}>
+      {tab === 'filament' ? <>
+        {summary.lines > 0 && <div className="filament-summary">
+          <div><strong>{kilos(summary.grams / 1000)} kg</strong><small>em estoque</small></div>
+          <div><strong>{summary.lines}</strong><small>{summary.lines === 1 ? 'filamento' : 'filamentos'}</small></div>
+          <div><strong>{money(summary.value)}</strong><small>pago pelo que sobrou</small></div>
+        </div>}
+        {!active.length && <div className="supply-empty">
+          <p>Cadastre cada cor de filamento. Para um rolo aberto, pese na balança: o sistema desconta o carretel vazio e guarda o que sobrou.</p>
+          <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new', filament: true })}>
+            <Plus aria-hidden="true" /> Cadastrar filamento</Button>
+        </div>}
+      </> : <>
+        {pending.length > 0 && <label className="check">
+          <input type="checkbox" checked={onlyPending} onChange={event => setOnlyPending(event.target.checked)} />
+          Mostrar só os sem contagem física ({pending.length})
+        </label>}
+        {!active.length && <div className="supply-empty">
+          <p>Argolas, ímãs, embalagens, tinta: cadastre a compra e informe na Calculadora quanto usa por peça ou por lote.</p>
+          <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new' })}><Plus aria-hidden="true" /> Cadastrar insumo</Button>
+        </div>}
+      </>}
+      {shown.length > 0 && <div className="supply-grid">{cards(shown)}</div>}
+      {onlyPending && !shown.length && <p>Todos os insumos ativos têm uma contagem física.</p>}
+      {archived.length > 0 && <details className="supply-archived">
+        <summary>Arquivados ({archived.length})</summary>
+        <div className="supply-grid">{cards(archived)}</div>
+      </details>}
     </section>
-    {editor?.mode === 'history' && selected && <CatalogDialog title={`Compras de ${selected.name}`} onClose={close}>
+    {editor?.mode === 'history' && selected && <CatalogDialog title={`Histórico · ${selected.name}`} onClose={close}>
       <div className="row supply-history">
-        <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'rename', id: selected.id })}>
-          <Pencil aria-hidden="true" /> Editar insumo</Button>
-        <Button size="small" disabled={busy} onClick={() => {
-          void change({ ...selected, archived: !selected.archived }, selected.archived ? 'Insumo reativado.' : 'Insumo arquivado.').then(saved => {
-            if (saved) close();
-          });
-        }}>{selected.archived ? 'Reativar insumo' : 'Arquivar insumo'}</Button>
+        <Button size="small" disabled={busy} onClick={() => open('rename', selected)}>
+          <Pencil aria-hidden="true" /> {isFilament(selected) ? 'Editar filamento' : 'Editar insumo'}</Button>
+        <Button size="small" disabled={busy} onClick={() => void archive(selected)}>
+          {selected.archived ? 'Reativar insumo' : 'Arquivar insumo'}</Button>
       </div>
+      <h3 className="supply-history">Compras</h3>
       <Table columns={['Data', 'Quantidade', 'Valor pago', 'Ações']}
         items={[...selected.purchases].reverse().sort((a, b) => b.date.localeCompare(a.date))}
         empty="Sem compras registradas."
@@ -154,43 +195,75 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
         items={[...(selected.consumptions ?? [])].reverse()} empty="Nenhuma baixa registrada. As encomendas dão baixa ao entrar em produção, e as vendas manuais de peças do Catálogo, ao serem registradas."
         cells={item => [displayDate(item.date), item.note ?? '—',
           item.quantity > 0 ? `−${stockUnits(item.quantity)} ${supplyUnit(selected)}` : `+${stockUnits(-item.quantity)} ${supplyUnit(selected)} (devolvido)`]} />
-      <h3 className="supply-history">Contagens de estoque</h3>
-      <Table columns={['Data', 'Antes', 'Contado', 'Motivo']}
-        items={[...(selected.stockCounts ?? [])].reverse()} empty="Nenhuma contagem física registrada."
+      <h3 className="supply-history">{isFilament(selected) ? 'Pesagens' : 'Contagens de estoque'}</h3>
+      <Table columns={['Data', 'Antes', isFilament(selected) ? 'Pesado' : 'Contado', 'Motivo']}
+        items={[...(selected.stockCounts ?? [])].reverse()} empty={isFilament(selected) ? 'Nenhuma pesagem registrada.' : 'Nenhuma contagem física registrada.'}
         cells={item => [displayDate(item.date), `${stockUnits(item.previousQuantity)} ${supplyUnit(selected)}`,
           `${stockUnits(item.quantity)} ${supplyUnit(selected)}`, item.note ?? '—']} />
     </CatalogDialog>}
-    {editor?.mode === 'count' && selected && <SupplyCountForm selected={selected} busy={busy} reload={reload} onClose={close}
-      onSave={(quantity, note) => change({
-        ...selected, stockCounts: [...(selected.stockCounts ?? []), {
-          id: crypto.randomUUID(), date: today(), quantity, previousQuantity: supplyStock(selected).quantity,
-          purchaseCount: selected.purchases.length, consumptionCount: selected.consumptions?.length ?? 0, note
-        }]
-      }, 'Contagem salva. Estoque atualizado.')} />}
-    {editor && editor.mode !== 'history' && editor.mode !== 'count' && (editor.mode === 'new' || selected) &&
+    {editor?.mode === 'count' && selected && (isFilament(selected)
+      ? <WeighForm supply={selected} busy={busy} reload={reload} onClose={close}
+        onSave={(grams, note, spoolWeight) => saveCount(selected, grams, note, { spoolWeight })} />
+      : <SupplyCountForm selected={selected} busy={busy} reload={reload} onClose={close}
+        onSave={(quantity, note) => saveCount(selected, quantity, note)} />)}
+    {editor && (editor.mode === 'new' ? editor.filament : editor.mode === 'rename' && selected && isFilament(selected)) &&
+      <FilamentForm key={selected?.id ?? 'new'} supply={selected} busy={busy} reload={reload} onSave={saveFilament} onClose={close}
+        onArchive={selected ? () => void archive(selected) : undefined} onDelete={selected ? () => void remove(selected) : undefined} />}
+    {editor && editor.mode !== 'history' && editor.mode !== 'count' &&
+      (editor.mode === 'new' ? !editor.filament : selected && (editor.mode === 'buy' || !isFilament(selected))) &&
       <SupplyForm key={editor.mode + (selected?.id ?? '') + (purchase?.id ?? '')}
-        mode={editor.mode} selected={selected} purchase={purchase} filament={editor.mode === 'new' ? Boolean(editor.filament) : isFilament(selected!)} busy={busy} reload={reload} onSave={onSave} onClose={close}
+        mode={editor.mode} selected={selected} purchase={purchase} busy={busy} reload={reload} onSave={onSave} onClose={close}
         onArchive={selected ? () => void archive(selected) : undefined} onDelete={selected ? () => void remove(selected) : undefined}
         onDeletePurchase={selected && purchase && canDeletePurchase(selected, purchase.id)
           ? () => void removePurchase(selected, purchase.id) : undefined} />}
   </>;
 }
 
-function SupplyForm({ mode, selected, purchase, filament, busy, reload, onSave, onClose, onArchive, onDelete, onDeletePurchase }: {
-  mode: 'new' | 'buy' | 'rename'; selected?: Supply; purchase?: SupplyPurchase; filament: boolean; busy: boolean; reload?: () => void;
+function SupplyCard({ supply, busy, onCount, onBuy, onEdit, onHistory }: {
+  supply: Supply; busy: boolean; onCount: () => void; onBuy: () => void; onEdit: () => void; onHistory: () => void;
+}) {
+  const stock = supplyStock(supply);
+  const latest = latestSupplyPurchase(supply);
+  const low = supplyRunningLow(supply);
+  return <article className="supply-card" data-low={low || undefined}>
+    <div className="supply-card-head">
+      <strong>{supply.name}</strong>
+      <CardTools name={supply.name} busy={busy} onEdit={onEdit} onHistory={onHistory} />
+    </div>
+    <p className="supply-amount"><strong>{stockUnits(stock.quantity)} un.</strong>
+      {supply.minimum !== undefined && <span>mínimo {stockUnits(supply.minimum)}</span>}
+      {supply.archived ? <Tag neutral>Arquivado</Tag> : low ? <Tag>Acabando</Tag> : !stock.count && <Tag neutral>Sem contagem</Tag>}</p>
+    <small>{latest ? `${supplyUnitMoney(supplyPurchaseUnitCost(latest))} por unidade · compra de ${displayDate(latest.date)}` : 'Sem compras registradas'}</small>
+    <div className="supply-card-actions">
+      <Button size="small" disabled={busy} onClick={onCount}>Contar</Button>
+      <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar</Button>
+    </div>
+  </article>;
+}
+
+function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose, onArchive, onDelete, onDeletePurchase }: {
+  mode: 'new' | 'buy' | 'rename'; selected?: Supply; purchase?: SupplyPurchase; busy: boolean; reload?: () => void;
   onSave: (values: FormData) => Promise<string>; onClose: () => void;
   onArchive?: () => void; onDelete?: () => void; onDeletePurchase?: () => void;
 }) {
-  const [quantity, setQuantity] = useState(String(purchase?.quantity ?? (filament && mode === 'new' ? 1000 : '')));
-  const [total, setTotal] = useState(String(purchase?.total ?? ''));
+  const filament = Boolean(selected && isFilament(selected));
+  const rollsMode = filament && mode === 'buy' && !purchase;
+  const latest = selected && latestSupplyPurchase(selected);
+  const sizeOfRoll = selected ? rollWeight(selected) : 1000;
+  const [quantity, setQuantity] = useState(String(purchase?.quantity ?? (rollsMode ? 1 : '')));
+  const [weight, setWeight] = useState(String(sizeOfRoll));
+  const [total, setTotal] = useState(String(purchase?.total ?? (rollsMode && latest
+    ? Math.round(supplyPurchaseUnitCost(latest) * sizeOfRoll * 100) / 100 : '')));
   const [date, setDate] = useState(purchase?.date ?? today());
   const [error, setError] = useState('');
-  const unitCost = Number(quantity) > 0 && total !== '' ? Number(total) / Number(quantity) : null;
+  const grams = rollsMode ? Number(quantity) * Number(weight) : Number(quantity);
+  const paid = rollsMode ? Number(quantity) * Number(total) : Number(total);
+  const unitCost = grams > 0 && total !== '' ? paid / grams : null;
   const lastCount = selected?.stockCounts?.at(-1);
   const sameDayAsCount = mode === 'buy' && lastCount?.date === date &&
     (!purchase || (selected?.purchases.findIndex(item => item.id === purchase.id) ?? -1) >= lastCount.purchaseCount);
-  const title = mode === 'new' ? filament ? 'Novo filamento' : 'Novo insumo' : mode === 'rename' ? filament ? 'Editar filamento' : 'Editar insumo'
-    : purchase ? 'Corrigir compra' : 'Registrar compra';
+  const title = mode === 'new' ? 'Novo insumo' : mode === 'rename' ? 'Editar insumo'
+    : purchase ? 'Corrigir compra' : filament ? 'Comprar rolo' : 'Registrar compra';
   return <CatalogDialog title={title} onClose={onClose}>
     {mode === 'buy' && <p>{selected?.name}</p>}
     <form onSubmit={submitData(async values => {
@@ -199,34 +272,30 @@ function SupplyForm({ mode, selected, purchase, filament, busy, reload, onSave, 
       if (message) setError(message);
       else onClose();
     })}>
-      {mode !== 'buy' && <Field label={filament ? 'Nome do filamento' : 'Nome do insumo'} name="name" maxLength={160} required
-        defaultValue={selected?.name} placeholder={filament ? 'Ex.: PLA Preto' : undefined} />}
-      {mode !== 'buy' && filament && <>
-        <Select label="Tipo de filamento" name="filamentType" defaultValue={selected?.filamentType ?? 'pla'}
-          options={filamentTypes.map(id => ({ id, name: filamentNames[id] }))} />
-        <p>Quando uma encomenda entra em produção, o peso da cotação sai deste rolo. Se tiver várias cores do mesmo tipo,
-          escolha a cor na encomenda; sem escolha, sai do primeiro rolo do tipo.</p>
-      </>}
+      {mode !== 'buy' && <Field label="Nome do insumo" name="name" maxLength={160} required defaultValue={selected?.name}
+        placeholder="Ex.: Argola para chaveiro" />}
       {mode === 'rename' && <>
-        <Numeric label={filament ? 'Estoque mínimo em gramas (opcional)' : 'Estoque mínimo (opcional)'} name="minimum"
-          value={selected?.minimum ?? ''} step={1} max={maxSupplyStock} required={false} />
-        <p>Abaixo desse saldo, {filament ? 'o filamento' : 'o insumo'} entra na lista de compras.</p>
+        <Numeric label="Estoque mínimo (opcional)" name="minimum" value={selected?.minimum ?? ''} step={1} max={maxSupplyStock} required={false} />
+        <p>Abaixo desse saldo, o insumo entra na lista de compras.</p>
       </>}
       {mode !== 'rename' && <>
-        <div className="fields">
+        {rollsMode ? <div className="fields">
+          <Numeric label="Rolos" name="rolls" min={1} max={100} step={1} value={quantity} onChange={event => setQuantity(event.target.value)} />
+          <Numeric label="Peso de cada rolo (g)" name="rollWeight" min={1} max={100_000} step={1} value={weight}
+            onChange={event => setWeight(event.target.value)} />
+          <Numeric label="Valor de cada rolo (R$)" name="rollPrice" max={1e9} step={0.01} value={total} onChange={event => setTotal(event.target.value)} />
+        </div> : <div className="fields">
           <Numeric label={filament ? 'Peso comprado (g)' : 'Quantidade comprada'} name="quantity" min={1} max={maxSupplyQuantity} step={1}
             value={quantity} onChange={event => setQuantity(event.target.value)} />
-          <Numeric label="Valor total pago (R$)" name="total" max={1e12} step={0.01}
-            value={total} onChange={event => setTotal(event.target.value)} />
-        </div>
-        <Field label="Data da compra" name="date" type="date" value={date} onChange={event => setDate(event.target.value)}
-          max={today()} required />
+          <Numeric label="Valor total pago (R$)" name="total" max={1e12} step={0.01} value={total} onChange={event => setTotal(event.target.value)} />
+        </div>}
+        <Field label="Data da compra" name="date" type="date" value={date} onChange={event => setDate(event.target.value)} max={today()} required />
         {sameDayAsCount && <label className="check">
           <input type="checkbox" name="includedInCount" defaultChecked={purchase?.includedInCountId === lastCount.id} />
-          Esta compra já estava incluída na última contagem
+          {filament ? 'Este rolo já estava na última pesagem' : 'Esta compra já estava incluída na última contagem'}
         </label>}
-        {filament && mode === 'new' && <p>Um rolo de 1 kg tem 1000 g. O estoque mínimo começa em 300 g e pode ser mudado em Editar.</p>}
-        {unitCost !== null && <p aria-live="polite">{filament ? <>Custo por kg <strong>{money(unitCost * 1000)}</strong></>
+        {unitCost !== null && <p aria-live="polite">{filament
+          ? <>{rollsMode && grams > 0 && <>Entram <strong>{stockUnits(grams)} g</strong> · </>}Custo por kg <strong>{money(unitCost * 1000)}</strong></>
           : <>Custo por unidade <strong>{supplyUnitMoney(unitCost)}</strong></>}</p>}
       </>}
       {reload ? <div className="row">
@@ -261,8 +330,8 @@ function SupplyCountForm({ selected, busy, reload, onSave, onClose }: {
   const valid = value !== '' && Number.isSafeInteger(quantity) && quantity >= 0 && quantity <= maxSupplyStock;
   const delta = quantity - stock.quantity;
 
-  return <CatalogDialog title={`Conferir estoque · ${selected.name}`} onClose={onClose}>
-    <p>{stock.count ? 'Saldo atual' : 'Saldo estimado pelas compras'} <strong>{stockUnits(stock.quantity)} {supplyUnit(selected)}</strong></p>
+  return <CatalogDialog title={`Contar estoque · ${selected.name}`} onClose={onClose}>
+    <p>{stock.count ? 'Saldo atual' : 'Saldo estimado pelas compras'} <strong>{stockUnits(stock.quantity)} un.</strong></p>
     <form onSubmit={submitData(async values => {
       if (busy || !valid) return;
       setFailed(false);
@@ -270,10 +339,10 @@ function SupplyCountForm({ selected, busy, reload, onSave, onClose }: {
       else setFailed(true);
     })}>
       {stock.quantity < 0 && <p className="order-profit-notice">O saldo ficou negativo: as encomendas usaram mais do que o estoque registrado.</p>}
-      <Numeric label={isFilament(selected) ? 'Peso que sobrou (g)' : 'Quantidade contada'} name="stockQuantity" max={maxSupplyStock} step={1} value={value}
+      <Numeric label="Quantidade contada" name="stockQuantity" max={maxSupplyStock} step={1} value={value}
         onChange={event => setValue(event.target.value)} />
       <Field label="Motivo (opcional)" name="note" maxLength={160} placeholder="Ex.: consumo, perda ou conferência" />
-      {valid && <p aria-live="polite">Ajuste no saldo <strong>{delta > 0 ? '+' : ''}{stockUnits(delta)} {supplyUnit(selected)}</strong></p>}
+      {valid && <p aria-live="polite">Ajuste no saldo <strong>{delta > 0 ? '+' : ''}{stockUnits(delta)} un.</strong></p>}
       {reload ? <div className="row">
         <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p><Button onClick={reload}>Recarregar no formulário</Button>
       </div> : failed && <p className="status error" role="alert">Não foi possível salvar a contagem. Tente novamente.</p>}

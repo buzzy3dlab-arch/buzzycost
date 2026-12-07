@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { initial, parseData, type Supply } from '../src/data.ts';
+import { filamentOnScale, filamentSummary, rollInUse, rollLevel, supplyStock } from '../src/supplies.ts';
+
+const line = (extra: Partial<Supply> = {}): Supply => ({ id: 'preto', name: 'PLA Preto', filamentType: 'pla', minimum: 300, purchases: [], ...extra });
+
+test('desconta o carretel vazio do peso da balança', () => {
+  assert.equal(filamentOnScale(830, 200), 630);
+  assert.equal(filamentOnScale(1900, 200, 2), 1500);
+  assert.equal(filamentOnScale(150, 200), 0);
+  assert.equal(filamentOnScale(830.6, 0), 831);
+});
+
+test('cadastra um rolo já em uso com o custo do rolo cheio e o saldo pesado', () => {
+  const roll = rollInUse(line({ spoolWeight: 200, color: '#111111' }),
+    { bought: '2026-11-20', weighed: '2026-12-07', fullWeight: 1000, price: 120, left: 630, note: 'Rolo já em uso' });
+  assert.equal(supplyStock(roll).quantity, 630);
+  assert.equal(roll.purchases[0].total / roll.purchases[0].quantity, 0.12);
+  assert.deepEqual(rollLevel(roll), { grams: 630, rolls: 0.63, fill: 0.63 });
+  // A compra seguinte entra no saldo normalmente.
+  const next = { ...roll, purchases: [...roll.purchases, { id: 'novo', date: '2026-12-07', quantity: 1000, total: 110 }] };
+  assert.equal(supplyStock(next).quantity, 1630);
+  assert.equal(rollLevel(next).fill, 1);
+  // O documento salvo continua válido.
+  assert.doesNotThrow(() => parseData({ ...initial(), supplies: [next] }));
+  // Rolo lacrado não cria contagem.
+  assert.equal(rollInUse(line(), { bought: '2026-12-07', weighed: '2026-12-07', fullWeight: 1000, price: 120, left: 1000 }).stockCounts, undefined);
+});
+
+test('resume o filamento em estoque e ignora insumos comuns e arquivados', () => {
+  const supplies: Supply[] = [
+    line({ purchases: [{ id: 'a', date: '2026-12-01', quantity: 1000, total: 120 }] }),
+    line({ id: 'branco', name: 'PLA Branco', purchases: [{ id: 'b', date: '2026-12-01', quantity: 500, total: 50 }] }),
+    line({ id: 'velho', name: 'PETG velho', archived: true, purchases: [{ id: 'c', date: '2026-12-01', quantity: 1000, total: 100 }] }),
+    { id: 'argola', name: 'Argola', purchases: [{ id: 'd', date: '2026-12-01', quantity: 100, total: 10 }] }
+  ];
+  assert.deepEqual(filamentSummary(supplies), { grams: 1500, value: 170, lines: 2 });
+});

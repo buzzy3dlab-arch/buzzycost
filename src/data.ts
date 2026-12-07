@@ -111,6 +111,10 @@ const supply = z.object({
   id: text, name: text, archived: z.optional(z.boolean()), purchases: records(supplyPurchase),
   /** A filament roll is counted in grams and taken out of stock by the weight of the prints. */
   filamentType: z.optional(z.enum(filamentTypes)),
+  color: z.optional(z.string().check(z.regex(/^#[0-9a-f]{6}$/i))),
+  /** Net filament in one full roll and the weight of the empty spool, in grams, to read the scale. */
+  rollWeight: z.optional(z.int().check(z.gte(1), z.lte(100_000))),
+  spoolWeight: z.optional(z.int().check(z.gte(0), z.lte(5_000))),
   stockCounts: z.optional(records(supplyStockCount)), minimum: z.optional(stockQuantity),
   consumptions: z.optional(z.array(supplyConsumption).check(z.maxLength(100_000),
     z.refine(list => new Set(list.map(record => record.id)).size === list.length)))

@@ -53,6 +53,43 @@ export function supplyShoppingList(supplies: readonly Supply[]) {
 export const isFilament = (supply: Pick<Supply, 'filamentType'>) => Boolean(supply.filamentType);
 export const supplyUnit = (supply: Pick<Supply, 'filamentType'>) => isFilament(supply) ? 'g' : 'un.';
 
+export const DEFAULT_ROLL_WEIGHT = 1000;
+export const DEFAULT_SPOOL_WEIGHT = 200;
+export const DEFAULT_FILAMENT_MINIMUM = 300;
+export const rollWeight = (supply: Pick<Supply, 'rollWeight'>) => supply.rollWeight ?? DEFAULT_ROLL_WEIGHT;
+
+/** Filament on the scale: what the rolls weigh minus their empty spools. */
+export function filamentOnScale(scale: number, spool: number, rolls = 1) {
+  return Math.max(0, Math.round(scale - spool * rolls));
+}
+
+/** A roll registered while already in use: bought full on `bought`, weighed today with `left` grams. */
+export function rollInUse(supply: Supply, { bought, weighed, fullWeight, price, left, note }: {
+  bought: string; weighed: string; fullWeight: number; price: number; left: number; note?: string;
+}): Supply {
+  const purchase: SupplyPurchase = { id: crypto.randomUUID(), date: bought, quantity: fullWeight, total: price };
+  const counted = Math.min(left, fullWeight);
+  return { ...supply, purchases: [purchase], ...(counted < fullWeight ? { stockCounts: [{
+    id: crypto.randomUUID(), date: weighed, quantity: counted, previousQuantity: fullWeight, purchaseCount: 1, consumptionCount: 0, note
+  }] } : {}) };
+}
+
+/** How full a filament line is, in rolls of its usual size. */
+export function rollLevel(supply: Supply) {
+  const grams = supplyStock(supply).quantity;
+  const rolls = Math.max(0, grams) / rollWeight(supply);
+  return { grams, rolls, fill: Math.min(1, rolls) };
+}
+
+/** Filament in stock across the active rolls, and what it cost. */
+export function filamentSummary(supplies: readonly Supply[]) {
+  return supplies.filter(supply => isFilament(supply) && !supply.archived).reduce((total, supply) => {
+    const grams = Math.max(0, supplyStock(supply).quantity);
+    const latest = latestSupplyPurchase(supply);
+    return { grams: total.grams + grams, value: total.value + (latest ? grams * supplyPurchaseUnitCost(latest) : 0), lines: total.lines + 1 };
+  }, { grams: 0, value: 0, lines: 0 });
+}
+
 type Plan = { units: number; inputs: { materials: { grams: number; purge: number }[]; filament?: { type: string } } };
 
 /** Grams of filament to print `units` pieces of a plan, purge included. */

@@ -1,0 +1,247 @@
+'use client';
+
+import { useState } from 'react';
+import { Archive, History, Pencil, Scale, ShoppingCart, Trash2 } from 'lucide-react';
+import { filamentNames, filamentTypes, type FilamentType } from '../catalog';
+import type { Supply } from '../data';
+import { displayDate, money, today } from '../format';
+import { DEFAULT_FILAMENT_MINIMUM, DEFAULT_ROLL_WEIGHT, DEFAULT_SPOOL_WEIGHT, filamentOnScale, latestSupplyPurchase, rollInUse,
+  rollLevel, rollWeight, supplyPurchaseUnitCost, supplyRunningLow, supplyStock } from '../supplies';
+import { CatalogDialog } from './catalog-dialog';
+import { Button } from './ui/button';
+import { Tag } from './ui/display';
+import { Field, Numeric, Select, Submit, submitData } from './ui/form';
+
+const grams = new Intl.NumberFormat('pt-BR').format;
+const rollsFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format;
+const spoolHelp = 'Carretel de plástico costuma pesar de 180 a 250 g; de papelão, cerca de 140 g. ' +
+  'Se tiver um carretel vazio da mesma marca, pese-o e use esse valor.';
+
+const colorWords: [RegExp, string][] = [
+  [/preto|black/, '#1d1d1d'], [/branco|white/, '#f2f2f2'], [/cinza|grafite|gray|grey/, '#8a8a8a'], [/prata|silver/, '#c0c0c0'],
+  [/vermelh|red/, '#d62f2f'], [/azul|blue/, '#2f6bd6'], [/verde|green/, '#2fa55a'], [/amarel|yellow/, '#f2c81d'],
+  [/laranja|orange/, '#ff7a24'], [/rosa|pink/, '#ef6fae'], [/roxo|lilás|lilas|violeta|purple/, '#8a4fd1'],
+  [/marrom|madeira|wood|brown/, '#8a5a35'], [/bege|pele|nude/, '#e3c9a4'], [/dourad|ouro|gold/, '#cfa73a'],
+  [/transparente|natural|cristal|clear/, '#d9e6ea']
+];
+const colorChoices: [string, string][] = [
+  ['Preto', '#1d1d1d'], ['Branco', '#f2f2f2'], ['Cinza', '#8a8a8a'], ['Vermelho', '#d62f2f'], ['Azul', '#2f6bd6'],
+  ['Verde', '#2fa55a'], ['Amarelo', '#f2c81d'], ['Laranja', '#ff7a24'], ['Rosa', '#ef6fae'], ['Roxo', '#8a4fd1'],
+  ['Marrom', '#8a5a35'], ['Bege', '#e3c9a4'], ['Transparente', '#d9e6ea']
+];
+function guessColor(name: string) {
+  const key = name.toLowerCase();
+  return colorWords.find(([pattern]) => pattern.test(key))?.[1];
+}
+
+export type FilamentValues = { item: Supply; message: string };
+
+export function RollCard({ supply, busy, onWeigh, onBuy, onEdit, onHistory }: {
+  supply: Supply; busy: boolean; onWeigh: () => void; onBuy: () => void; onEdit: () => void; onHistory: () => void;
+}) {
+  const level = rollLevel(supply);
+  const stock = supplyStock(supply);
+  const latest = latestSupplyPurchase(supply);
+  const low = supplyRunningLow(supply);
+  const size = rollWeight(supply);
+  const usedSince = stock.count ? (supply.consumptions ?? []).slice(stock.count.consumptionCount ?? 0)
+    .reduce((total, record) => total + record.quantity, 0) : 0;
+  const type = supply.filamentType ? filamentNames[supply.filamentType] : 'Filamento';
+  return <article className="roll-card" data-low={low || undefined}>
+    <div className="roll-head">
+      <span className="roll-swatch" style={supply.color ? { background: supply.color } : undefined} data-empty={!supply.color || undefined}
+        aria-hidden="true" />
+      <div className="roll-title">
+        <strong>{supply.name}</strong>
+        <small>{type}{latest ? ` · ${money(supplyPurchaseUnitCost(latest) * 1000)}/kg` : ''}</small>
+      </div>
+      <CardTools name={supply.name} busy={busy} onEdit={onEdit} onHistory={onHistory} />
+    </div>
+    <p className="supply-amount"><strong>{grams(level.grams)} g</strong>
+      <span>{level.rolls > 1.05 ? `≈ ${rollsFormat(level.rolls)} rolos de ${grams(size)} g` : `de ${grams(size)} g`}</span>
+      {supply.archived ? <Tag neutral>Arquivado</Tag> : level.grams <= 0 ? <Tag>Vazio</Tag> : low && <Tag>Acabando</Tag>}</p>
+    <div className="roll-bar" role="meter" aria-label={`Quanto sobrou de ${supply.name}`} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(level.fill * 100)}><span style={{ width: `${level.fill * 100}%` }} /></div>
+    <small>{stock.count
+      ? `Pesado em ${displayDate(stock.count.date)}${usedSince > 0 ? ` · ${grams(usedSince)} g impressos depois` : ''}`
+      : 'Estimado pelas compras e impressões · ainda não pesado'}</small>
+    <div className="supply-card-actions">
+      <Button size="small" disabled={busy} onClick={onWeigh}><Scale aria-hidden="true" /> Pesar</Button>
+      <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar rolo</Button>
+    </div>
+  </article>;
+}
+
+export function CardTools({ name, busy, onEdit, onHistory }: { name: string; busy: boolean; onEdit: () => void; onHistory: () => void }) {
+  return <div className="card-tools">
+    <Button size="small" disabled={busy} aria-label={`Editar ${name}`} title="Editar" onClick={onEdit}><Pencil aria-hidden="true" /></Button>
+    <Button size="small" aria-label={`Histórico de ${name}`} title="Histórico" onClick={onHistory}><History aria-hidden="true" /></Button>
+  </div>;
+}
+
+function StaleNotice({ reload }: { reload: () => void }) {
+  return <div className="row">
+    <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p><Button onClick={reload}>Recarregar no formulário</Button>
+  </div>;
+}
+
+export function FilamentForm({ supply, busy, reload, onSave, onClose, onArchive, onDelete }: {
+  supply?: Supply; busy: boolean; reload?: () => void; onSave: (values: FilamentValues) => Promise<string>; onClose: () => void;
+  onArchive?: () => void; onDelete?: () => void;
+}) {
+  const [name, setName] = useState(supply?.name ?? '');
+  const [type, setType] = useState<FilamentType>(supply?.filamentType ?? 'pla');
+  const [color, setColor] = useState(supply?.color ?? '');
+  const [opened, setOpened] = useState(false);
+  const [full, setFull] = useState(String(supply ? rollWeight(supply) : DEFAULT_ROLL_WEIGHT));
+  const [spool, setSpool] = useState(String(supply?.spoolWeight ?? DEFAULT_SPOOL_WEIGHT));
+  const [scale, setScale] = useState('');
+  const [rolls, setRolls] = useState('1');
+  const [price, setPrice] = useState('');
+  const [minimum, setMinimum] = useState(String(supply?.minimum ?? ''));
+  const [date, setDate] = useState(today());
+  const [error, setError] = useState('');
+  const fullWeight = Number(full);
+  const left = scale === '' ? null : filamentOnScale(Number(scale), Number(spool));
+  const shownColor = color || guessColor(name) || '';
+
+  async function submit() {
+    if (busy) return;
+    const trimmed = name.trim().replace(/\s+/g, ' ');
+    if (!trimmed) return setError('Informe o nome do filamento.');
+    if (!Number.isSafeInteger(fullWeight) || fullWeight < 1) return setError('Informe o peso de filamento de um rolo cheio.');
+    const base: Supply = {
+      ...(supply ?? { id: crypto.randomUUID(), purchases: [], minimum: DEFAULT_FILAMENT_MINIMUM }),
+      name: trimmed, filamentType: type, color: shownColor || undefined, rollWeight: fullWeight, spoolWeight: Number(spool) || 0
+    };
+    let result: FilamentValues;
+    if (supply) {
+      result = { item: { ...base, minimum: minimum === '' ? undefined : Number(minimum) }, message: 'Filamento atualizado.' };
+    } else if (opened) {
+      if (left === null || left <= 0) return setError('O peso na balança precisa ser maior que o carretel vazio.');
+      result = { item: rollInUse(base, { bought: date, weighed: today(), fullWeight, price: Number(price), left,
+        note: `Rolo aberto: balança ${grams(Number(scale))} g − carretel ${grams(Number(spool) || 0)} g` }),
+        message: `Filamento cadastrado com ${grams(Math.min(left, fullWeight))} g.` };
+    } else {
+      const count = Number(rolls);
+      result = { item: { ...base, purchases: [{ id: crypto.randomUUID(), date, quantity: fullWeight * count,
+        total: Math.round(Number(price) * count * 100) / 100 }] },
+        message: `Filamento cadastrado com ${count === 1 ? '1 rolo' : `${count} rolos`}.` };
+    }
+    setError('');
+    const message = await onSave(result);
+    if (message) setError(message);
+    else onClose();
+  }
+
+  return <CatalogDialog title={supply ? 'Editar filamento' : 'Novo filamento'} onClose={onClose}>
+    <form className="filament-form" onSubmit={submitData(submit)}>
+      <Field label="Nome" name="name" maxLength={160} required value={name} onChange={event => setName(event.target.value)}
+        placeholder="Ex.: PLA Preto Voolt" autoComplete="off" />
+      <Select label="Tipo" name="filamentType" value={type} onChange={event => setType(event.target.value as FilamentType)}
+        options={filamentTypes.map(id => ({ id, name: filamentNames[id] }))} />
+      <fieldset className="color-choices">
+        <legend>Cor {shownColor && <span className="roll-swatch small" style={{ background: shownColor }} aria-hidden="true" />}</legend>
+        {colorChoices.map(([label, value]) => <button key={value} type="button" className="color-chip" style={{ background: value }}
+          aria-label={label} title={label} aria-pressed={shownColor.toLowerCase() === value} onClick={() => setColor(value)} />)}
+        <label className="color-chip color-other" title="Outra cor">
+          <span className="sr-only">Outra cor</span>
+          <input type="color" value={shownColor || '#808080'} onChange={event => setColor(event.target.value)} />
+        </label>
+      </fieldset>
+      {!supply && <fieldset className="roll-state">
+        <legend>Como está o rolo?</legend>
+        <label><input type="radio" name="state" checked={!opened} onChange={() => setOpened(false)} />
+          <span><strong>Lacrado</strong><small>Cheio, como veio</small></span></label>
+        <label><input type="radio" name="state" checked={opened} onChange={() => setOpened(true)} />
+          <span><strong>Já aberto</strong><small>Vou pesar na balança</small></span></label>
+      </fieldset>}
+      <div className="fields">
+        <Numeric label="Filamento no rolo cheio (g)" name="rollWeight" min={1} max={100_000} step={1} value={full}
+          onChange={event => setFull(event.target.value)} />
+        {!supply && <Numeric label="Valor pago pelo rolo (R$)" name="price" max={1e9} step={0.01} value={price}
+          onChange={event => setPrice(event.target.value)} />}
+        {!supply && !opened && <Numeric label="Rolos lacrados" name="rolls" min={1} max={100} step={1} value={rolls}
+          onChange={event => setRolls(event.target.value)} />}
+      </div>
+      {!supply && opened && <div className="scale-box">
+        <div className="fields">
+          <Numeric label="Peso na balança (g)" name="scale" min={1} max={100_000} step={1} value={scale}
+            onChange={event => setScale(event.target.value)} />
+          <Numeric label="Carretel vazio (g)" name="spool" max={5000} step={1} value={spool} onChange={event => setSpool(event.target.value)} />
+        </div>
+        <small>Pese o rolo inteiro, com o carretel. {spoolHelp}</small>
+        {left !== null && <p className="scale-result" aria-live="polite">{left > 0
+          ? <>Sobraram <strong>{grams(Math.min(left, fullWeight))} g</strong> de filamento
+            {fullWeight > 0 && <> ({Math.round(Math.min(left, fullWeight) / fullWeight * 100)}% do rolo)</>}</>
+          : 'O peso ficou menor que o carretel vazio. Confira os valores.'}</p>}
+      </div>}
+      {supply && <div className="fields">
+        <Numeric label="Carretel vazio (g)" name="spool" max={5000} step={1} value={spool} onChange={event => setSpool(event.target.value)} />
+        <Numeric label="Avisar abaixo de (g)" name="minimum" max={1e9} step={1} value={minimum} required={false}
+          onChange={event => setMinimum(event.target.value)} />
+      </div>}
+      {!supply && <Field label={opened ? 'Data da compra (aproximada)' : 'Data da compra'} name="date" type="date" value={date}
+        onChange={event => setDate(event.target.value)} max={today()} required />}
+      {!supply && <small>O custo por grama vem do valor pago pelo rolo cheio. O aviso de “acabando” começa abaixo de
+        {' '}{grams(DEFAULT_FILAMENT_MINIMUM)} g e pode ser mudado em Editar.</small>}
+      {reload ? <StaleNotice reload={reload} /> : error && <p className="status error" role="alert">{error}</p>}
+      <Submit busy={busy}>{supply ? 'Salvar filamento' : 'Cadastrar filamento'}</Submit>
+    </form>
+    {supply && <div className="danger-zone">
+      <p>{supply.archived ? 'Reative para usar de novo nas encomendas.'
+        : 'Arquive um filamento que acabou e não vai recomprar. O histórico continua salvo.'}</p>
+      <div className="row">
+        <Button size="small" disabled={busy} onClick={onArchive}><Archive aria-hidden="true" />
+          {supply.archived ? 'Reativar filamento' : 'Arquivar filamento'}</Button>
+        <Button size="small" className="danger" disabled={busy} onClick={onDelete}><Trash2 aria-hidden="true" /> Excluir filamento</Button>
+      </div>
+    </div>}
+  </CatalogDialog>;
+}
+
+export function WeighForm({ supply, busy, reload, onSave, onClose }: {
+  supply: Supply; busy: boolean; reload?: () => void; onClose: () => void;
+  onSave: (grams: number, note: string, spoolWeight: number) => Promise<boolean>;
+}) {
+  const estimate = supplyStock(supply).quantity;
+  const size = rollWeight(supply);
+  const several = estimate > size * 1.05;
+  const [scale, setScale] = useState('');
+  const [spool, setSpool] = useState(String(supply.spoolWeight ?? DEFAULT_SPOOL_WEIGHT));
+  const [rolls, setRolls] = useState(String(several ? Math.ceil(estimate / size) : 1));
+  const [failed, setFailed] = useState(false);
+  const spoolWeight = Number(spool) || 0;
+  const rollCount = Math.max(1, Math.round(Number(rolls) || 1));
+  const left = scale === '' ? null : filamentOnScale(Number(scale), spoolWeight, rollCount);
+
+  async function store(value: number, note: string) {
+    if (busy) return;
+    setFailed(false);
+    if (await onSave(value, note, spoolWeight)) onClose();
+    else setFailed(true);
+  }
+
+  return <CatalogDialog title={`Pesar · ${supply.name}`} onClose={onClose}>
+    <p>Saldo estimado <strong>{grams(estimate)} g</strong></p>
+    <form className="filament-form" onSubmit={submitData(async () => {
+      if (left === null) return;
+      await store(left, `Balança ${grams(Number(scale))} g − ${rollCount > 1 ? `${rollCount} carretéis de ` : 'carretel '}${grams(spoolWeight)} g`);
+    })}>
+      <div className="fields">
+        <Numeric label="Peso na balança (g)" name="scale" min={0} max={1e6} step={1} value={scale} onChange={event => setScale(event.target.value)} />
+        <Numeric label="Carretel vazio (g)" name="spool" max={5000} step={1} value={spool} onChange={event => setSpool(event.target.value)} />
+        {several && <Numeric label="Rolos na balança" name="rolls" min={1} max={100} step={1} value={rolls}
+          onChange={event => setRolls(event.target.value)} />}
+      </div>
+      <small>Pese com o carretel. {several ? 'Com mais de um rolo desta cor, pese todos juntos. ' : ''}{spoolHelp}</small>
+      {left !== null && <p className="scale-result" aria-live="polite">Filamento <strong>{grams(left)} g</strong> · ajuste de
+        {' '}<strong>{left - estimate > 0 ? '+' : ''}{grams(left - estimate)} g</strong> no saldo</p>}
+      {reload ? <StaleNotice reload={reload} /> : failed && <p className="status error" role="alert">Não foi possível salvar. Tente novamente.</p>}
+      <div className="row">
+        <Submit busy={busy || left === null}>Salvar peso</Submit>
+        <Button disabled={busy} onClick={() => void store(0, 'Rolo acabou')}>O rolo acabou</Button>
+      </div>
+    </form>
+  </CatalogDialog>;
+}

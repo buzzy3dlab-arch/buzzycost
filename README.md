@@ -12,11 +12,13 @@ Enquanto a conta não está configurada, a Calculadora mostra **Primeiros passos
 
 ## Insumos
 
-Em **Insumos**, informe o nome do item, a quantidade comprada e o valor total pago. O custo unitário é o valor pago dividido pela quantidade. Use **Registrar compra** quando comprar o mesmo item novamente. O cadastro conserva o histórico e usa a compra mais recente como referência para novos usos.
+A tela **Insumos** tem duas abas: **Filamentos**, contados em gramas, e **Outros insumos** (argolas, ímãs, embalagens), contados por unidade. Cada item aparece num cartão com o saldo, o custo e um aviso de **Acabando** quando fica abaixo do mínimo. A lista de compras de cada aba aparece logo abaixo dela. Itens arquivados ficam recolhidos no fim da aba.
 
-Use **Editar** na linha do insumo para mudar o nome e o estoque mínimo. Na mesma tela, **Arquivar insumo** tira o item da Calculadora e da lista de compras sem perder o histórico, e **Excluir insumo** apaga o item com todo o histórico, avisando antes se alguma cotação ou encomenda em aberto o usa. Em **Histórico → Corrigir compra**, é possível excluir uma compra lançada por engano enquanto nenhuma contagem de estoque a incluir.
+Em **Outros insumos → Novo insumo**, informe o nome do item, a quantidade comprada e o valor total pago. O custo unitário é o valor pago dividido pela quantidade. Use **Comprar** quando comprar o mesmo item novamente. O cadastro conserva o histórico e usa a compra mais recente como referência para novos usos.
 
-Para auditar o estoque, marque **Mostrar só os sem contagem física** e use **Conferir estoque** em cada item. Informe quantas unidades encontrou, inclusive zero, e registre um motivo se precisar. O histórico guarda o saldo anterior e a quantidade contada. Compras posteriores entram no saldo. Em uma compra registrada na data da última contagem, marque **Esta compra já estava incluída na última contagem** quando as unidades já estiverem no saldo físico. Para registrar consumo, atualize a quantidade restante em **Conferir estoque**.
+Use o lápis no cartão do insumo para mudar o nome e o estoque mínimo. Na mesma tela, **Arquivar insumo** tira o item da Calculadora e da lista de compras sem perder o histórico, e **Excluir insumo** apaga o item com todo o histórico, avisando antes se alguma cotação ou encomenda em aberto o usa. Em **Histórico → Corrigir compra**, é possível excluir uma compra lançada por engano enquanto nenhuma contagem de estoque a incluir.
+
+Para auditar o estoque, marque **Mostrar só os sem contagem física** e use **Contar** em cada item. Informe quantas unidades encontrou, inclusive zero, e registre um motivo se precisar. O histórico guarda o saldo anterior e a quantidade contada. Compras posteriores entram no saldo. Em uma compra registrada na data da última contagem, marque **Esta compra já estava incluída na última contagem** quando as unidades já estiverem no saldo físico. Para registrar consumo, atualize a quantidade restante em **Contar**. O relógio no cartão abre o histórico de compras, baixas e contagens.
 
 Na Calculadora, abra **Insumos** e informe quanto usa **por peça** ou **por lote**. O valor entra no custo de produção e na precificação. Ao salvar uma cotação, o custo de cada insumo fica registrado. Use **Recalcular → Insumos → Usar custo da última compra** para atualizar essa referência quando precisar. Os insumos também aparecem na conferência de lucro da encomenda vinculada.
 
@@ -62,7 +64,12 @@ Em **Vendas → Registrar venda**, ao preencher pelo Catálogo uma peça cotada 
 
 ### Filamento
 
-Em **Insumos → Novo filamento**, cadastre cada rolo com o tipo (PLA, PETG…), o peso comprado em gramas (1.000 g por padrão) e o valor pago. O estoque mínimo começa em 300 g. Ao colocar uma encomenda em produção, o sistema desconta as gramas da cotação (peças e purga) do rolo do mesmo tipo, ou do rolo escolhido em **Filamento** na encomenda. Vendas do Catálogo também descontam. Quando o rolo fica abaixo do mínimo, ele aparece em **Precisa de atenção** e na **Lista de compras**. Para acertar o saldo, use **Conferir estoque** e informe o peso que sobrou.
+Em **Insumos → Filamentos → Novo filamento**, cadastre cada cor com o nome (ex.: PLA Preto Voolt), o tipo, a cor, o peso de filamento do rolo cheio (1.000 g por padrão) e o valor pago pelo rolo. Em **Como está o rolo?**:
+
+- **Lacrado**: informe quantos rolos fechados iguais você tem.
+- **Já aberto**: pese o rolo inteiro na balança, com o carretel, e informe o peso do **carretel vazio** (200 g por padrão; carretel de plástico costuma pesar de 180 a 250 g, de papelão cerca de 140 g). O sistema mostra quanto filamento sobrou e guarda esse saldo. O custo por grama continua sendo o do rolo cheio.
+
+Cada cartão mostra a cor, o saldo em gramas com a barra do rolo, o custo por kg e quando foi pesado pela última vez. **Pesar** atualiza o saldo pela balança (com mais de um rolo da mesma cor, pese todos juntos e informe quantos são), e **O rolo acabou** zera o saldo. **Comprar rolo** registra novos rolos pelo número de rolos, peso e valor de cada um. No topo da aba aparecem o total em kg, o número de filamentos e quanto foi pago pelo que sobrou. O aviso de acabando começa abaixo de 300 g e pode ser mudado no lápis do cartão, junto com o peso do carretel. Ao colocar uma encomenda em produção, o sistema desconta as gramas da cotação (peças e purga) do rolo do mesmo tipo, ou do rolo escolhido em **Filamento** na encomenda. Vendas do Catálogo também descontam. Quando o rolo fica abaixo do mínimo, ele aparece em **Precisa de atenção** e na **Lista de compras**. A lista de compras sugere quantos rolos comprar.
 
 A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**. As encomendas em Arquivo também entram na conta.
 
