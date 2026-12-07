@@ -51,3 +51,20 @@ test('avisa ao abrir o app sobre os insumos acabando, uma vez por sessão, e vol
   assert.equal(lowStockAlert([cheio]), null);
   assert.equal(lowStockAlert([{ ...preto, archived: true }]), null);
 });
+
+test('corrige o valor e o peso da última compra pelo rolo', async () => {
+  const { fixPurchase, purchaseAsRolls, latestSupplyPurchase } = await import('../src/supplies.ts');
+  assert.deepEqual(purchaseAsRolls({ quantity: 2000, total: 220 }, 1000), { rolls: 2, weight: 1000, price: 110 });
+  assert.deepEqual(purchaseAsRolls({ quantity: 750, total: 90 }, 1000), { rolls: 1, weight: 750, price: 90 });
+  // Rolo lacrado com o valor errado: o custo muda e o saldo segue a compra.
+  const sealed = line({ id: 'lacrado', purchases: [{ id: 'a', date: '2026-12-01', quantity: 1000, total: 1200 }] });
+  const fixed = fixPurchase(sealed, 'a', { quantity: 1000, total: 120, date: '2026-12-01' });
+  assert.equal(latestSupplyPurchase(fixed)!.total / 1000, 0.12);
+  assert.equal(supplyStock(fixed).quantity, 1000);
+  // Rolo aberto: corrigir o valor não muda o saldo pesado.
+  const open = rollInUse(line(), { bought: '2026-11-20', weighed: '2026-12-07', fullWeight: 1000, price: 12, left: 630 });
+  const openFixed = fixPurchase(open, open.purchases[0].id, { quantity: 1000, total: 120, date: '2026-11-20' });
+  assert.equal(supplyStock(openFixed).quantity, 630);
+  assert.equal(openFixed.purchases[0].total, 120);
+  assert.doesNotThrow(() => parseData({ ...initial(), supplies: [openFixed, fixed] }));
+});

@@ -842,3 +842,6 @@ button.danger:hover { background: #3a2521; }
 .low-stock-close:hover { background: rgba(255, 255, 255, .08); }
 @media (max-width: 760px) { .low-stock-body .button, .low-stock-body button { min-height: 44px; } .low-stock-close { width: 44px; min-height: 44px; top: .2rem; right: .2rem; } }
 .nowrap { white-space: nowrap; }
+.purchase-fix { display: grid; gap: .65rem; margin: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .7rem; min-width: 0; }
+.purchase-fix legend { padding: 0 .3rem; font-size: .83rem; font-weight: 600; color: #dedede; }
+.purchase-fix small { color: var(--muted); font-size: .8rem; line-height: 1.45; }

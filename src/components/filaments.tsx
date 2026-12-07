@@ -5,7 +5,8 @@ import { Archive, History, Pencil, Scale, ShoppingCart, Trash2 } from 'lucide-re
 import { filamentNames, filamentTypes, type FilamentType } from '../catalog';
 import type { Supply } from '../data';
 import { displayDate, money, today } from '../format';
-import { DEFAULT_FILAMENT_MINIMUM, DEFAULT_ROLL_WEIGHT, DEFAULT_SPOOL_WEIGHT, filamentOnScale, latestSupplyPurchase, rollInUse,
+import { DEFAULT_FILAMENT_MINIMUM, DEFAULT_ROLL_WEIGHT, DEFAULT_SPOOL_WEIGHT, filamentOnScale, fixPurchase, latestSupplyPurchase,
+  purchaseAsRolls, rollInUse,
   rollLevel, rollWeight, supplyPurchaseUnitCost, supplyRunningLow, supplyStock } from '../supplies';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
@@ -93,13 +94,15 @@ export function FilamentForm({ supply, busy, reload, onSave, onClose, onArchive,
   const [type, setType] = useState<FilamentType>(supply?.filamentType ?? 'pla');
   const [color, setColor] = useState(supply?.color ?? '');
   const [opened, setOpened] = useState(false);
-  const [full, setFull] = useState(String(supply ? rollWeight(supply) : DEFAULT_ROLL_WEIGHT));
+  const latest = supply && latestSupplyPurchase(supply);
+  const [bought] = useState(() => latest ? purchaseAsRolls(latest, rollWeight(supply!)) : undefined);
+  const [full, setFull] = useState(String(bought?.weight ?? (supply ? rollWeight(supply) : DEFAULT_ROLL_WEIGHT)));
   const [spool, setSpool] = useState(String(supply?.spoolWeight ?? DEFAULT_SPOOL_WEIGHT));
   const [scale, setScale] = useState('');
-  const [rolls, setRolls] = useState('1');
-  const [price, setPrice] = useState('');
+  const [rolls, setRolls] = useState(String(bought?.rolls ?? 1));
+  const [price, setPrice] = useState(bought ? String(bought.price) : '');
   const [minimum, setMinimum] = useState(String(supply?.minimum ?? ''));
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(latest?.date ?? today());
   const [error, setError] = useState('');
   const fullWeight = Number(full);
   const left = scale === '' ? null : filamentOnScale(Number(scale), Number(spool));
@@ -116,7 +119,13 @@ export function FilamentForm({ supply, busy, reload, onSave, onClose, onArchive,
     };
     let result: FilamentValues;
     if (supply) {
-      result = { item: { ...base, minimum: minimum === '' ? undefined : Number(minimum) }, message: 'Filamento atualizado.' };
+      let item: Supply = { ...base, minimum: minimum === '' ? undefined : Number(minimum) };
+      const count = Number(rolls);
+      if (latest && bought && (count !== bought.rolls || fullWeight !== bought.weight || Number(price) !== bought.price || date !== latest.date)) {
+        if (!Number.isSafeInteger(count) || count < 1) return setError('Informe quantos rolos foram comprados.');
+        item = fixPurchase(item, latest.id, { quantity: fullWeight * count, total: Number(price) * count, date });
+      }
+      result = { item, message: 'Filamento atualizado.' };
     } else if (opened) {
       if (left === null || left <= 0) return setError('O peso na balança precisa ser maior que o carretel vazio.');
       result = { item: rollInUse(base, { bought: date, weighed: today(), fullWeight, price: Number(price), left,
@@ -156,14 +165,27 @@ export function FilamentForm({ supply, busy, reload, onSave, onClose, onArchive,
         <label><input type="radio" name="state" checked={opened} onChange={() => setOpened(true)} />
           <span><strong>Já aberto</strong><small>Vou pesar na balança</small></span></label>
       </fieldset>}
-      <div className="fields">
+      {supply && latest ? <fieldset className="purchase-fix">
+        <legend>Última compra</legend>
+        <div className="fields">
+          <Numeric label="Valor de cada rolo (R$)" name="price" max={1e9} step={0.01} value={price} onChange={event => setPrice(event.target.value)} />
+          <Numeric label="Filamento em cada rolo (g)" name="rollWeight" min={1} max={100_000} step={1} value={full}
+            onChange={event => setFull(event.target.value)} />
+          <Numeric label="Rolos" name="rolls" min={1} max={100} step={1} value={rolls} onChange={event => setRolls(event.target.value)} />
+          <Field label="Data da compra" name="date" type="date" value={date} onChange={event => setDate(event.target.value)} max={today()} required />
+        </div>
+        {fullWeight > 0 && price !== '' && <p aria-live="polite">Custo por kg <strong>{money(Number(price) / fullWeight * 1000)}</strong></p>}
+        <small>Corrija aqui se digitou o valor ou o peso errado. Para acertar quanto sobrou no rolo agora
+          ({grams(supplyStock(supply).quantity)} g), use <strong>Pesar</strong> no cartão.
+          {supply.purchases.length > 1 && ' Compras anteriores ficam no Histórico.'}</small>
+      </fieldset> : <div className="fields">
         <Numeric label="Filamento no rolo cheio (g)" name="rollWeight" min={1} max={100_000} step={1} value={full}
           onChange={event => setFull(event.target.value)} />
         {!supply && <Numeric label="Valor pago pelo rolo (R$)" name="price" max={1e9} step={0.01} value={price}
           onChange={event => setPrice(event.target.value)} />}
         {!supply && !opened && <Numeric label="Rolos lacrados" name="rolls" min={1} max={100} step={1} value={rolls}
           onChange={event => setRolls(event.target.value)} />}
-      </div>
+      </div>}
       {!supply && opened && <div className="scale-box">
         <div className="fields">
           <Numeric label="Peso na balança (g)" name="scale" min={1} max={100_000} step={1} value={scale}

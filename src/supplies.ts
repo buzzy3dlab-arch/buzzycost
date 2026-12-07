@@ -82,6 +82,18 @@ export function rollInUse(supply: Supply, { bought, weighed, fullWeight, price, 
   }] } : {}) };
 }
 
+/** A purchase read as whole rolls of `size` grams, to show and fix it per roll. */
+export function purchaseAsRolls(purchase: Pick<SupplyPurchase, 'quantity' | 'total'>, size: number) {
+  const rolls = Math.max(1, Math.round(purchase.quantity / Math.max(1, size)));
+  return { rolls, weight: Math.round(purchase.quantity / rolls), price: Math.round(purchase.total / rolls * 100) / 100 };
+}
+
+/** Corrects the quantity, value and date of one purchase; the stock follows unless a count already covered it. */
+export function fixPurchase(supply: Supply, purchaseId: string, values: Pick<SupplyPurchase, 'quantity' | 'total' | 'date'>): Supply {
+  return { ...supply, purchases: supply.purchases.map(purchase => purchase.id === purchaseId
+    ? { ...purchase, quantity: values.quantity, total: Math.round(values.total * 100) / 100, date: values.date } : purchase) };
+}
+
 /** How full a filament line is, in rolls of its usual size. */
 export function rollLevel(supply: Supply) {
   const grams = supplyStock(supply).quantity;

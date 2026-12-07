@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Archive, Copy, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import type { Data, Supply, SupplyPurchase } from '../data';
 import { displayDate, money, number, searchKey, text, today } from '../format';
-import { canDeletePurchase, deletePurchase, filamentSummary, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
+import { canDeletePurchase, deletePurchase, filamentSummary, fixPurchase, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
   rollWeight, supplyPurchaseUnitCost, supplyReferences, supplyRunningLow, supplyShoppingList, supplyStock, supplyUnit,
   supplyUnitMoney } from '../supplies';
 import type { Save } from '../use-workspace';
@@ -88,8 +88,15 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     if (editor.mode !== 'buy' && nameTaken(name, selected?.id)) return Promise.resolve('Já existe um insumo com esse nome.');
     const item: Supply = selected ?? { id: crypto.randomUUID(), name, purchases: [] };
     const minimum = text(values, 'minimum');
-    if (editor.mode === 'rename') return change({ ...item, name, minimum: minimum === '' ? undefined : Number(minimum) }, 'Insumo atualizado.')
-      .then(saved => saved ? '' : 'Não foi possível salvar o insumo.');
+    if (editor.mode === 'rename') {
+      const latest = latestSupplyPurchase(item);
+      const fixed = latest && values.has('lastQuantity') ? { quantity: number(values, 'lastQuantity'), total: number(values, 'lastTotal'),
+        date: text(values, 'lastDate') } : undefined;
+      const renamed = { ...item, name, minimum: minimum === '' ? undefined : Number(minimum) };
+      return change(fixed && (fixed.quantity !== latest!.quantity || fixed.total !== latest!.total || fixed.date !== latest!.date)
+        ? fixPurchase(renamed, latest!.id, fixed) : renamed, 'Insumo atualizado.')
+        .then(saved => saved ? '' : 'Não foi possível salvar o insumo.');
+    }
     const date = text(values, 'date');
     const count = item.stockCounts?.at(-1);
     const rolls = values.has('rolls') ? number(values, 'rolls') : 0;
@@ -250,11 +257,12 @@ function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose, o
   const rollsMode = filament && mode === 'buy' && !purchase;
   const latest = selected && latestSupplyPurchase(selected);
   const sizeOfRoll = selected ? rollWeight(selected) : 1000;
-  const [quantity, setQuantity] = useState(String(purchase?.quantity ?? (rollsMode ? 1 : '')));
+  const editing = mode === 'rename' ? latest : purchase;
+  const [quantity, setQuantity] = useState(String(editing?.quantity ?? (rollsMode ? 1 : '')));
   const [weight, setWeight] = useState(String(sizeOfRoll));
-  const [total, setTotal] = useState(String(purchase?.total ?? (rollsMode && latest
+  const [total, setTotal] = useState(String(editing?.total ?? (rollsMode && latest
     ? Math.round(supplyPurchaseUnitCost(latest) * sizeOfRoll * 100) / 100 : '')));
-  const [date, setDate] = useState(purchase?.date ?? today());
+  const [date, setDate] = useState(editing?.date ?? today());
   const [error, setError] = useState('');
   const grams = rollsMode ? Number(quantity) * Number(weight) : Number(quantity);
   const paid = rollsMode ? Number(quantity) * Number(total) : Number(total);
@@ -277,6 +285,17 @@ function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose, o
       {mode === 'rename' && <>
         <Numeric label="Estoque mínimo (opcional)" name="minimum" value={selected?.minimum ?? ''} step={1} max={maxSupplyStock} required={false} />
         <p>Abaixo desse saldo, o insumo entra na lista de compras.</p>
+        {latest && <fieldset className="purchase-fix">
+          <legend>Última compra</legend>
+          <div className="fields">
+            <Numeric label="Quantidade comprada" name="lastQuantity" min={1} max={maxSupplyQuantity} step={1} value={quantity}
+              onChange={event => setQuantity(event.target.value)} />
+            <Numeric label="Valor total pago (R$)" name="lastTotal" max={1e12} step={0.01} value={total} onChange={event => setTotal(event.target.value)} />
+          </div>
+          <Field label="Data da compra" name="lastDate" type="date" value={date} onChange={event => setDate(event.target.value)} max={today()} required />
+          {unitCost !== null && <p aria-live="polite">Custo por unidade <strong>{supplyUnitMoney(unitCost)}</strong></p>}
+          <small>Corrija aqui se digitou a quantidade ou o valor errado.{selected!.purchases.length > 1 && ' Compras anteriores ficam no Histórico.'}</small>
+        </fieldset>}
       </>}
       {mode !== 'rename' && <>
         {rollsMode ? <div className="fields">
