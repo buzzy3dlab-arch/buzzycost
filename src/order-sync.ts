@@ -30,7 +30,7 @@ export function estimateOrderSale(order: Order, data: Data): { cost: number; fee
         rate: { name: rate.name, fee: rate.fee, fixed: rate.fixed, confirmed: rate.confirmed },
         inputs: {
           ...plan.inputs, minutes: Math.max(1, Math.round(plan.inputs.minutes * scale)),
-          materials: plan.inputs.materials.map(material => ({ grams: material.grams * scale, purge: material.purge * scale }))
+          materials: plan.inputs.materials.map(material => ({ ...material, grams: material.grams * scale, purge: material.purge * scale }))
         }
       }, data.settings.minimumMargin);
       return { cost: result.cost, fees: result.fees, estimated: true };

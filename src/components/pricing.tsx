@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Check, ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus, X } from 'lucide-react';
-import type { Data, OrderItem, Product, QuoteInputs, SupplyUsage } from '../data';
-import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
+import type { Data, OrderItem, Product, QuoteInputs, Supply, SupplyUsage } from '../data';
+import { defaultDirect, FILAMENT_PRICE_PER_KG, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, withTax, type FilamentType } from '../catalog';
 import { decimal, displayDate, money, text, today } from '../format';
 import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
@@ -17,6 +17,7 @@ import { allowQuoteCopy, CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
 import { SupplyUsageFields } from './supply-usage';
+import { rollPricePerKg } from '../supplies';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
@@ -31,6 +32,9 @@ const legacyShopPayments = new Map<string, NuvemshopPayment>([
 const filamentOptions = filamentTypes.map(id => ({
   id, name: id === 'other' ? filamentNames[id] : `${filamentNames[id]} · R$ ${filamentPresetPrices[id]}/kg`
 }));
+/** Cost per kg of a registered roll: its last purchase, else the preset of its type. */
+const rollPrice = (roll: Supply) => Math.min(MAX_FILAMENT_PRICE_PER_KG, rollPricePerKg(roll) ??
+  (roll.filamentType && roll.filamentType !== 'other' ? filamentPresetPrices[roll.filamentType] : FILAMENT_PRICE_PER_KG));
 const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
@@ -86,7 +90,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     'external-percent': restoredShop?.payment === 'external' ? String(restoredShop.additional) : '',
     'external-fixed': restoredShop?.payment === 'external' ? String(restoredShop.fixed) : '',
     ...Object.fromEntries((restored?.materials ?? [{ grams: '', purge: 0 }]).flatMap((material, index) => [
-      [`grams-${index}`, String(material.grams)], [`purge-${index}`, String(material.purge)]
+      [`grams-${index}`, String(material.grams)], [`purge-${index}`, String(material.purge)],
+      ...('supplyId' in material && material.supplyId ? [[`roll-${index}`, material.supplyId]] : [])
     ]))
   }));
   const [externalConfirmed, setExternalConfirmed] = useState(restoredDraft?.externalConfirmed ?? restoredShop?.externalConfirmed ?? false);
@@ -107,6 +112,18 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     finishing: String(data.settings.defaultFinishing ?? 0)
   };
   const laborRate = data.settings.laborRate ?? 0;
+  const filamentRolls = data.supplies.filter(supply => supply.filamentType &&
+    (!supply.archived || restored?.materials.some(material => material.supplyId === supply.id)));
+  const rollLabel = (roll: (typeof filamentRolls)[number]) => {
+    const price = rollPrice(roll);
+    return `${roll.name}${roll.archived ? ' (arquivado)' : ''} · ${money(price)}/kg`;
+  };
+  const mainRoll = rollOf(rows[0]);
+  const mainOptions = [...filamentRolls.map(roll => ({ id: roll.id, name: rollLabel(roll) })),
+    ...filamentOptions.map(option => ({ id: `type:${option.id}`,
+      name: filamentRolls.length && option.id !== 'other' ? option.name.replace(filamentNames[option.id], `${filamentNames[option.id]} genérico`) : option.name }))];
+  const colorOptions = [{ id: '', name: 'Mesmo filamento da cor 1' }, ...filamentRolls.map(roll => ({ id: roll.id, name: rollLabel(roll) }))];
+  const several = rows.length > 1;
   const [storedSave, setSaveState] = useState<SaveState | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [quoteName, setQuoteName] = useState(restoredDraft?.name ?? repriceProduct?.name ?? '');
@@ -141,6 +158,20 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     return { name, value: fields[name] ?? defaults[name] ?? '0', onChange: updateField };
   }
 
+  /** The filament roll chosen for a color, when it is still registered. */
+  function rollOf(row: string) {
+    const id = fields[`roll-${row}`];
+    return id ? filamentRolls.find(roll => roll.id === id) : undefined;
+  }
+
+  function chooseRoll(row: string, value: string) {
+    resetActions();
+    const roll = filamentRolls.find(item => item.id === value);
+    if (row === rows[0] && !roll && value.startsWith('type:')) setFilamentType(value.slice(5) as FilamentType);
+    if (row === rows[0] && roll?.filamentType) setFilamentType(roll.filamentType);
+    setFields(current => ({ ...current, [`roll-${row}`]: roll ? roll.id : '' }));
+  }
+
   function estimateShop() {
     const external = shopPayment === 'external';
     if (external && (!fields['external-percent'] || !fields['external-fixed'])) {
@@ -158,7 +189,12 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const target = fields.target ?? defaults.target;
     if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !target ||
         (!fields.hours && !fields.minutes)) return null;
-    const materials = rows.map(id => ({ grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0) }));
+    const materials = rows.map((id, index) => {
+      const roll = rollOf(id);
+      const price = roll && rollPrice(roll);
+      return { grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0),
+        ...(roll ? { supplyId: roll.id } : {}), ...(index > 0 && price ? { pricePerKg: price } : {}) };
+    });
     if (!hasPrintedWeight(materials)) throw new Error('Informe um peso maior que zero para calcular.');
     const minutes = printingMinutes(fields.hours, fields.minutes);
     const shop = activeChannel === 'nuvemshop' ? estimateShop() : undefined;
@@ -171,7 +207,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const inputs: QuoteInputs = {
       printerId: printer.id, channelId: activeChannel,
       minutes,
-      filament: quoteFilament(filamentType, fields.filamentPrice),
+      filament: mainRoll?.filamentType ? { type: mainRoll.filamentType, pricePerKg: rollPrice(mainRoll) }
+        : quoteFilament(filamentType, fields.filamentPrice),
       materials,
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
       labor: Number(fields.labor), packaging: Number(fields.packaging ?? defaults.packaging),
@@ -347,12 +384,34 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
         <button type="submit" value="save" hidden tabIndex={-1} aria-hidden="true" />
         <section className="panel pricing-quick" aria-label="Dados da impressão">
           <div className="fields quote-material">
-            <Numeric label="Peso do lote (g)" {...bind('grams-0')} />
-            <Select label="Filamento" value={filamentType} options={filamentOptions}
-              onChange={event => setFilamentType(event.target.value as FilamentType)} />
+            <Numeric label={several ? 'Peso da cor 1 (g)' : 'Peso do lote (g)'} {...bind('grams-0')} />
+            <Select label={several ? 'Filamento da cor 1' : 'Filamento'} value={mainRoll?.id ?? `type:${filamentType}`} options={mainOptions}
+              onChange={event => chooseRoll(rows[0], event.target.value)} />
           </div>
-          {filamentType === 'other' && <Numeric label="Valor do filamento (R$/kg)" {...bind('filamentPrice')}
+          {!mainRoll && filamentType === 'other' && <Numeric label="Valor do filamento (R$/kg)" {...bind('filamentPrice')}
             min={0.01} max={MAX_FILAMENT_PRICE_PER_KG} step={0.01} />}
+          {rows.slice(1).map((id, i) => <div className="quote-color" key={id}>
+            <div className="fields quote-material">
+              <Numeric label={`Peso da cor ${i + 2} (g)`} {...bind(`grams-${id}`)} required={false} />
+              <Select label={`Filamento da cor ${i + 2}`} value={rollOf(id)?.id ?? ''} options={colorOptions}
+                onChange={event => chooseRoll(id, event.target.value)} />
+            </div>
+            {Number(fields[`purge-${id}`]) > 0 && <Numeric label={`Purga da cor ${i + 2} (g)`} {...bind(`purge-${id}`)} required={false} />}
+            <button type="button" className="quote-color-remove" aria-label={`Remover cor ${i + 2}`} onClick={() => {
+              setRows(current => current.filter(item => item !== id));
+              setFields(({ [`grams-${id}`]: _grams, [`purge-${id}`]: _purge, [`roll-${id}`]: _roll, ...remaining }) => remaining);
+              resetActions();
+            }}><X aria-hidden="true" /></button>
+          </div>)}
+          <div className="quote-color-add">
+            <Button size="small" disabled={rows.length >= 32} onClick={() => {
+              resetActions();
+              setRows(current => [...current, crypto.randomUUID()]);
+            }}><Plus aria-hidden="true" /> Outra cor</Button>
+            <small>{several ? 'Informe o peso de cada cor como o fatiador mostra, com a purga.'
+              : 'Peça com várias cores? Informe o peso de cada uma.'}
+              {mainRoll ? ' O estoque de cada rolo baixa quando a encomenda entra em produção.' : ''}</small>
+          </div>
           <div className="fields quote-inputs">
             <fieldset className="quote-duration">
               <legend>Tempo do lote</legend>
@@ -484,7 +543,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           <summary>Mais opções</summary>
           {printer && printerOptions.length > 1 &&
             <Select label="Impressora" {...bind('printer')} options={printerOptions} />}
-          <p>Informe o peso total do fatiador com suportes e purga. O valor por kg vale para todas as cores do lote.</p>
+          <p>Informe o peso do fatiador com suportes e purga. Escolhendo um rolo cadastrado em Insumos, o valor por kg vem da última compra dele.</p>
           {activeChannel === 'nuvemshop' && <NuvemshopFees profile={shopProfile} method={shopPayment}
             installment={fields.installment} externalPercent={fields['external-percent']}
             externalFixed={fields['external-fixed']} externalConfirmed={externalConfirmed} onInput={updateField}
@@ -503,32 +562,13 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             {laborRate === 0 && <p>Defina o valor da sua hora em Configurações para calcular a mão de obra pelo tempo de trabalho.</p>}
           </details>
           <details className="quote-options">
-            <summary>Margem, desconto e cores</summary>
+            <summary>Margem, desconto e purga</summary>
             <div className="fields">
               <Select label="Método" {...bind('mode')} options={[{ id: 'margin', name: 'Margem sobre a venda' }, { id: 'markup', name: 'Markup sobre o custo' }]} />
               <Numeric label="Meta (%)" {...bind('target')} max={10000} step={0.01} />
               <Numeric label="Desconto previsto (%)" {...bind('discount')} max={99.99} step={0.01} required={false} />
             </div>
-            <div className="panel-head"><h2>Filamento adicional</h2>
-              <Button disabled={rows.length >= 32} onClick={() => {
-                resetActions();
-                setRows(current => [...current, crypto.randomUUID()]);
-              }}><Plus /> Adicionar cor</Button>
-            </div>
-            <p>Acrescente apenas o peso que ainda falta contabilizar no total do lote.</p>
             <Numeric label="Purga extra (g)" {...bind('purge-0')} required={false} />
-            {rows.slice(1).map((id, i) => <fieldset className="material-color" key={id}>
-              <legend>Cor extra {i + 1}</legend>
-              <div className="fields">
-                <Numeric label="Peças e suportes (g)" {...bind(`grams-${id}`)} required={false} />
-                <Numeric label="Purga (g)" {...bind(`purge-${id}`)} required={false} />
-              </div>
-              <div className="row"><Button size="small" aria-label={`Remover cor extra ${i + 1}`} onClick={() => {
-                setRows(current => current.filter(item => item !== id));
-                setFields(({ [`grams-${id}`]: _grams, [`purge-${id}`]: _purge, ...remaining }) => remaining);
-                resetActions();
-              }}><X /> Remover cor</Button></div>
-            </fieldset>)}
           </details>
         </details>
       </form>}

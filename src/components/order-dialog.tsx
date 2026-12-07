@@ -6,7 +6,7 @@ import type { Data, Order, OrderItem, Product } from '../data';
 import { money, text, today } from '../format';
 import { proposalDates } from '../proposals';
 import { orderItems, withItems } from '../orders';
-import { filamentFor } from '../supplies';
+import { NO_FILAMENT, planFilamentGrams, planMainRoll } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CustomerOptions } from './customers';
@@ -44,8 +44,9 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
     : [{ id: crypto.randomUUID(), name: '', units: '1', total: null }]);
   const [error, setError] = useState('');
   const rolls = data.supplies.filter(supply => supply.filamentType && !supply.archived);
-  const firstPlan = rows.find(row => row.productionPlan)?.productionPlan;
-  const automaticRoll = firstPlan && filamentFor(data.supplies, firstPlan.inputs.filament?.type);
+  const firstPlan = rows.find(row => planFilamentGrams(row.productionPlan, 1) > 0)?.productionPlan;
+  const automaticRoll = planMainRoll(firstPlan, data.supplies);
+  const savedRoll = automaticRoll && firstPlan?.inputs.materials[0]?.supplyId === automaticRoll.id;
   const products = data.products.filter(item => !rows.some(row => row.productId === item.id));
   const sum = rows.reduce((total, row) => total + (Number(rowTotal(row)) || 0), 0);
   const several = rows.length > 1;
@@ -124,8 +125,9 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
       <Field label="Link do arquivo ou referência (opcional)" name="fileLink" type="url" maxLength={500} defaultValue={order?.fileLink}
         placeholder="https://… (Drive, Printables, foto)" />
       {rolls.length > 0 && <Select label="Filamento (baixa no estoque)" name="filamentId" defaultValue={order?.filamentId ?? ''}
-        options={[{ id: '', name: automaticRoll ? `Automático (${automaticRoll.name})` : firstPlan ? 'Perguntar ao iniciar a impressão' : 'Nenhum' },
-          ...rolls.map(roll => ({ id: roll.id, name: roll.name }))]} />}
+        options={[{ id: '', name: automaticRoll ? `${savedRoll ? 'Do catálogo' : 'Automático'} (${automaticRoll.name})`
+          : firstPlan ? 'Perguntar ao iniciar a impressão' : 'Nenhum' },
+          ...rolls.map(roll => ({ id: roll.id, name: roll.name })), { id: NO_FILAMENT, name: 'Não descontar filamento' }]} />}
       {reload ? <div className="row">
         <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p>
         <Button onClick={reload}>Recarregar no formulário</Button>

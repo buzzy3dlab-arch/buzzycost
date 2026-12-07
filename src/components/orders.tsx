@@ -16,7 +16,7 @@ import {
   checklistDone, checklistSteps, groupOrders, moveOrder, orderDeadline, orderPayment, orderStageNames, orderStages, paymentStatusNames,
   readyToPrint, toggleChecklist, weekAgenda, type OrderStage
 } from '../orders';
-import { orderFilamentGrams, rollToChoose } from '../supplies';
+import { NO_FILAMENT, orderRolls, rollToChoose } from '../supplies';
 import { RollPicker } from './filaments';
 import { MessagesDialog } from './order-messages';
 import { PaymentDialog } from './order-payments';
@@ -45,7 +45,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
   const [day, setDay] = useState(today);
   const [dragged, setDragged] = useState<Order | null>(null);
   const [dropStage, setDropStage] = useState<OrderStage | null>(null);
-  const [rollPick, setRollPick] = useState<{ id: string; status: OrderStage; type: string } | null>(null);
+  const [rollPick, setRollPick] = useState<{ id: string; status: OrderStage; type: string; grams: number } | null>(null);
   const pickingOrder = rollPick && data.orders.find(order => order.id === rollPick.id);
   const [photos, setPhotos] = useState<Map<string, string>>(() => new Map());
   const groups = useMemo(() => groupOrders(data.orders), [data.orders]);
@@ -103,15 +103,15 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     setDropStage(null);
   }
 
-  /** `roll` is the roll picked for the print: undefined asks when needed, null prints without taking filament. */
-  function changeStatus(id: string, status: OrderStage, roll?: string | null) {
+  /** `roll` is the roll picked for the print (or NO_FILAMENT); undefined asks when needed. */
+  function changeStatus(id: string, status: OrderStage, roll?: string) {
     if (busy) return;
     const current = data.orders.find(item => item.id === id);
     if (!current) return;
     const waiting = (stage: OrderStage) => stage === 'file' || stage === 'queued';
     if (waiting(current.status) && !waiting(status) && roll === undefined) {
       const choose = rollToChoose(current, data.supplies);
-      if (choose) return setRollPick({ id, status, type: choose.type });
+      if (choose) return setRollPick({ id, status, ...choose });
     }
     const order = roll ? { ...current, filamentId: roll } : current;
     if (waiting(order.status) && !waiting(status)) {
@@ -235,7 +235,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
             const proposal = proposalsByOrder.get(order.id);
             const inCatalog = order.productId && catalogIds.has(order.productId);
             const payment = orderPayment(order);
-            const roll = order.filamentId ? data.supplies.find(supply => supply.id === order.filamentId) : undefined;
+            const rolls = orderRolls(order, data.supplies);
             const estimate = !profit && order.items ? estimateOrderSale(order, data) : null;
             return <article key={order.id} data-order={order.id}
               className={highlight === order.id ? 'order-card order-card-focus' : 'order-card'} aria-label={order.name}
@@ -260,11 +260,11 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
                   {payment.status === 'partial' && ` · falta ${money(payment.balance)}`}</span></p>
               {order.items && <ul className="order-items">{order.items.map(item => <li key={item.id}>
                 <span>{item.units}× {item.name}</span><small>{money(item.total)}</small></li>)}</ul>}
-              {(order.notes || order.fileLink || roll) && <div className="order-notes">
+              {(order.notes || order.fileLink || rolls.length > 0) && <div className="order-notes">
                 {order.notes && <p>{order.notes}</p>}
                 {order.fileLink && <a href={order.fileLink} target="_blank" rel="noopener noreferrer" className="link-button">
                   <Link2 aria-hidden="true" />Abrir arquivo</a>}
-                {roll && <small>Filamento: {roll.name}</small>}
+                {rolls.length > 0 && <small>Filamento: {rolls.map(roll => roll.name).join(' + ')}</small>}
               </div>}
               {order.dueDate && <p className="order-due">Prazo {displayDate(order.dueDate)}
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
@@ -314,8 +314,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
       </div>
     </>}
     {rollPick && pickingOrder && <RollPicker title={`Qual filamento? · ${pickingOrder.name}`} type={rollPick.type}
-      grams={orderFilamentGrams(pickingOrder)} supplies={data.supplies} onClose={() => setRollPick(null)}
-      onPick={roll => { setRollPick(null); changeStatus(rollPick.id, rollPick.status, roll); }} />}
+      grams={rollPick.grams} supplies={data.supplies} onClose={() => setRollPick(null)}
+      onPick={roll => { setRollPick(null); changeStatus(rollPick.id, rollPick.status, roll ?? NO_FILAMENT); }} />}
     {payingOrder && <PaymentDialog key={payingOrder.id} order={payingOrder} data={data} busy={busy} save={save} onClose={() => setPaying(null)} />}
     {messagingOrder && <MessagesDialog key={messagingOrder.id} order={messagingOrder} data={data} onClose={() => setMessaging(null)} />}
   </>;

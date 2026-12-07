@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { Calculator, ClipboardList, FileDown, FileText, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { filamentNames } from '../catalog';
 import { catalogProposalPricing, catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
-import type { Data, Product } from '../data';
+import type { Data, Product, Supply } from '../data';
 import { decimal, displayDate, money, searchKey } from '../format';
 import { orderItems } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
@@ -256,7 +256,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
           <Images aria-hidden="true" /> Criar post
         </Button>
       </div>
-      <ProductDetails product={productInMenu} review={menuReview} />
+      <ProductDetails product={productInMenu} review={menuReview} supplies={data.supplies} />
       <div className="catalog-menu-footer">
         <Button className="catalog-delete" disabled={busy} onClick={() => {
           const removed = productInMenu;
@@ -287,7 +287,11 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
   </>;
 }
 
-function ProductDetails({ product, review }: { product: Product; review?: Review }) {
+function ProductDetails({ product, review, supplies }: { product: Product; review?: Review; supplies: readonly Supply[] }) {
+  const rolls = product.inputs?.materials.flatMap(material => {
+    const roll = material.supplyId && supplies.find(supply => supply.id === material.supplyId);
+    return roll ? [`${roll.name} (${decimal(material.grams + material.purge)} g)`] : [];
+  }) ?? [];
   const current = review?.kind === 'ready' ? review : undefined;
   const savedProfit = product.price * product.units - product.cost - product.fees;
   const hourly = profitPerPrintHour(current?.savedSale.profit ?? savedProfit, (product.inputs?.minutes ?? 0) / 60);
@@ -304,6 +308,7 @@ function ProductDetails({ product, review }: { product: Product; review?: Review
         <dd>{money(totalSupplyCost(product.inputs.supplies, product.units))}</dd></div> : null}
       <div><dt>Data da cotação</dt><dd>{displayDate(product.date)}</dd></div>
       {filament && <div><dt>Filamento</dt><dd>{filamentNames[filament.type]} · {money(filament.pricePerKg)}/kg</dd></div>}
+      {rolls.length > 0 && <div><dt>Baixa no estoque</dt><dd>{rolls.join(' + ')} por lote</dd></div>}
       <div><dt>Lucro por peça no preço salvo</dt><dd>{money((current?.savedSale.profit ?? savedProfit) / product.units)}</dd></div>
       {hourly !== null && <div><dt>Lucro por hora de impressão</dt><dd>{money(hourly)}/h</dd></div>}
       {current && <>

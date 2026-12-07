@@ -37,7 +37,11 @@ const supplyUsageList = z.array(supplyUsage).check(z.maxLength(maxSuppliesPerQuo
 const quoteInputs = z.object({
   printerId: text, channelId: z.string().check(z.minLength(1), z.maxLength(167)),
   minutes: z.int().check(z.gte(0), z.lte(60_000_000_059)),
-  materials: z.array(z.object({ grams: amount, purge: amount })).check(z.minLength(1), z.maxLength(32)),
+  materials: z.array(z.object({ grams: amount, purge: amount,
+    /** The filament roll this color is printed with; production takes its grams out of that roll. */
+    supplyId: z.optional(text),
+    /** Cost of this color when it differs from `filament`, taken from the roll's last purchase. */
+    pricePerKg: z.optional(amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG))) })).check(z.minLength(1), z.maxLength(32)),
   filament: z.optional(z.object({ type: z.enum(filamentTypes),
     pricePerKg: amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG)) })),
   labor: amount, packaging: amount, finishing: z.optional(amount), extras: amount, waste: amount.check(z.lte(100)),

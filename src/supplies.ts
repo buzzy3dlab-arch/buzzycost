@@ -129,7 +129,11 @@ export function filamentSummary(supplies: readonly Supply[]) {
   }, { grams: 0, value: 0, lines: 0 });
 }
 
-type Plan = { units: number; inputs: { materials: { grams: number; purge: number }[]; filament?: { type: string } } };
+type Material = { grams: number; purge: number; supplyId?: string };
+type Plan = { units: number; inputs: { materials: Material[]; filament?: { type: string } } };
+
+/** Chosen on an order or a sale to print without taking filament out of stock. */
+export const NO_FILAMENT = 'none';
 
 /** Grams of filament to print `units` pieces of a plan, purge included. */
 export function planFilamentGrams(plan: Plan | undefined, units: number) {
@@ -138,9 +142,11 @@ export function planFilamentGrams(plan: Plan | undefined, units: number) {
   return Math.ceil(grams * units / plan.units - 1e-9);
 }
 
-/** The roll a print takes filament from: the one chosen on the order, else the first of the quoted type. */
+const activeRolls = (supplies: readonly Supply[]) => supplies.filter(supply => supply.filamentType && !supply.archived);
+
+/** The roll a print takes filament from: the one chosen, else the only active roll of the quoted type. */
 export function filamentFor(supplies: readonly Supply[], type: string | undefined, chosen?: string) {
-  const rolls = supplies.filter(supply => supply.filamentType && !supply.archived);
+  const rolls = activeRolls(supplies);
   const picked = chosen ? rolls.find(supply => supply.id === chosen) : undefined;
   if (picked) return picked;
   // With several colors of the same type, guessing would take filament from the wrong roll: wait for a choice.
@@ -148,52 +154,116 @@ export function filamentFor(supplies: readonly Supply[], type: string | undefine
   return sameType.length === 1 ? sameType[0] : undefined;
 }
 
+/** Cost per kg of a roll from its last purchase, to price a quote with what the filament really cost. */
+export function rollPricePerKg(supply: Supply) {
+  const purchase = latestSupplyPurchase(supply);
+  if (!purchase) return undefined;
+  const price = Math.round(supplyPurchaseUnitCost(purchase) * 100_000) / 100;
+  return price >= 0.01 ? price : undefined;
+}
+
+/**
+ * The roll of the main color: the one chosen on the order or sale, else the roll saved with the quote,
+ * else the only roll of the quoted type.
+ */
+export function planMainRoll(plan: Plan | undefined, supplies: readonly Supply[], chosen?: string) {
+  if (!plan || chosen === NO_FILAMENT) return undefined;
+  const rolls = activeRolls(supplies);
+  for (const id of [chosen, plan.inputs.materials[0]?.supplyId]) {
+    const roll = id && rolls.find(supply => supply.id === id);
+    if (roll) return roll;
+  }
+  return filamentFor(supplies, plan.inputs.filament?.type);
+}
+
+/**
+ * Grams of each roll to print `units` pieces. Colors saved with their own roll take from it;
+ * the main color and colors without a roll take from the main roll. `unassigned` is what no roll covers yet.
+ */
+export function planFilamentRolls(plan: Plan | undefined, units: number, supplies: readonly Supply[], chosen?: string) {
+  const rolls = new Map<string, number>();
+  let unassigned = 0;
+  if (!plan || plan.units <= 0 || chosen === NO_FILAMENT) return { rolls, unassigned };
+  const active = new Set(activeRolls(supplies).map(supply => supply.id));
+  const main = planMainRoll(plan, supplies, chosen)?.id;
+  const raw = new Map<string, number>();
+  plan.inputs.materials.forEach((material, index) => {
+    const own = index > 0 && material.supplyId && active.has(material.supplyId) ? material.supplyId : undefined;
+    const roll = own ?? main;
+    const grams = (material.grams + material.purge) * units / plan.units;
+    if (grams <= 0) return;
+    if (roll) raw.set(roll, (raw.get(roll) ?? 0) + grams);
+    else unassigned += grams;
+  });
+  for (const [id, grams] of raw) rolls.set(id, Math.ceil(grams - 1e-9));
+  return { rolls, unassigned: Math.ceil(unassigned - 1e-9) };
+}
+
 /** Active rolls to choose from: those of the quoted type first, then the others. */
 export function rollChoices(supplies: readonly Supply[], type: string | undefined) {
-  const rolls = supplies.filter(supply => supply.filamentType && !supply.archived);
+  const rolls = activeRolls(supplies);
   const sameType = (supply: Supply) => supply.filamentType === (type ?? 'pla');
   const byName = (a: Supply, b: Supply) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true });
   return { sameType: rolls.filter(sameType).sort(byName), others: rolls.filter(supply => !sameType(supply)).sort(byName) };
 }
 
-/** Grams of filament an order prints, over all its pieces. */
-export function orderFilamentGrams(order: Order) {
-  return orderItems(order).map(item => itemOrder(order, item)).reduce((total, piece) => total + planFilamentGrams(
-    piece.profitReview?.units === piece.units ? piece.profitReview : piece.productionPlan, piece.units), 0);
-}
-
-/** The quoted filament type of an order when it uses filament and no roll can be picked without asking. */
-export function rollToChoose(order: Order, supplies: readonly Supply[]) {
-  const plans = orderItems(order).map(item => itemOrder(order, item)).map(piece =>
-    piece.profitReview?.units === piece.units ? piece.profitReview : piece.productionPlan);
-  const plan = plans.find(plan => planFilamentGrams(plan, 1) > 0);
-  if (!plan) return null;
-  const type = plan.inputs.filament?.type;
-  if (filamentFor(supplies, type, order.filamentId)) return null;
-  const { sameType, others } = rollChoices(supplies, type);
-  return sameType.length + others.length ? { type: type ?? 'pla' } : null;
-}
-
 type StockPlan = Plan & { inputs: { supplies?: SupplyUsage[] } };
+
+/**
+ * The plan an order piece is produced with: the profit check when it matches the quantity, else the quote.
+ * A profit check keeps one total weight, so it takes the colors and rolls of the quote in the same proportion.
+ */
+function piecePlan(piece: Pick<Order, 'units' | 'profitReview' | 'productionPlan'>): StockPlan | undefined {
+  const review = piece.profitReview?.units === piece.units ? piece.profitReview : undefined;
+  const quote = piece.productionPlan;
+  if (!review) return quote;
+  const perUnit = (plan: Plan) => plan.inputs.materials.reduce((total, item) => total + item.grams + item.purge, 0) / plan.units;
+  if (!quote || review.inputs.materials.some(item => item.supplyId) || !quote.inputs.materials.some(item => item.supplyId) ||
+      perUnit(quote) <= 0) return review;
+  const scale = perUnit(review) / perUnit(quote) / quote.units;
+  return { units: 1, inputs: { ...review.inputs, materials: quote.inputs.materials.map(item =>
+    ({ supplyId: item.supplyId, grams: (item.grams + item.purge) * scale, purge: 0 })) } };
+}
+
+/** The quoted filament type and grams of an order that prints filament no roll covers yet, to ask which roll. */
+export function rollToChoose(order: Order, supplies: readonly Supply[]) {
+  let type: string | undefined;
+  let grams = 0;
+  for (const item of orderItems(order)) {
+    const piece = itemOrder(order, item);
+    const plan = piecePlan(piece);
+    const { unassigned } = planFilamentRolls(plan, piece.units, supplies, order.filamentId);
+    if (unassigned > 0) {
+      type ??= plan?.inputs.filament?.type;
+      grams += unassigned;
+    }
+  }
+  if (!grams) return null;
+  const { sameType, others } = rollChoices(supplies, type);
+  return sameType.length + others.length ? { type: type ?? 'pla', grams } : null;
+}
 
 /** Adds the supplies and the filament grams of `units` pieces of a plan to `needs`. */
 function addPlanNeeds(needs: Map<string, number>, supplies: readonly Supply[], plan: StockPlan | undefined, units: number, chosenRoll?: string) {
   for (const [id, quantity] of supplyNeeds(plan, units)) needs.set(id, (needs.get(id) ?? 0) + quantity);
-  const roll = plan && filamentFor(supplies, plan.inputs.filament?.type, chosenRoll);
-  const grams = planFilamentGrams(plan, units);
-  if (roll && grams > 0) needs.set(roll.id, (needs.get(roll.id) ?? 0) + grams);
+  for (const [id, grams] of planFilamentRolls(plan, units, supplies, chosenRoll).rolls) needs.set(id, (needs.get(id) ?? 0) + grams);
   return needs;
 }
 
-/** Supplies and filament an order takes out of stock while in production, from the profit check when it matches the quantity. */
+/** Supplies and filament an order takes out of stock while in production. */
 export function orderStockNeeds(order: Order, supplies: readonly Supply[]) {
   const needs = new Map<string, number>();
   for (const item of orderItems(order)) {
     const piece = itemOrder(order, item);
-    const review = piece.profitReview?.units === piece.units ? piece.profitReview : undefined;
-    addPlanNeeds(needs, supplies, review ?? piece.productionPlan, piece.units, order.filamentId);
+    addPlanNeeds(needs, supplies, piecePlan(piece), piece.units, order.filamentId);
   }
   return needs;
+}
+
+/** The filament rolls an order prints with, as its stock needs resolve them. */
+export function orderRolls(order: Order, supplies: readonly Supply[]) {
+  const needs = orderStockNeeds(order, supplies);
+  return supplies.filter(supply => supply.filamentType && needs.has(supply.id));
 }
 
 /** Supplies used to make `units` pieces of a quote planned for `plan.units`; lot supplies scale up by whole lots. */

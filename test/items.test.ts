@@ -86,7 +86,7 @@ test('venda manual de peça do catálogo também desconta o filamento', () => {
 });
 
 test('com várias cores do mesmo tipo, não desconta de um rolo qualquer: espera a escolha', async () => {
-  const { filamentFor, rollToChoose, orderFilamentGrams } = await import('../src/supplies.ts');
+  const { filamentFor, rollToChoose } = await import('../src/supplies.ts');
   const { supplyShortages } = await import('../src/attention.ts');
   const verde = { ...roll('verde', 'pla', 100), name: 'PLA Verde Velvet' };
   const branco = { ...roll('branco', 'pla'), name: 'PLA Branco' };
@@ -97,8 +97,7 @@ test('com várias cores do mesmo tipo, não desconta de um rolo qualquer: espera
   assert.equal(filamentFor(supplies, 'pla'), undefined);
   assert.deepEqual([...orderStockNeeds(order, supplies)], []);
   assert.equal(supplyShortages({ ...initial(), orders: [order], supplies }).size, 0);
-  assert.deepEqual(rollToChoose(order, supplies), { type: 'pla' });
-  assert.equal(orderFilamentGrams(order), 302);
+  assert.deepEqual(rollToChoose(order, supplies), { type: 'pla', grams: 302 });
   // Escolhido o branco, desconta só dele.
   assert.equal(rollToChoose({ ...order, filamentId: 'branco' }, supplies), null);
   assert.deepEqual([...orderStockNeeds({ ...order, filamentId: 'branco' }, supplies)], [['branco', 302]]);
@@ -131,4 +130,53 @@ test('escolher o rolo certo devolve o filamento descontado por engano', () => {
   const next = syncOrders(data, { ...data, orders: [{ ...order, filamentId: 'branco' }] }, day).data;
   assert.equal(supplyStock(next.supplies[0]).quantity, 1000);
   assert.equal(supplyStock(next.supplies[1]).quantity, 698);
+});
+
+test('peça do catálogo com o peso de cada cor: baixa cada rolo só quando a encomenda entra em produção', async () => {
+  const { NO_FILAMENT, rollToChoose, rollPricePerKg, planMainRoll } = await import('../src/supplies.ts');
+  const { makePricingInput } = await import('../src/catalog.ts');
+  const { calculateProductionCosts } = await import('../src/pricing.ts');
+  const branco = { ...roll('branco', 'pla'), name: 'PLA Branco', purchases: [{ id: 'c-b', date: day, quantity: 1000, total: 89.9 }] };
+  const preto = { ...roll('preto', 'pla'), name: 'PLA Preto' };
+  const supplies = [roll('verde', 'pla'), branco, preto];
+  assert.equal(rollPricePerKg(branco), 89.9);
+  // Cotado para 2 peças: 60 g de branco + 4 g de purga, 10 g de preto, com o valor de cada rolo.
+  const quote: QuoteInputs = { ...inputs(90, 0), filament: { type: 'pla', pricePerKg: 89.9 },
+    materials: [{ grams: 60, purge: 4, supplyId: 'branco' }, { grams: 10, purge: 0, supplyId: 'preto', pricePerKg: 120 }] };
+  assert.doesNotThrow(() => parseData(JSON.parse(JSON.stringify({ ...initial(), supplies,
+    products: [{ id: 'anjo', name: 'Anjo', channel: 'Venda direta', units: 2, cost: 10, price: 30, fees: 0, estimated: false,
+      taxPending: false, date: day, inputs: quote }] }))));
+  const printer = initial().printers[0];
+  const { material } = calculateProductionCosts(makePricingInput(quote, 2, printer, 1, { fee: 0, fixed: 0 }));
+  assert.equal(Math.round(material * 100) / 100, Math.round((64 * 89.9 + 10 * 120) / 10) / 100);
+  assert.equal(planMainRoll({ units: 2, inputs: quote }, supplies)?.id, 'branco');
+
+  // Salvar no catálogo não mexe no estoque; a encomenda de 3 peças desconta cada cor do seu rolo.
+  const order: Order = { id: 'o', name: 'Anjo', productId: 'anjo', units: 3, total: 45, status: 'queued', updatedAt: at, payments: [],
+    productionPlan: { units: 2, inputs: quote } };
+  assert.equal(rollToChoose(order, supplies), null);
+  assert.deepEqual([...orderStockNeeds(order, supplies)], [['branco', 96], ['preto', 15]]);
+  const data: Data = { ...initial(), orders: [order], supplies };
+  const queued = syncOrders(data, { ...data, orders: [{ ...order, notes: 'sem pressa' }] }, day).data;
+  assert.equal(supplyStock(queued.supplies[1]).quantity, 1000);
+  const printing = syncOrders(queued, { ...queued, orders: [{ ...queued.orders[0], status: 'printing' }] }, day).data;
+  assert.deepEqual(printing.supplies.map(item => supplyStock(item).quantity), [1000, 904, 985]);
+
+  // Outra cor principal na encomenda troca só o branco; "não descontar" não tira nada.
+  assert.deepEqual([...orderStockNeeds({ ...order, filamentId: 'verde' }, supplies)], [['verde', 96], ['preto', 15]]);
+  assert.deepEqual([...orderStockNeeds({ ...order, filamentId: NO_FILAMENT }, supplies)], []);
+  // A conferência de lucro guarda um peso total: mantém as cores na mesma proporção.
+  const review = { units: 3, printer, energy: 1, rate: { name: 'Direta', fee: 0, fixed: 0, confirmed: true },
+    inputs: { ...quote, materials: [{ grams: 148, purge: 0 }] } };
+  assert.deepEqual([...orderStockNeeds({ ...order, profitReview: review }, supplies)], [['branco', 128], ['preto', 20]]);
+
+  // Venda manual da peça: usa os rolos da cotação, ou nenhum.
+  const product = { id: 'anjo', name: 'Anjo', channel: 'Venda direta', units: 2, cost: 10, price: 30, fees: 0, estimated: false,
+    taxPending: false, date: day, inputs: quote };
+  const sale = { units: 1, productId: 'anjo' };
+  assert.deepEqual([...saleSupplyNeeds(sale, [product], supplies)], [['branco', 32], ['preto', 5]]);
+  assert.deepEqual([...saleSupplyNeeds({ ...sale, filamentId: NO_FILAMENT }, [product], supplies)], []);
+  // Rolo arquivado: a cor volta para o rolo principal.
+  const archived = supplies.map(item => item.id === 'preto' ? { ...item, archived: true } : item);
+  assert.deepEqual([...orderStockNeeds(order, archived)], [['branco', 111]]);
 });

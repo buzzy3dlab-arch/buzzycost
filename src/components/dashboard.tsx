@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowUpRight, Box, CheckCircle2, ChevronRight, Percent, 
 import type { AttentionItem, AttentionTarget } from '../attention';
 import type { Links } from './links';
 import type { Data, Product, Sale, Supply } from '../data';
-import { filamentFor, planFilamentGrams, rollChoices, saleSupplyNeeds, supplyStock, supplyUnit } from '../supplies';
+import { NO_FILAMENT, planFilamentGrams, planMainRoll, rollChoices, saleSupplyNeeds, supplyStock, supplyUnit } from '../supplies';
 import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, topSellers, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
@@ -177,15 +177,16 @@ function SaleForm({ data, busy, onSave }: {
 }
 
 /** A catalog piece takes supplies or filament out of stock when sold. */
-const usesStock = (product: Product) => Boolean(product.inputs?.supplies?.length) ||
-  planFilamentGrams(product.inputs ? { units: product.units, inputs: product.inputs } : undefined, 1) > 0;
+const productPlan = (product?: Product) => product?.inputs ? { units: product.units, inputs: product.inputs } : undefined;
+const usesStock = (product: Product) => Boolean(product.inputs?.supplies?.length) || planFilamentGrams(productPlan(product), 1) > 0;
 
 function SaleFields({ product, supplies }: { product?: Product; supplies: Supply[] }) {
   const [deduct, setDeduct] = useState(true);
   const filamentType = product?.inputs?.filament?.type;
   const choices = rollChoices(supplies, filamentType);
-  const [roll, setRoll] = useState(() => filamentFor(supplies, filamentType)?.id ?? '');
-  const printsFilament = Boolean(product?.inputs) && planFilamentGrams(product?.inputs ? { units: product.units, inputs: product.inputs } : undefined, 1) > 0;
+  const [roll, setRoll] = useState(() => planMainRoll(productPlan(product), supplies)?.id ?? NO_FILAMENT);
+  const printsFilament = planFilamentGrams(productPlan(product), 1) > 0;
+  const colors = product?.inputs?.materials.filter(material => material.grams + material.purge > 0).length ?? 0;
   const [units, setUnits] = useState(String(product?.units ?? 1));
   const [revenue, setRevenue] = useState<string>();
   const [cost, setCost] = useState<string>();
@@ -216,10 +217,11 @@ function SaleFields({ product, supplies }: { product?: Product; supplies: Supply
         Dar baixa nos insumos desta venda
       </label>
       {deduct && printsFilament && choices.sameType.length + choices.others.length > 0 &&
-        <Select label="Filamento usado" name="filamentId" value={roll} onChange={event => setRoll(event.target.value)}
-          options={[{ id: '', name: 'Não descontar filamento' },
-            ...[...choices.sameType, ...choices.others].map(item => ({ id: item.id, name: `${item.name} · ${supplyStock(item).quantity} g` }))]} />}
-      {deduct && quantity > 0 && <ul aria-live="polite">{[...saleSupplyNeeds({ units: quantity, productId: product.id, filamentId: roll || undefined },
+        <Select label={colors > 1 ? 'Filamento da cor principal' : 'Filamento usado'} name="filamentId" value={roll}
+          onChange={event => setRoll(event.target.value)}
+          options={[...[...choices.sameType, ...choices.others].map(item => ({ id: item.id, name: `${item.name} · ${supplyStock(item).quantity} g` })),
+            { id: NO_FILAMENT, name: 'Não descontar filamento' }]} />}
+      {deduct && quantity > 0 && <ul aria-live="polite">{[...saleSupplyNeeds({ units: quantity, productId: product.id, filamentId: roll },
         [product], supplies)]
         .map(([supplyId, need]) => {
           const supply = supplies.find(item => item.id === supplyId);

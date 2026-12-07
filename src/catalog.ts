@@ -28,7 +28,8 @@ export function makePricingInput(inputs: QuoteInputs, units: number, printer: Pr
   return {
     ...inputs, units, hours: inputs.minutes / 60, printer, energy,
     labor: inputs.labor + laborCost(inputs.laborMinutes, inputs.laborRate),
-    materials: inputs.materials.map(material => ({ ...material, price: inputs.filament?.pricePerKg ?? FILAMENT_PRICE_PER_KG })),
+    materials: inputs.materials.map(({ grams, purge, pricePerKg }) => ({ grams, purge,
+      price: pricePerKg ?? inputs.filament?.pricePerKg ?? FILAMENT_PRICE_PER_KG })),
     fee: rate.fee, fixed: rate.fixed
   };
 }
