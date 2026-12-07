@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { Archive, Copy, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import type { Data, Supply, SupplyPurchase } from '../data';
 import { displayDate, money, number, searchKey, text, today } from '../format';
-import { canDeletePurchase, deletePurchase, filamentSummary, fixPurchase, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
+import { canDeletePurchase, deletePurchase, filamentGroups, filamentSummary, fixPurchase, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
   rollWeight, supplyPurchaseUnitCost, supplyReferences, supplyRunningLow, supplyShoppingList, supplyStock, supplyUnit,
   supplyUnitMoney } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
+import { filamentNames, type FilamentType } from '../catalog';
 import { CardTools, FilamentForm, RollCard, WeighForm, type FilamentValues } from './filaments';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
@@ -32,6 +33,7 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     (others.some(supplyRunningLow) && !filaments.some(supplyRunningLow)) ? 'other' : 'filament');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<FilamentType | 'all'>('all');
   const [listCopied, setListCopied] = useState('');
   const shopping = supplyShoppingList(data.supplies).filter(({ supply }) => isFilament(supply) === (tab === 'filament'));
   const summary = filamentSummary(data.supplies);
@@ -40,6 +42,8 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   const archived = list.filter(item => item.archived);
   const pending = active.filter(item => !item.stockCounts?.length);
   const shown = tab === 'other' && onlyPending ? pending : active;
+  const groups = filamentGroups(tab === 'filament' ? active : []);
+  const shownType = groups.length > 1 && groups.some(group => group.type === typeFilter) ? typeFilter : 'all';
   const lowCount = (items: Supply[]) => items.filter(supplyRunningLow).length;
   const selected = editor?.mode !== 'new' && editor ? data.supplies.find(item => item.id === editor.id) : undefined;
   const purchase = editor?.mode === 'buy' ? selected?.purchases.find(entry => entry.id === editor.purchaseId) : undefined;
@@ -177,7 +181,18 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
           <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new' })}><Plus aria-hidden="true" /> Cadastrar insumo</Button>
         </div>}
       </>}
-      {shown.length > 0 && <div className="supply-grid">{cards(shown)}</div>}
+      {tab === 'filament' && groups.length > 1 && <div className="type-filter" role="group" aria-label="Mostrar filamentos do tipo">
+        {([['all', 'Todos'], ...groups.map(group => [group.type, filamentNames[group.type]])] as [FilamentType | 'all', string][])
+          .map(([id, label]) => <button key={id} type="button" aria-pressed={shownType === id} onClick={() => setTypeFilter(id)}>{label}</button>)}
+      </div>}
+      {tab === 'filament' ? groups.filter(group => shownType === 'all' || group.type === shownType).map(group =>
+        <section key={group.type} className="type-group" aria-labelledby={`type-${group.type}`}>
+          <h2 id={`type-${group.type}`}>{filamentNames[group.type]}
+            <small>{group.items.length} {group.items.length === 1 ? 'filamento' : 'filamentos'} · {kilos(group.grams / 1000)} kg
+              {group.low > 0 && <> · <span className="type-group-low">{group.low} acabando</span></>}</small></h2>
+          <div className="supply-grid">{cards(group.items)}</div>
+        </section>)
+        : shown.length > 0 && <div className="supply-grid">{cards(shown)}</div>}
       {onlyPending && !shown.length && <p>Todos os insumos ativos têm uma contagem física.</p>}
       {archived.length > 0 && <details className="supply-archived">
         <summary>Arquivados ({archived.length})</summary>

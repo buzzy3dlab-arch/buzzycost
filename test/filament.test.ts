@@ -68,3 +68,19 @@ test('corrige o valor e o peso da última compra pelo rolo', async () => {
   assert.equal(openFixed.purchases[0].total, 120);
   assert.doesNotThrow(() => parseData({ ...initial(), supplies: [openFixed, fixed] }));
 });
+
+test('separa os filamentos por tipo, em ordem alfabética, com o total e quantos estão acabando', async () => {
+  const { filamentGroups } = await import('../src/supplies.ts');
+  const buy = (quantity: number) => [{ id: `c${quantity}`, date: '2026-12-01', quantity, total: 100 }];
+  const groups = filamentGroups([
+    line({ id: 'pv', name: 'PLA Vermelho', purchases: buy(1000) }),
+    line({ id: 'gb', name: 'PETG Branco', filamentType: 'petg', purchases: buy(200) }),
+    line({ id: 'pa', name: 'PLA Azul', purchases: buy(500) }),
+    line({ id: 'gp', name: 'PETG Preto', filamentType: 'petg', purchases: buy(1000) })
+  ]);
+  assert.deepEqual(groups.map(group => [group.type, group.items.map(item => item.name), group.grams, group.low]), [
+    ['pla', ['PLA Azul', 'PLA Vermelho'], 1500, 0],
+    ['petg', ['PETG Branco', 'PETG Preto'], 1200, 1]
+  ]);
+  assert.deepEqual(filamentGroups([]), []);
+});

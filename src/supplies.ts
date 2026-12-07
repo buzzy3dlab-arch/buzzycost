@@ -1,4 +1,5 @@
 import type { Data, Order, Product, Sale, Supply, SupplyPurchase, SupplyUsage } from './data';
+import { filamentTypes } from './catalog';
 import { itemOrder, orderItems } from './orders';
 
 export const supplyBases = ['piece', 'lot'] as const;
@@ -99,6 +100,17 @@ export function rollLevel(supply: Supply) {
   const grams = supplyStock(supply).quantity;
   const rolls = Math.max(0, grams) / rollWeight(supply);
   return { grams, rolls, fill: Math.min(1, rolls) };
+}
+
+/** Filaments grouped by type (PLA, PETG, other), each sorted by name, with grams in stock and how many run low. */
+export function filamentGroups(supplies: readonly Supply[]) {
+  return filamentTypes.flatMap(type => {
+    const items = supplies.filter(supply => supply.filamentType === type)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true }));
+    if (!items.length) return [];
+    return [{ type, items, grams: items.reduce((total, supply) => total + Math.max(0, supplyStock(supply).quantity), 0),
+      low: items.filter(supplyRunningLow).length }];
+  });
 }
 
 /** Filament in stock across the active rolls, and what it cost. */
