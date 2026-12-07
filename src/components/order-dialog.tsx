@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import type { Data, Order, Product } from '../data';
-import { number, text } from '../format';
+import { number, text, today } from '../format';
+import { proposalDates } from '../proposals';
 import { initialOrderStage } from '../orders';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
@@ -10,9 +11,11 @@ import { CustomerOptions } from './customers';
 import { Button } from './ui/button';
 import { Field, Numeric, Submit, submitData } from './ui/form';
 
-export function OrderDialog({ order, product, customer, data, busy, save, onClose, reload }: {
-  order?: Order; product?: Product; customer?: string; data: Data; busy: boolean; save: Save; onClose: () => void; reload?: () => void;
+export function OrderDialog({ order, product, customer, data, busy, save, onClose, onCreated, reload }: {
+  order?: Order; product?: Product; customer?: string; data: Data; busy: boolean; save: Save; onClose: () => void;
+  onCreated?: (id: string) => void; reload?: () => void;
 }) {
+  const [defaultDue] = useState(() => order ? order.dueDate : proposalDates(data.settings, today()).dueDate);
   const [units, setUnits] = useState(String(order?.units ?? product?.units ?? 1));
   const [agreed, setAgreed] = useState<string | null>(order ? String(order.total) : null);
   const [error, setError] = useState('');
@@ -41,7 +44,10 @@ export function OrderDialog({ order, product, customer, data, busy, save, onClos
     };
     const orders = current ? data.orders.map(item => item.id === current.id ? next : item) : [...data.orders, next];
     setError('');
-    if (await save({ ...data, orders }, current ? 'Encomenda atualizada.' : 'Encomenda cadastrada.')) onClose();
+    if (await save({ ...data, orders }, current ? 'Encomenda atualizada.' : 'Encomenda cadastrada.')) {
+      onClose();
+      if (!current) onCreated?.(next.id);
+    }
     else setError('Não foi possível salvar a encomenda. Tente novamente.');
   }
 
@@ -55,7 +61,7 @@ export function OrderDialog({ order, product, customer, data, busy, save, onClos
         <Numeric label="Quantidade" name="units" value={units} onChange={event => setUnits(event.target.value)} min={1} max={1e6} step={1} />
         <Numeric label="Valor total combinado (R$)" name="total" value={total} onChange={event => setAgreed(event.target.value)} max={1e12} step={0.01} />
       </div>
-      <Field label="Prazo (opcional)" name="dueDate" type="date" defaultValue={order?.dueDate} max="9999-12-31" />
+      <Field label="Prazo de entrega (opcional)" name="dueDate" type="date" defaultValue={defaultDue} max="9999-12-31" />
       {reload ? <div className="row">
         <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p>
         <Button onClick={reload}>Recarregar no formulário</Button>

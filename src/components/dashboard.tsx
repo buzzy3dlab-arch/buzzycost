@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUpRight, Box, CheckCircle2, ChevronRight, Percent, Plus, Receipt, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Box, CheckCircle2, ChevronRight, Percent, Receipt, Wallet } from 'lucide-react';
 import type { AttentionItem, AttentionTarget } from '../attention';
 import type { Links } from './links';
 import type { Data, Product, Sale, Supply } from '../data';
@@ -16,7 +16,7 @@ import { PageTitle, Table, Tag } from './ui/display';
 import SalesChart from './sales-chart';
 
 type Props = {
-  data: Data; busy: boolean; save: Save; newPrice: () => void;
+  data: Data; busy: boolean; save: Save;
   attention: AttentionItem[]; onAttention: (target: AttentionTarget) => void; links: Links;
 };
 
@@ -29,7 +29,7 @@ const periodOptions: { id: PeriodChoice; name: string }[] = [
   { id: 'custom', name: 'Escolher datas' }
 ];
 
-export function Dashboard({ data, busy, save, newPrice, attention, onAttention, links }: Props) {
+export function Dashboard({ data, busy, save, attention, onAttention, links }: Props) {
   const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('all');
   const [period, setPeriod] = useState<SalesPeriod>({ from: '', until: '' });
   const [periodError, setPeriodError] = useState('');
@@ -75,8 +75,8 @@ export function Dashboard({ data, busy, save, newPrice, attention, onAttention, 
   return <>
     <PageTitle title="Vendas" description="Veja quanto entrou, quanto saiu e quanto sobrou nas vendas registradas.">
       <div className="row dashboard-actions">
-        <Button variant="primary" onClick={newPrice}><Plus /> Nova cotação</Button>
-        <Button onClick={() => setShowSale(!showSale)} aria-expanded={showSale}><Receipt /> {showSale ? 'Fechar venda' : 'Registrar venda'}</Button>
+        <Button variant={showSale ? undefined : 'primary'} onClick={() => setShowSale(!showSale)} aria-expanded={showSale}>
+          <Receipt /> {showSale ? 'Fechar' : 'Registrar venda'}</Button>
       </div>
     </PageTitle>
     {showSale && <SaleForm data={data} busy={busy} onSave={addSale} />}
@@ -101,42 +101,8 @@ export function Dashboard({ data, busy, save, newPrice, attention, onAttention, 
     <div className="metrics">{cards.map(({ Icon, label, value, note }) => <article className="panel metric" key={label}>
       <span className="metric-icon"><Icon aria-hidden="true" /></span><p>{label}</p><strong>{money(value)}</strong><small>{note}</small>
     </article>)}</div>
-    <div className="dashboard-grid dashboard-overview">
-      <section className="panel"><h2>Evolução financeira</h2>
-        {sales.length ? <SalesChart series={series} /> : <p className="empty">Nenhuma venda no período selecionado.</p>}
-      </section>
-      <section className="panel"><h2>Parâmetros de produção</h2><dl>
-        <div><dt>Energia</dt><dd>{money(data.settings.energy)} / kWh</dd></div>
-        <div><dt>Margem padrão</dt><dd>{decimal(data.settings.target)}%</dd></div>
-        <div><dt>Perfil</dt><dd>{data.settings.profile}</dd></div>
-        <div><dt>Itens no catálogo</dt><dd>{data.products.length}</dd></div>
-      </dl></section>
-    </div>
-    <div className="dashboard-insights">
-      <section className="panel"><h2>Peças que mais lucraram</h2>
-        {best.length ? <ol className="insight-list">{best.map(item => <li key={item.name}>
-          <strong>{item.name}</strong><span>{money(item.profit)} · {item.units} un.</span>
-        </li>)}</ol> : <p className="empty">Sem vendas no período.</p>}
-      </section>
-      <section className="panel"><h2>Melhor uso da impressora</h2>
-        {hourly.length ? <ol className="insight-list">{hourly.map(item => <li key={item.id}>
-          <strong>{item.name}</strong><span>{money(item.perHour)}/h de impressão</span>
-        </li>)}</ol> : <p className="empty">Salve cotações com o tempo de impressão para comparar.</p>}
-        <p>Lucro por hora de impressão no preço salvo do Catálogo.</p>
-      </section>
-      <section className="panel"><h2>Encomendas em aberto</h2>
-        <p><strong>{money(pipeline.total)}</strong> em {pipeline.count} {pipeline.count === 1 ? 'encomenda' : 'encomendas'}
-          {pipeline.deposits > 0 && <> · {money(pipeline.deposits)} já recebido de sinal</>}.</p>
-        <p><strong>{money(pipeline.receivable)}</strong> ainda a receber dos clientes
-          {pipeline.unpaidDelivered > 0 && <>, incluindo {pipeline.unpaidDelivered === 1 ? '1 encomenda entregue'
-            : `${pipeline.unpaidDelivered} encomendas entregues`} sem pagamento completo</>}.</p>
-        <p>Ao marcar uma encomenda como Entregue, a venda entra aqui automaticamente.</p>
-        {estimatedSales > 0 && <p className="order-profit-notice">{estimatedSales === 1 ? '1 venda usa' : `${estimatedSales} vendas usam`} custo
-          estimado pela cotação. Use Conferir lucro na encomenda para registrar o custo real.</p>}
-      </section>
-    </div>
     <section className="panel"><h2>Vendas registradas</h2>
-    <Table columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']} empty="Nenhuma venda registrada no período."
+    <Table cardsOnMobile labeled columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']} empty="Nenhuma venda registrada no período."
       items={sales} filter={from + '/' + until}
       cells={sale => [displayDate(sale.date), <div className="proposal-identity">{sale.name}
           {(sale.orderId || sale.estimated) && <div className="row">
@@ -152,6 +118,34 @@ export function Dashboard({ data, busy, save, newPrice, attention, onAttention, 
             }}>Excluir</Button>
           </div>]} />
     </section>
+    <div className="dashboard-grid dashboard-overview">
+      <section className="panel"><h2>Evolução financeira</h2>
+        {sales.length ? <SalesChart series={series} /> : <p className="empty">Nenhuma venda no período selecionado.</p>}
+      </section>
+      <section className="panel"><h2>Encomendas em aberto</h2>
+        <p><strong>{money(pipeline.total)}</strong> em {pipeline.count} {pipeline.count === 1 ? 'encomenda' : 'encomendas'}
+          {pipeline.deposits > 0 && <> · {money(pipeline.deposits)} já recebido de sinal</>}.</p>
+        <p><strong>{money(pipeline.receivable)}</strong> ainda a receber dos clientes
+          {pipeline.unpaidDelivered > 0 && <>, incluindo {pipeline.unpaidDelivered === 1 ? '1 encomenda entregue'
+            : `${pipeline.unpaidDelivered} encomendas entregues`} sem pagamento completo</>}.</p>
+        <p>Ao marcar uma encomenda como Entregue, a venda entra aqui automaticamente.</p>
+        {estimatedSales > 0 && <p className="order-profit-notice">{estimatedSales === 1 ? '1 venda usa' : `${estimatedSales} vendas usam`} custo
+          estimado pela cotação. Use Conferir lucro na encomenda para registrar o custo real.</p>}
+      </section>
+    </div>
+    <div className="dashboard-insights">
+      <section className="panel"><h2>Peças que mais lucraram</h2>
+        {best.length ? <ol className="insight-list">{best.map(item => <li key={item.name}>
+          <strong>{item.name}</strong><span>{money(item.profit)} · {item.units} un.</span>
+        </li>)}</ol> : <p className="empty">Sem vendas no período.</p>}
+      </section>
+      <section className="panel"><h2>Melhor uso da impressora</h2>
+        {hourly.length ? <ol className="insight-list">{hourly.map(item => <li key={item.id}>
+          <strong>{item.name}</strong><span>{money(item.perHour)}/h de impressão</span>
+        </li>)}</ol> : <p className="empty">Salve cotações com o tempo de impressão para comparar.</p>}
+        <p>Lucro por hora de impressão no preço salvo do Catálogo.</p>
+      </section>
+    </div>
   </>;
 }
 

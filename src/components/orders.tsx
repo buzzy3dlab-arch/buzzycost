@@ -222,7 +222,9 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
                 <Button size="small" className="order-edit" aria-label={`Editar encomenda de ${order.name}`}
                   title="Editar encomenda" onClick={() => onEdit(order)} disabled={busy}><Pencil aria-hidden="true" /></Button>
               </div>
-              <p className="order-total"><strong>{money(order.total)}</strong> <span>· {order.units} un.</span></p>
+              <p className="order-total"><strong>{money(order.total)}</strong> <span>· {order.units} un.</span>
+                <span className="payment-status" data-status={payment.status}>{paymentStatusNames[payment.status]}
+                  {payment.status === 'partial' && ` · falta ${money(payment.balance)}`}</span></p>
               {order.dueDate && <p className="order-due">Prazo {displayDate(order.dueDate)}
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
               </p>}
@@ -230,7 +232,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
                 <small>{missing.map(item => `${item.name}: ${item.missing} un.`).join(' · ')}</small></p>}
               {(inCatalog || proposal) && <div className="row record-links">
                 {inCatalog && <button type="button" className="link-button" onClick={() => links.openProduct(order.productId!)}>
-                  <Package aria-hidden="true" />Peça</button>}
+                  <Package aria-hidden="true" />Ver peça</button>}
                 {proposal && <button type="button" className="link-button" onClick={() => links.openProposal(proposal.id)}>
                   <FileText aria-hidden="true" />{proposalNumber(proposal)}</button>}
               </div>}
@@ -244,16 +246,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
               </div>}
               {readyToPrint(order) && <Button size="small" variant="primary" disabled={busy} onClick={() => changeStatus(order.id, 'queued')}>
                 Arquivo pronto · mover para A produzir</Button>}
-              <div className="order-payment">
-                <span className="payment-status" data-status={payment.status}>{paymentStatusNames[payment.status]}
-                  {payment.status === 'partial' && ` · falta ${money(payment.balance)}`}</span>
+              {order.status === 'ready' && <a className="button small primary order-notify" target="_blank" rel="noopener noreferrer"
+                href={whatsappLink(orderMessages(order, data.settings)[0].text, phone)}>
+                <MessageCircle aria-hidden="true" /> Avisar cliente que está pronto</a>}
+              <div className="order-actions">
                 <Button size="small" disabled={busy} onClick={() => setPaying(order.id)}>
                   <Wallet aria-hidden="true" /> {payment.status === 'paid' ? 'Pagamentos' : 'Receber'}</Button>
-              </div>
-              <div className="row order-actions">
-                {order.status === 'ready' && <a className="button small primary order-notify" target="_blank" rel="noopener noreferrer"
-                  href={whatsappLink(orderMessages(order, data.settings)[0].text, phone)}>
-                  <MessageCircle aria-hidden="true" /> Avisar cliente</a>}
                 <Button size="small" onClick={() => setMessaging(order.id)}><MessageCircle aria-hidden="true" /> Mensagens</Button>
               </div>
               <Select label="Status" options={stageOptions}

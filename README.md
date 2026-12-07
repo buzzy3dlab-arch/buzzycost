@@ -2,9 +2,13 @@
 
 **Ideas in Motion**
 
-Gestão e precificação de produtos de impressão 3D, em português brasileiro. O catálogo pode ser filtrado por nome, canal e situação do preço. Use **Recalcular** no catálogo para abrir uma cotação e **Atualizar cotação** para guardar as mudanças na peça selecionada, preservando a foto. Use **Salvar como nova cotação** para criar uma versão separada. A busca e os filtros são preservados ao voltar ao catálogo.
+Gestão e precificação de produtos de impressão 3D, em português brasileiro. O catálogo pode ser filtrado por nome, canal e situação do preço. Use **Recalcular** no catálogo para abrir uma cotação e **Atualizar no catálogo** para guardar as mudanças na peça selecionada, preservando a foto. Use **Mais ações → Salvar como nova peça** para criar uma versão separada. A busca e os filtros são preservados ao voltar ao catálogo.
 
-A Calculadora é a tela inicial. A seção de vendas fica no menu completo, em **Mais** no celular.
+A Calculadora é a tela inicial. No celular, a barra de baixo leva a Calculadora, Vendas, Encomendas e Catálogo; o resto fica em **Mais**.
+
+## Primeiros passos
+
+Enquanto a conta não está configurada, a Calculadora mostra **Primeiros passos**: conferir a impressora (preço, potência e desmarcar a estimativa), confirmar as taxas da venda direta, cadastrar a chave Pix e fazer a primeira cotação. Cada passo tem um botão que leva à tela certa e é marcado sozinho quando concluído. O quadro some ao terminar ou ao tocar em **Ocultar**.
 
 ## Insumos
 
@@ -18,13 +22,13 @@ Na Calculadora, abra **Insumos** e informe quanto usa **por peça** ou **por lot
 
 ## Orçamentos profissionais
 
-Use **Gerar orçamento** na Calculadora ou no Catálogo. Confira o cliente, a descrição, a entrega prevista e a validade. Ajuste o **Valor final do orçamento** para registrar um preço negociado e confira o lucro estimado antes de salvar. O PDF mostra o valor final e reaproveita a foto disponível da peça quando a proposta está vinculada ao Catálogo. O custo e o preço de venda por peça aparecem no Catálogo interno.
+Use **Mais ações → Orçamento com PDF e ajustes** na Calculadora ou **Gerar orçamento** no Catálogo. Confira o cliente, a descrição, a entrega prevista e a validade. Ajuste o **Valor final do orçamento** para registrar um preço negociado e confira o lucro estimado antes de salvar. O PDF mostra o valor final e reaproveita a foto disponível da peça quando a proposta está vinculada ao Catálogo. O custo e o preço de venda por peça aparecem no Catálogo interno.
 
 Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em aparelhos compatíveis. Quando o cliente responder que aprovou, use **Registrar aprovação**. O sistema cria uma única encomenda com o cliente, a quantidade, o prazo e o valor total. O orçamento e a encomenda ficam no backup da conta. A encomenda começa em **A produzir** quando o orçamento veio de uma peça do Catálogo e em **Arquivo** quando a peça ainda precisa ser modelada ou fatiada.
 
 ### Orçamento rápido
 
-Na Calculadora, depois de informar peso e tempo, preencha o nome da peça e o **Cliente** em **Orçamento rápido** e toque em **Enviar no WhatsApp**. O orçamento é salvo com número, entrega e validade padrão e a conversa abre com a mensagem pronta (com o sinal e a chave Pix, se cadastrados). Use **Ver orçamento e PDF** para baixar o PDF quando o cliente pedir. O prazo de entrega e a validade padrão ficam em **Configurações → Atendimento e pagamentos** (7 dias cada, se não forem alterados).
+Na Calculadora, depois de informar peso e tempo, preencha o nome da peça e o **Cliente** e toque em **Enviar orçamento no WhatsApp**. O orçamento é salvo com número, entrega e validade padrão e a conversa abre com a mensagem pronta (com o sinal e a chave Pix, se cadastrados). Use **Ver orçamento e PDF** para baixar o PDF quando o cliente pedir. O prazo de entrega e a validade padrão ficam em **Configurações → Atendimento e pagamentos** (7 dias cada, se não forem alterados).
 
 ## Encomendas
 
@@ -112,7 +116,7 @@ Em **Configurações**, informe a embalagem e o acabamento padrão por peça. Os
 
 O preço ideal e o preço de negociação mostram o lucro estimado em reais. O **lucro por hora de impressão** divide o lucro do lote pelo tempo de impressão, descontados os custos e as taxas. Ele aparece no resultado, na simulação de oferta e no catálogo quando a cotação tem um tempo maior que zero. Use **Simular oferta** para conferir lucro e margem no preço final oferecido pelo cliente. **Comparar canais** mostra o preço ideal de Venda direta e Nuvemshop e o lucro se cobrar o mesmo valor nos dois. A comparação usa a oferta preenchida ou o preço ideal da cotação atual.
 
-Informe o nome da peça e use **Salvar e copiar orçamento**. A cópia automática ocorre após a gravação, com um campo para copiar manualmente quando necessário. **Salvar no catálogo** guarda a cotação sem copiar. Abra **Ver composição do preço** para copiar o valor por peça ou o preço de tabela antes do desconto.
+O resultado tem três ações: **Enviar orçamento no WhatsApp** (precisa do cliente), **Criar encomenda** (salva a peça no catálogo e abre a encomenda já com o cliente e o prazo padrão) e **Salvar no catálogo**. Em **Mais ações** ficam copiar o texto do orçamento, o orçamento com PDF e ajustes, salvar como nova peça, adicionar foto e ver o catálogo. Ao salvar uma encomenda criada fora de Encomendas, o sistema abre o quadro e destaca o cartão. Abra **Ver composição do preço** para copiar o valor por peça ou o preço de tabela antes do desconto.
 
 O orçamento traz nome, quantidade, preço final por peça e total. Em **Simular oferta**, você pode copiar o orçamento com o preço da oferta. A cópia fica indisponível com prejuízo e pede confirmação se o preço estiver abaixo da margem mínima. A Calculadora guarda o rascunho da conta neste aparelho até você salvar ou descartá-lo.
 

@@ -25,10 +25,12 @@ export function Table<T extends { id: string }>({ filter = '', ...props }: Table
 
 type TableProps<T> = {
   columns: string[]; items: T[]; cells: (item: T) => ReactNode[]; empty: string; cardsOnMobile?: boolean;
+  /** On mobile cards, show each column name above its value. */
+  labeled?: boolean;
   onPageItems?: (items: T[]) => void;
 };
 
-function TablePage<T extends { id: string }>({ columns, items, cells, empty, cardsOnMobile, onPageItems }: TableProps<T>) {
+function TablePage<T extends { id: string }>({ columns, items, cells, empty, cardsOnMobile, labeled, onPageItems }: TableProps<T>) {
   const [selected, setSelected] = useState(1);
   const pages = Math.ceil(items.length / pageSize);
   const page = Math.min(selected, Math.max(1, pages));
@@ -37,12 +39,12 @@ function TablePage<T extends { id: string }>({ columns, items, cells, empty, car
   useEffect(() => { onPageItems?.(pageItems); }, [onPageItems, pageItems]);
   if (!items.length) return <p className="empty">{empty}</p>;
   return <>
-    <div className={cardsOnMobile ? 'table-scroll table-cards' : 'table-scroll'}
+    <div className={cardsOnMobile ? `table-scroll table-cards${labeled ? ' table-labeled' : ''}` : 'table-scroll'}
       tabIndex={0} role="region" aria-label="Tabela de registros">
       <table role="table"><thead role="rowgroup"><tr role="row">{columns.map((column, index) =>
         <th scope="col" role="columnheader" key={index}>{column}</th>)}</tr></thead>
       <tbody role="rowgroup">{pageItems.map(item => <tr key={item.id} role="row">
-        {cells(item).map((cell, index) => <td role="cell" key={index}>{cell}</td>)}
+        {cells(item).map((cell, index) => <td role="cell" key={index} data-label={labeled ? columns[index] : undefined}>{cell}</td>)}
       </tr>)}</tbody></table>
     </div>
     {pages > 1 && <div className="row table-pagination" aria-label="Paginação da tabela">

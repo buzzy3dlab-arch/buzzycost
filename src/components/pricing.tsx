@@ -1,18 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus, X } from 'lucide-react';
+import { Check, ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus, X } from 'lucide-react';
 import type { Data, Product, QuoteInputs, SupplyUsage } from '../data';
 import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
   MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, withTax, type FilamentType } from '../catalog';
-import { decimal, displayDate, formatQuoteMessage, money, text, today } from '../format';
+import { decimal, displayDate, money, text, today } from '../format';
 import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import type { QuoteDraft } from '../quote-draft';
 import { proposalDates, proposalMessage, proposalNumber, quickProposal, type ProposalSeed } from '../proposals';
 import { findCustomer, whatsappLink } from '../customers';
 import { CustomerOptions } from './customers';
-import { allowQuoteCopy, CopyQuote, QuoteCopyFeedback } from './copy-quote';
+import { allowQuoteCopy, CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
 import { SupplyUsageFields } from './supply-usage';
@@ -36,7 +36,7 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
 
 export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal,
   createOrder, notice, openProposal }: {
-  createOrder: (product: Product) => void; notice?: ReactNode; openProposal: (id: string) => void;
+  createOrder: (product: Product, customer?: string) => void; notice?: ReactNode; openProposal: (id: string) => void;
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
   repriceProduct: Product | null; active: boolean; showPrinters: () => void; newPrice: () => void;
   showSupplies: () => void;
@@ -106,7 +106,6 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   const laborRate = data.settings.laborRate ?? 0;
   const [storedSave, setSaveState] = useState<SaveState | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
-  const [combinedCopy, setCombinedCopy] = useState<{ content: string; copied: boolean } | null>(null);
   const [quoteName, setQuoteName] = useState(restoredDraft?.name ?? repriceProduct?.name ?? '');
   const [targetId, setTargetId] = useState(restoredDraft?.productId ?? repriceProduct?.id ?? null);
   const [quickCustomer, setQuickCustomer] = useState('');
@@ -127,7 +126,6 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
   function resetActions() {
     setSaveState(null);
     setCopyStatus('');
-    setCombinedCopy(null);
   }
 
   function updateField(event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
@@ -229,8 +227,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     if (!seed.name) return requestQuoteName();
     const customer = quickCustomer.trim();
     if (!customer) {
-      customerInput.current?.focus();
+      customerInput.current?.setCustomValidity('Informe o cliente para enviar o orçamento.');
       customerInput.current?.reportValidity();
+      customerInput.current?.focus();
       return;
     }
     const proposal = quickProposal(data, seed, customer, today(), crypto.randomUUID());
@@ -247,10 +246,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const { inputs, result, channel, units, estimated } = quote;
     const name = text(form, 'name');
     if (!name) return;
-    const withCopy = action === 'copy';
+    const withOrder = action === 'order';
     const updateId = !makeNew ? editTarget?.id : undefined;
     if (targetId && !updateId && !makeNew) return;
-    if (withCopy && !allowQuoteCopy(copySafety)) return;
 
     const { product, products } = registerQuote(data.products, {
       name, units, channel: channel.name, estimated, taxPending: !channel.confirmed,
@@ -259,38 +257,17 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     }, crypto.randomUUID(), updateId);
     const pending: SaveState = { product, snapshot, status: 'saving' };
     setSaveState(pending);
-    const message = formatQuoteMessage(name, units, result.unitSale);
-    const storing = save({ ...data, products }, updateId ? 'Cotação atualizada.' : 'Cotação salva no catálogo.');
-    const copy = withCopy ? (async () => {
-      try {
-        if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-          // Request clipboard access while the click is active and release the text after the save succeeds.
-          const content = storing.then(saved => {
-            if (!saved) throw new Error('Cotação ainda não salva.');
-            return new Blob([message], { type: 'text/plain' });
-          });
-          void content.catch(() => undefined);
-          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': content })]);
-        } else if (await storing) {
-          await navigator.clipboard.writeText(message);
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    })() : null;
-    const saved = await storing;
+    const saved = await save({ ...data, products }, updateId ? 'Cotação atualizada no catálogo.' : 'Cotação salva no catálogo.');
     if (saved) {
       cleanDraft.current = JSON.stringify({ ...draft, productId: product.id });
       setTargetId(product.id);
       if (product.id === targetId && draftJSON === cleanDraft.current) onDraftChange(null);
     }
-    const copied = copy && await copy;
     setSaveState(current => {
       if (current !== pending) return current;
       return { ...pending, status: saved ? 'saved' : 'retry' };
     });
-    if (saved && copy) setCombinedCopy({ content: message, copied: copied === true });
+    if (saved && withOrder) createOrder(product, quickCustomer.trim() || undefined);
   }
 
   async function copyPrice(value: number) {
@@ -322,6 +299,8 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
         <Button onClick={showPrinters}>Ir para Impressoras</Button>
       </section>
       : <form className="pricing-grid" onSubmit={submitData(saveQuote)} onChange={resetActions}>
+        {/* Enter in a field saves to the catalog instead of triggering the first visible action. */}
+        <button type="submit" value="save" hidden tabIndex={-1} aria-hidden="true" />
         <section className="panel pricing-quick" aria-label="Dados da impressão">
           <div className="fields quote-material">
             <Numeric label="Peso do lote (g)" {...bind('grams-0')} />
@@ -372,60 +351,52 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
               {quote.estimated && <Tag neutral>Custo estimado</Tag>}
             </div>
             <div className="quote-actions">
-              <Field label="Nome da peça" name="name" required maxLength={160} ref={nameInput} value={quoteName}
-                onChange={event => setQuoteName(event.target.value)} />
-              <div className="row">
-                {saveState?.status === 'saved'
-                  ? <CopyQuote name={quoteName} units={quote.units} unitPrice={quote.result.unitSale} safety={copySafety} onMissingName={requestQuoteName} />
-                  : <>
-                    <Button type="submit" value="copy" variant="primary" className="quote-primary-save"
-                      disabled={busy || saveState?.status === 'saving' || copySafety === 'loss' || Boolean(targetId && !editTarget)}>
-                      {saveState?.status === 'saving' ? 'Salvando…' : editTarget ? 'Atualizar e copiar orçamento' : 'Salvar e copiar orçamento'}
-                    </Button>
-                    {(!targetId || editTarget) && <Button type="submit" value="save"
-                      disabled={busy || saveState?.status === 'saving'}>{editTarget ? 'Atualizar cotação' : 'Salvar no catálogo'}</Button>}
-                  </>}
-                {targetId && <Button type="submit" value="new" disabled={busy || saveState?.status === 'saving'}>
-                  Salvar como nova cotação
-                </Button>}
-                <Button disabled={busy || saveState?.status === 'saving'} onClick={startProposal}>
-                  <FileText aria-hidden="true" /> Gerar orçamento
-                </Button>
+              <div className="quote-names">
+                <Field label="Nome da peça" name="name" required maxLength={160} ref={nameInput} value={quoteName}
+                  onChange={event => setQuoteName(event.target.value)} />
+                <Field label="Cliente" ref={customerInput} value={quickCustomer} maxLength={160} required={false} list="quick-customers"
+                  autoComplete="off" placeholder="Para enviar o orçamento"
+                  onChange={event => { event.stopPropagation(); setQuickCustomer(event.target.value); setQuickSent(null);
+                    event.target.setCustomValidity(''); }} />
+                <CustomerOptions id="quick-customers" data={data} />
               </div>
-              <fieldset className="quick-quote">
-                <legend>Orçamento rápido</legend>
-                <div className="quick-quote-row">
-                  <Field label="Cliente" ref={customerInput} value={quickCustomer} maxLength={160} required={false} list="quick-customers"
-                    autoComplete="off" placeholder="Nome do cliente" aria-required="true"
-                    onChange={event => { event.stopPropagation(); setQuickCustomer(event.target.value); setQuickSent(null);
-                      event.target.setCustomValidity(''); }}
-                    onInvalid={event => event.currentTarget.setCustomValidity('Informe o cliente.')} />
-                  <CustomerOptions id="quick-customers" data={data} />
-                  <Button variant="primary" disabled={busy || saveState?.status === 'saving' || copySafety === 'loss'}
-                    onClick={() => {
-                      if (!quickCustomer.trim()) customerInput.current?.setCustomValidity('Informe o cliente.');
-                      void sendQuickQuote();
-                    }}>
-                    <MessageCircle aria-hidden="true" /> Enviar no WhatsApp</Button>
-                </div>
-                <small>Salva o orçamento com entrega em {displayDate(quickDates.dueDate)} e validade até {displayDate(quickDates.validUntil)}.
-                  Ajuste os padrões em Configurações.</small>
-                {quickSent && <p className={quickSent.failed ? 'status error' : 'quote-saved'} role="status">
-                  {quickSent.failed ? 'O WhatsApp abriu, mas o orçamento não foi salvo. Tente novamente.' : <>
-                    Orçamento {quickSent.label} salvo.{' '}
-                    <button type="button" className="link-button" onClick={() => openProposal(quickSent.id)}>Ver orçamento e PDF</button></>}
-                </p>}
-              </fieldset>
+              <div className="quote-main-actions">
+                <Button variant="primary" className="quote-primary-save" disabled={busy || saveState?.status === 'saving' || copySafety === 'loss'}
+                  onClick={() => void sendQuickQuote()}>
+                  <MessageCircle aria-hidden="true" /> Enviar orçamento no WhatsApp</Button>
+                {saveState?.status === 'saved'
+                  ? <Button onClick={() => createOrder(saveState.product, quickCustomer.trim() || undefined)}>
+                    <ClipboardList aria-hidden="true" /> Criar encomenda</Button>
+                  : <Button type="submit" value="order" disabled={busy || saveState?.status === 'saving' || Boolean(targetId && !editTarget)}>
+                    <ClipboardList aria-hidden="true" /> Criar encomenda</Button>}
+                {saveState?.status === 'saved'
+                  ? <span className="quote-saved" role="status"><Check aria-hidden="true" /> Salvo no catálogo</span>
+                  : (!targetId || editTarget) && <Button type="submit" value="save" disabled={busy || saveState?.status === 'saving'}>
+                    <Package aria-hidden="true" /> {saveState?.status === 'saving' ? 'Salvando…' : editTarget ? 'Atualizar no catálogo' : 'Salvar no catálogo'}</Button>}
+              </div>
+              <small className="quote-hint">O orçamento é enviado com entrega em {displayDate(quickDates.dueDate)} e validade até{' '}
+                {displayDate(quickDates.validUntil)} e fica salvo em Orçamentos.</small>
+              {quickSent && <p className={quickSent.failed ? 'status error' : 'quote-saved'} role="status">
+                {quickSent.failed ? 'O WhatsApp abriu, mas o orçamento não foi salvo. Tente novamente.' : <>
+                  Orçamento {quickSent.label} salvo.{' '}
+                  <button type="button" className="link-button" onClick={() => openProposal(quickSent.id)}>Ver orçamento e PDF</button></>}
+              </p>}
               {targetId && !editTarget && <p>Esta cotação saiu do catálogo. Você pode salvar o rascunho como nova cotação.</p>}
               {saveState?.status === 'retry' && <p role="status">Cotação ainda não salva. Tente novamente.</p>}
-              <QuoteCopyFeedback result={combinedCopy?.content === formatQuoteMessage(quoteName, quote.units, quote.result.unitSale)
-                ? combinedCopy : null} />
-              {saveState?.status === 'saved' && <div className="row">
-                <span className="quote-saved" role="status">Salvo no catálogo</span>
-                <Button variant="primary" onClick={() => createOrder(saveState.product)}><ClipboardList aria-hidden="true" /> Criar encomenda</Button>
-                <Button onClick={() => openPhoto(saveState.product)}><ImagePlus aria-hidden="true" /> Adicionar foto</Button>
-                <Button onClick={showCatalog}><Package aria-hidden="true" /> Ver catálogo</Button>
-              </div>}
+              <details className="quote-more">
+                <summary>Mais ações</summary>
+                <div className="row">
+                  <CopyQuote name={quoteName} units={quote.units} unitPrice={quote.result.unitSale} safety={copySafety}
+                    onMissingName={requestQuoteName} label="Copiar texto do orçamento" />
+                  <Button disabled={busy || saveState?.status === 'saving'} onClick={startProposal}>
+                    <FileText aria-hidden="true" /> Orçamento com PDF e ajustes</Button>
+                  {targetId && <Button type="submit" value="new" disabled={busy || saveState?.status === 'saving'}>
+                    <Plus aria-hidden="true" /> Salvar como nova peça</Button>}
+                  {saveState?.status === 'saved' && <Button onClick={() => openPhoto(saveState.product)}>
+                    <ImagePlus aria-hidden="true" /> Adicionar foto</Button>}
+                  <Button onClick={showCatalog}><Package aria-hidden="true" /> Ver catálogo</Button>
+                </div>
+              </details>
             </div>
             {hourlyProfit !== null && <dl className="quote-hourly"><div><dt>Lucro por hora de impressão</dt>
               <dd>{money(hourlyProfit)}/h<small>No preço ideal</small></dd></div></dl>}

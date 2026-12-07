@@ -145,7 +145,7 @@ input[type="color"] { padding: .25rem; }
 .chart { margin-top: 1rem; min-width: 0; }
 .reload-button { margin-bottom: .85rem; }
 .skip-link { position: fixed; z-index: 2; left: 1rem; top: .5rem; transform: translateY(-150%); background: var(--accent); color: var(--ink); border-radius: .4rem; padding: .65rem; }
-.skip-link:focus { transform: translateY(0); }
+.skip-link:focus-visible { transform: translateY(0); }
 @media (max-width: 470px) {
   .period-filter > label { flex: 1 1 8rem; }
 }
@@ -645,3 +645,53 @@ button.danger:hover { background: #3a2521; }
 .quick-quote small { color: var(--muted); font-size: .8rem; line-height: 1.45; }
 .quick-quote .quote-saved { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 @media (max-width: 700px) { .quick-quote-row button { width: 100%; min-height: 44px; } }
+
+/* Ações da cotação: enviar, criar encomenda, salvar */
+.quote-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.quote-main-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; align-items: center; }
+.quote-main-actions > :first-child { grid-column: 1 / -1; }
+.quote-main-actions .quote-saved { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 44px; }
+.quote-main-actions .quote-saved svg { width: 1rem; height: 1rem; }
+.quote-hint { color: var(--muted); font-size: .8rem; line-height: 1.45; }
+.quote-more > summary { cursor: pointer; font-weight: 600; color: var(--muted); padding: .3rem 0; }
+.quote-more[open] > summary { margin-bottom: .5rem; }
+.quote-more .row { gap: .4rem; }
+@media (max-width: 420px) { .quote-names { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .table-labeled td[data-label]:not(:first-child):not(:last-child)::before {
+    content: attr(data-label); display: block; margin-bottom: .1rem; color: var(--muted); font-size: .72rem;
+  }
+  .table-labeled tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .table-labeled td:last-child { grid-column: 1 / -1; }
+  .table-labeled td:last-child .row { gap: .4rem; }
+  .table-labeled td:last-child button { min-height: 44px; }
+}
+
+/* Primeiros passos */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.setup-guide { display: grid; gap: .6rem; margin-bottom: .9rem; border-color: var(--accent-line); background: #241b15; }
+.setup-guide .panel-head { justify-content: space-between; }
+.setup-guide h2 { display: flex; align-items: center; gap: .45rem; font-size: .98rem; }
+.setup-guide h2 svg { width: 1.1rem; height: 1.1rem; color: var(--accent); }
+.setup-guide ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+.setup-guide li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .3rem .6rem; }
+.setup-guide li > div { display: grid; gap: .15rem; min-width: 0; }
+.setup-guide li strong { font-size: .9rem; color: #f5f5f5; font-weight: 600; }
+.setup-guide li[data-done="true"] strong { color: var(--muted); text-decoration: line-through; font-weight: 500; }
+.setup-guide li small { color: var(--muted); font-size: .8rem; line-height: 1.45; }
+.setup-mark {
+  display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
+  border: 1px solid var(--line); color: var(--muted); font-size: .78rem; font-weight: 700;
+}
+.setup-mark svg { width: .9rem; height: .9rem; }
+.setup-guide li[data-done="true"] .setup-mark { background: #1f3326; border-color: #4f7d61; color: #cfe8d8; }
+.setup-guide li[aria-current="step"] .setup-mark { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+@media (max-width: 700px) {
+  .setup-guide li { grid-template-columns: auto minmax(0, 1fr); }
+  .setup-guide li > .button { grid-column: 2; justify-self: start; min-height: 44px; }
+}
+.order-total { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; }
+.order-total .payment-status { margin-left: auto; }
+.order-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.order-actions button { justify-content: center; }
+.order-notify { justify-self: stretch; }

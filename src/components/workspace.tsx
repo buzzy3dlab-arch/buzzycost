@@ -12,6 +12,7 @@ import type { ProposalSeed } from '../proposals';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { useWorkspace } from '../use-workspace';
 import { AttentionStrip } from './attention-strip';
+import { SetupGuide } from './setup-guide';
 import { Pricing } from './pricing';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
@@ -263,15 +264,18 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
           {model.loading ? 'Recarregando…' : 'Recarregar dados'}
         </Button>}
-        {page === 'dashboard' && <Dashboard {...context} newPrice={newPrice} attention={attention} onAttention={openTarget}
+        {page === 'dashboard' && <Dashboard {...context} attention={attention} onAttention={openTarget}
           links={links} />}
         <div hidden={page !== 'pricing'}>
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
             restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
             showPrinters={() => navigate('printers')} showSupplies={() => navigate('supplies')} newPrice={newPrice} createProposal={setProposalSeed}
-            createOrder={product => setOrderEditor({ product })} openProposal={links.openProposal}
-            notice={<AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />} />
+            createOrder={(product, customer) => setOrderEditor({ product, customer })} openProposal={links.openProposal}
+            notice={<>
+              <SetupGuide {...context} open={navigate} />
+              <AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />
+            </>} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
@@ -292,7 +296,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
         {orderEditor && <OrderDialog {...context} {...orderEditor} onClose={() => setOrderEditor(null)}
-          reload={reload} />}
+          onCreated={id => { if (page !== 'orders') links.openOrder(id); }} reload={reload} />}
         {profitOrder && <OrderProfitDialog key={profitOrder.id} {...context} order={profitOrder} onClose={() => setProfitOrderId(null)}
           reload={reload} />}
         {proposalSeed && <ProposalEditor {...context} seed={proposalSeed} reload={reload} onClose={() => setProposalSeed(null)}

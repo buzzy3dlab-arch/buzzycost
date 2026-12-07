@@ -98,7 +98,7 @@ export function Registry({ kind, data, busy, save }: {
         </div>
         <div className="row"><Submit busy={busy}>Salvar cadastro</Submit><Button onClick={() => setEditing(null)}>Cancelar</Button></div>
       </form>}
-      <Table columns={labelsForKind.columns} items={items} cells={rowCells} empty="Nenhum cadastro encontrado." />
+      <Table cardsOnMobile labeled columns={labelsForKind.columns} items={items} cells={rowCells} empty="Nenhum cadastro encontrado." />
     </section>
   </>;
 }
@@ -113,7 +113,7 @@ function NuvemshopChannel({ data, busy, save }: { data: Data; busy: boolean; sav
       {!draft && <Button size="small" disabled={busy} onClick={() => setDraft(profile)}>Configurar Nuvemshop</Button>}
     </div>
     <p>Plano {nuvemshopPlanNames[profile.plan]} · recebimento no cartão em {profile.days} dias</p>
-    <Table columns={['Pagamento', 'Taxa base por pedido', 'Status']} items={nuvemPagoMethods}
+    <Table cardsOnMobile labeled columns={['Pagamento', 'Taxa base por pedido', 'Status']} items={nuvemPagoMethods}
       cells={method => {
         const rate = nuvemshopRate(profile, method.id);
         const status = method.id === 'card' ? rate.confirmed ? 'Confirmada na loja' : 'Confira no painel da loja' : 'Taxa pública';
