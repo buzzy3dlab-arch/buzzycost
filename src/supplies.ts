@@ -72,14 +72,21 @@ export function filamentOnScale(scale: number, spool: number, rolls = 1) {
   return Math.max(0, Math.round(scale - spool * rolls));
 }
 
-/** A roll registered while already in use: bought full on `bought`, weighed today with `left` grams. */
-export function rollInUse(supply: Supply, { bought, weighed, fullWeight, price, left, note }: {
-  bought: string; weighed: string; fullWeight: number; price: number; left: number; note?: string;
+/** Filament on rolls weighed one by one, each capped at a full roll, and their total. */
+export function filamentOnRolls(scales: readonly number[], spool: number, fullWeight = Infinity) {
+  const each = scales.map(scale => Math.min(filamentOnScale(scale, spool), fullWeight));
+  return { each, total: each.reduce((total, value) => total + value, 0) };
+}
+
+/** Rolls registered while already in use: `rolls` bought full on `bought`, weighed today with `left` grams in all. */
+export function rollInUse(supply: Supply, { bought, weighed, fullWeight, price, left, note, rolls = 1 }: {
+  bought: string; weighed: string; fullWeight: number; price: number; left: number; note?: string; rolls?: number;
 }): Supply {
-  const purchase: SupplyPurchase = { id: crypto.randomUUID(), date: bought, quantity: fullWeight, total: price };
-  const counted = Math.min(left, fullWeight);
-  return { ...supply, purchases: [purchase], ...(counted < fullWeight ? { stockCounts: [{
-    id: crypto.randomUUID(), date: weighed, quantity: counted, previousQuantity: fullWeight, purchaseCount: 1, consumptionCount: 0, note
+  const boughtGrams = fullWeight * rolls;
+  const purchase: SupplyPurchase = { id: crypto.randomUUID(), date: bought, quantity: boughtGrams, total: Math.round(price * rolls * 100) / 100 };
+  const counted = Math.min(left, boughtGrams);
+  return { ...supply, purchases: [purchase], ...(counted < boughtGrams ? { stockCounts: [{
+    id: crypto.randomUUID(), date: weighed, quantity: counted, previousQuantity: boughtGrams, purchaseCount: 1, consumptionCount: 0, note
   }] } : {}) };
 }
 

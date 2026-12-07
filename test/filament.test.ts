@@ -84,3 +84,15 @@ test('separa os filamentos por tipo, em ordem alfabética, com o total e quantos
   ]);
   assert.deepEqual(filamentGroups([]), []);
 });
+
+test('cadastra vários rolos abertos da mesma cor, pesados um a um, e lacrados junto', async () => {
+  const { filamentOnRolls } = await import('../src/supplies.ts');
+  assert.deepEqual(filamentOnRolls([830, 610, 150], 200, 1000), { each: [630, 410, 0], total: 1040 });
+  assert.deepEqual(filamentOnRolls([1300], 200, 1000), { each: [1000], total: 1000 });
+  // 2 abertos (630 g + 410 g) e 1 lacrado de 1 kg, a R$ 120 cada.
+  const rolls = rollInUse(line(), { bought: '2026-11-20', weighed: '2026-12-07', fullWeight: 1000, price: 120, left: 1040 + 1000, rolls: 3 });
+  assert.deepEqual(rolls.purchases.map(({ quantity, total }) => [quantity, total]), [[3000, 360]]);
+  assert.equal(supplyStock(rolls).quantity, 2040);
+  assert.equal(rollLevel(rolls).rolls, 2.04);
+  assert.doesNotThrow(() => parseData({ ...initial(), supplies: [rolls] }));
+});

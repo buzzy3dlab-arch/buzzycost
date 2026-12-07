@@ -854,3 +854,10 @@ button.danger:hover { background: #3a2521; }
 .type-group h2 small { color: var(--muted); font-size: .8rem; font-weight: 500; letter-spacing: 0; }
 .type-group-low { color: var(--accent-text); font-weight: 600; }
 @media (max-width: 760px) { .type-filter button { min-height: 44px; flex: 1 1 0; } }
+.scale-rolls { display: grid; justify-items: start; gap: .6rem; }
+.scale-roll { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .25rem .5rem; width: 100%; }
+.scale-roll > label { grid-column: 1; }
+.scale-roll > small { grid-column: 1; color: var(--muted); font-size: .8rem; }
+.scale-roll > .scale-warning { color: #f0a08a; }
+.scale-remove { grid-column: 2; grid-row: 1; width: 2.55rem; min-height: 2.55rem; padding: 0; }
+@media (max-width: 760px) { .scale-remove { width: 44px; min-height: 44px; } .scale-rolls > button { min-height: 44px; } }
