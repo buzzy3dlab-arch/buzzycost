@@ -13,6 +13,7 @@ import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft
 import { emptyBasket, readBasket, writeBasket, type Basket } from '../basket';
 import { useWorkspace } from '../use-workspace';
 import { AttentionStrip } from './attention-strip';
+import { LowStockAlert } from './low-stock-alert';
 import { SetupGuide } from './setup-guide';
 import { Pricing } from './pricing';
 import { Button } from './ui/button';
@@ -275,6 +276,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
       </header>
       <main className="content" id="main" tabIndex={-1}>
         <Status model={model} />
+        <LowStockAlert key={userId ?? 'demo'} supplies={data.supplies} userId={userId} hidden={page === 'supplies'}
+          onOpen={() => navigate('supplies')} />
         {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
           {model.loading ? 'Recarregando…' : 'Recarregar dados'}
         </Button>}

@@ -37,3 +37,17 @@ test('resume o filamento em estoque e ignora insumos comuns e arquivados', () =>
   ];
   assert.deepEqual(filamentSummary(supplies), { grams: 1500, value: 170, lines: 2 });
 });
+
+test('avisa ao abrir o app sobre os insumos acabando, uma vez por sessão, e volta quando outro acaba', async () => {
+  const { lowStockAlert } = await import('../src/supplies.ts');
+  const preto = line({ purchases: [{ id: 'a', date: '2026-12-01', quantity: 250, total: 30 }] });
+  const argola: Supply = { id: 'argola', name: 'Argola', minimum: 20, purchases: [{ id: 'b', date: '2026-12-01', quantity: 50, total: 5 }],
+    consumptions: [{ id: 'c', date: '2026-12-02', quantity: 50 }] };
+  const cheio = line({ id: 'branco', name: 'PLA Branco', purchases: [{ id: 'd', date: '2026-12-01', quantity: 1000, total: 120 }] });
+  const alert = lowStockAlert([preto, argola, cheio]);
+  assert.deepEqual(alert?.items.map(({ supply, quantity, unit }) => [supply.id, quantity, unit]), [['argola', 0, 'un.'], ['preto', 250, 'g']]);
+  assert.equal(lowStockAlert([preto, argola, cheio], ['argola', 'preto']), null);
+  assert.equal(lowStockAlert([preto, argola, cheio], ['preto'])?.items.length, 2);
+  assert.equal(lowStockAlert([cheio]), null);
+  assert.equal(lowStockAlert([{ ...preto, archived: true }]), null);
+});

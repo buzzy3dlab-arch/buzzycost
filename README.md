@@ -79,6 +79,8 @@ Logo abaixo, **Próximas impressões** mostra o que colocar na impressora agora:
 
 ## Pendências e atalhos
 
+Ao abrir o app, se algum insumo ou filamento estiver abaixo do mínimo, aparece no topo o aviso **Insumos acabando** com os itens e o saldo de cada um. **Ver lista de compras** abre Insumos na aba certa; **Depois** ou o X fecha o aviso até a próxima vez que abrir o app. Se outro item acabar durante o uso, por exemplo quando uma encomenda entra em produção, o aviso volta na hora. Ele não aparece enquanto você está na própria tela de Insumos.
+
 Na Calculadora, a tela inicial, um resumo mostra as duas pendências mais urgentes e leva ao quadro completo. Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas entregues com valor a receber, arquivos já fatiados esperando a fila, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo e vendas com custo estimado. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
 
 Os insumos são reservados para as encomendas em **Arquivo** e **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.

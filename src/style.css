@@ -828,3 +828,17 @@ button.danger:hover { background: #3a2521; }
   .filament-summary strong { font-size: 1.02rem; }
   .filament-summary div { padding: .6rem; }
 }
+
+/* Aviso de estoque baixo ao abrir o app */
+.low-stock-alert { position: relative; display: flex; gap: .8rem; margin-bottom: 1rem; padding: .95rem 2.8rem .95rem 1rem;
+  border: 1px solid var(--accent); border-radius: .85rem; background: var(--accent-panel); }
+.low-stock-icon { flex: none; width: 1.5rem; height: 1.5rem; color: var(--accent); }
+.low-stock-body { display: grid; gap: .45rem; min-width: 0; }
+.low-stock-body h2 { color: #fff; }
+.low-stock-body ul { margin: 0; padding-left: 1.05rem; color: #e9d6c8; line-height: 1.55; }
+.low-stock-body strong { color: #fff; }
+.low-stock-body p { color: #e9d6c8; }
+.low-stock-close { position: absolute; top: .5rem; right: .5rem; width: 2.2rem; min-height: 2.2rem; padding: 0; border: 0; background: transparent; color: #e9d6c8; }
+.low-stock-close:hover { background: rgba(255, 255, 255, .08); }
+@media (max-width: 760px) { .low-stock-body .button, .low-stock-body button { min-height: 44px; } .low-stock-close { width: 44px; min-height: 44px; top: .2rem; right: .2rem; } }
+.nowrap { white-space: nowrap; }

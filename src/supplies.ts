@@ -50,6 +50,14 @@ export function supplyShoppingList(supplies: readonly Supply[]) {
   });
 }
 
+/** Supplies to warn about when the app opens: everything running low, unless all of it was already dismissed. */
+export function lowStockAlert(supplies: readonly Supply[], seen: readonly string[] = []) {
+  const items = supplyShoppingList(supplies)
+    .map(({ supply, quantity }) => ({ supply, quantity, unit: supplyUnit(supply) }))
+    .sort((a, b) => Number(a.quantity > 0) - Number(b.quantity > 0));
+  return items.some(({ supply }) => !seen.includes(supply.id)) ? { items } : null;
+}
+
 export const isFilament = (supply: Pick<Supply, 'filamentType'>) => Boolean(supply.filamentType);
 export const supplyUnit = (supply: Pick<Supply, 'filamentType'>) => isFilament(supply) ? 'g' : 'un.';
 
