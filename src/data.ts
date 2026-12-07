@@ -50,7 +50,7 @@ const product = z.object({ id: text, name: text, channel: text, units, cost: amo
   description: z.optional(z.string().check(z.maxLength(500))) });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date,
   orderId: z.optional(text), estimated: z.optional(z.boolean()),
-  productId: z.optional(text), skipSupplies: z.optional(z.boolean()) })
+  productId: z.optional(text), skipSupplies: z.optional(z.boolean()), filamentId: z.optional(text) })
   .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
 const orderProfitReview = z.object({
   units, inputs: quoteInputs, printer, energy: amount,

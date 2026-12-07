@@ -6,7 +6,7 @@ import { filamentNames, filamentTypes, type FilamentType } from '../catalog';
 import type { Supply } from '../data';
 import { displayDate, money, today } from '../format';
 import { DEFAULT_FILAMENT_MINIMUM, DEFAULT_ROLL_WEIGHT, DEFAULT_SPOOL_WEIGHT, filamentOnRolls, fixPurchase, latestSupplyPurchase,
-  purchaseAsRolls, rollInUse,
+  purchaseAsRolls, rollChoices, rollInUse,
   rollLevel, rollWeight, supplyPurchaseUnitCost, supplyRunningLow, supplyStock } from '../supplies';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
@@ -291,4 +291,29 @@ function ScaleRolls({ scales, onChange, each }: { scales: string[]; onChange: (s
     {scales.length < 20 && <Button size="small" onClick={() => onChange([...scales, ''])}>
       <Plus aria-hidden="true" /> Outro rolo aberto desta cor</Button>}
   </div>;
+}
+
+/** Asks which roll a print takes filament from when there is more than one color of the type. */
+export function RollPicker({ title, type, grams: need, supplies, onPick, onClose }: {
+  title: string; type: string; grams?: number; supplies: readonly Supply[]; onPick: (rollId: string | null) => void; onClose: () => void;
+}) {
+  const { sameType, others } = rollChoices(supplies, type);
+  const typeName = filamentNames[type as FilamentType] ?? 'deste tipo';
+  const option = (roll: Supply) => {
+    const left = supplyStock(roll).quantity;
+    return <button key={roll.id} type="button" className="roll-option" onClick={() => onPick(roll.id)}>
+      <span className="roll-swatch" style={roll.color ? { background: roll.color } : undefined} data-empty={!roll.color || undefined}
+        aria-hidden="true" />
+      <span className="roll-option-text"><strong>{roll.name}</strong>
+        <small>{grams(left)} g em estoque{need && left < need ? ' · não dá para esta impressão' : ''}</small></span>
+    </button>;
+  };
+  return <CatalogDialog title={title} onClose={onClose}>
+    <p>{sameType.length > 1 ? `Você tem ${sameType.length} filamentos ${typeName}.` : 'Escolha o rolo desta impressão.'}
+      {' '}Toque na cor que vai usar{need ? ` (cerca de ${grams(need)} g)` : ''} para descontar do rolo certo.</p>
+    {sameType.length > 0 && <div className="roll-options">{sameType.map(option)}</div>}
+    {others.length > 0 && (sameType.length ? <details className="roll-others"><summary>Outros tipos de filamento</summary>
+      <div className="roll-options">{others.map(option)}</div></details> : <div className="roll-options">{others.map(option)}</div>)}
+    <div className="row"><Button onClick={() => onPick(null)}>Não descontar filamento</Button></div>
+  </CatalogDialog>;
 }

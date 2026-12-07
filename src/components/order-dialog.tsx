@@ -124,7 +124,7 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
       <Field label="Link do arquivo ou referência (opcional)" name="fileLink" type="url" maxLength={500} defaultValue={order?.fileLink}
         placeholder="https://… (Drive, Printables, foto)" />
       {rolls.length > 0 && <Select label="Filamento (baixa no estoque)" name="filamentId" defaultValue={order?.filamentId ?? ''}
-        options={[{ id: '', name: automaticRoll ? `Automático (${automaticRoll.name})` : 'Automático pelo tipo da cotação' },
+        options={[{ id: '', name: automaticRoll ? `Automático (${automaticRoll.name})` : firstPlan ? 'Perguntar ao iniciar a impressão' : 'Nenhum' },
           ...rolls.map(roll => ({ id: roll.id, name: roll.name }))]} />}
       {reload ? <div className="row">
         <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p>

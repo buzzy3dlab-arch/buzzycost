@@ -141,7 +141,37 @@ export function planFilamentGrams(plan: Plan | undefined, units: number) {
 /** The roll a print takes filament from: the one chosen on the order, else the first of the quoted type. */
 export function filamentFor(supplies: readonly Supply[], type: string | undefined, chosen?: string) {
   const rolls = supplies.filter(supply => supply.filamentType && !supply.archived);
-  return rolls.find(supply => supply.id === chosen) ?? rolls.find(supply => supply.filamentType === (type ?? 'pla'));
+  const picked = chosen ? rolls.find(supply => supply.id === chosen) : undefined;
+  if (picked) return picked;
+  // With several colors of the same type, guessing would take filament from the wrong roll: wait for a choice.
+  const sameType = rolls.filter(supply => supply.filamentType === (type ?? 'pla'));
+  return sameType.length === 1 ? sameType[0] : undefined;
+}
+
+/** Active rolls to choose from: those of the quoted type first, then the others. */
+export function rollChoices(supplies: readonly Supply[], type: string | undefined) {
+  const rolls = supplies.filter(supply => supply.filamentType && !supply.archived);
+  const sameType = (supply: Supply) => supply.filamentType === (type ?? 'pla');
+  const byName = (a: Supply, b: Supply) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true });
+  return { sameType: rolls.filter(sameType).sort(byName), others: rolls.filter(supply => !sameType(supply)).sort(byName) };
+}
+
+/** Grams of filament an order prints, over all its pieces. */
+export function orderFilamentGrams(order: Order) {
+  return orderItems(order).map(item => itemOrder(order, item)).reduce((total, piece) => total + planFilamentGrams(
+    piece.profitReview?.units === piece.units ? piece.profitReview : piece.productionPlan, piece.units), 0);
+}
+
+/** The quoted filament type of an order when it uses filament and no roll can be picked without asking. */
+export function rollToChoose(order: Order, supplies: readonly Supply[]) {
+  const plans = orderItems(order).map(item => itemOrder(order, item)).map(piece =>
+    piece.profitReview?.units === piece.units ? piece.profitReview : piece.productionPlan);
+  const plan = plans.find(plan => planFilamentGrams(plan, 1) > 0);
+  if (!plan) return null;
+  const type = plan.inputs.filament?.type;
+  if (filamentFor(supplies, type, order.filamentId)) return null;
+  const { sameType, others } = rollChoices(supplies, type);
+  return sameType.length + others.length ? { type: type ?? 'pla' } : null;
 }
 
 type StockPlan = Plan & { inputs: { supplies?: SupplyUsage[] } };
@@ -179,12 +209,12 @@ function supplyNeeds(plan: { units: number; inputs: { supplies?: SupplyUsage[] }
 }
 
 /** Supplies a manual sale of catalog pieces takes out of stock. */
-export function saleSupplyNeeds(sale: Pick<Sale, 'units' | 'productId' | 'orderId' | 'skipSupplies'>, products: readonly Product[],
+export function saleSupplyNeeds(sale: Pick<Sale, 'units' | 'productId' | 'orderId' | 'skipSupplies' | 'filamentId'>, products: readonly Product[],
   supplies: readonly Supply[] = []) {
   if (sale.orderId || sale.skipSupplies || !sale.productId) return new Map<string, number>();
   const product = products.find(item => item.id === sale.productId);
   const plan = product?.inputs ? { units: product.units, inputs: product.inputs } : undefined;
-  return addPlanNeeds(new Map(), supplies, plan, sale.units);
+  return addPlanNeeds(new Map(), supplies, plan, sale.units, sale.filamentId);
 }
 
 export function orderConsumption(supply: Supply, orderId: string) {

@@ -16,6 +16,8 @@ import {
   checklistDone, checklistSteps, groupOrders, moveOrder, orderDeadline, orderPayment, orderStageNames, orderStages, paymentStatusNames,
   readyToPrint, toggleChecklist, weekAgenda, type OrderStage
 } from '../orders';
+import { orderFilamentGrams, rollToChoose } from '../supplies';
+import { RollPicker } from './filaments';
 import { MessagesDialog } from './order-messages';
 import { PaymentDialog } from './order-payments';
 import type { ReadCatalogPhotos } from '../photos';
@@ -43,6 +45,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
   const [day, setDay] = useState(today);
   const [dragged, setDragged] = useState<Order | null>(null);
   const [dropStage, setDropStage] = useState<OrderStage | null>(null);
+  const [rollPick, setRollPick] = useState<{ id: string; status: OrderStage; type: string } | null>(null);
+  const pickingOrder = rollPick && data.orders.find(order => order.id === rollPick.id);
   const [photos, setPhotos] = useState<Map<string, string>>(() => new Map());
   const groups = useMemo(() => groupOrders(data.orders), [data.orders]);
   const queue = useMemo(() => printQueue(data, day), [data, day]);
@@ -99,11 +103,17 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     setDropStage(null);
   }
 
-  function changeStatus(id: string, status: OrderStage) {
+  /** `roll` is the roll picked for the print: undefined asks when needed, null prints without taking filament. */
+  function changeStatus(id: string, status: OrderStage, roll?: string | null) {
     if (busy) return;
-    const order = data.orders.find(item => item.id === id);
-    if (!order) return;
+    const current = data.orders.find(item => item.id === id);
+    if (!current) return;
     const waiting = (stage: OrderStage) => stage === 'file' || stage === 'queued';
+    if (waiting(current.status) && !waiting(status) && roll === undefined) {
+      const choose = rollToChoose(current, data.supplies);
+      if (choose) return setRollPick({ id, status, type: choose.type });
+    }
+    const order = roll ? { ...current, filamentId: roll } : current;
     if (waiting(order.status) && !waiting(status)) {
       const missing = orderSupplyShortage(order, data);
       if (missing.length && !window.confirm(`Faltam insumos para esta encomenda: ${missing.map(item =>
@@ -112,7 +122,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     const { balance } = orderPayment(order);
     if (status === 'delivered' && balance > 0 && !window.confirm(`Ainda falta receber ${money(balance)} desta encomenda. ` +
       'Marcar como entregue mesmo assim? Ela continuará nas pendências como A receber.')) return;
-    const orders = moveOrder(data.orders, id, status, new Date().toISOString());
+    const orders = moveOrder(order === current ? data.orders : data.orders.map(item => item.id === id ? order : item),
+      id, status, new Date().toISOString());
     if (orders !== data.orders) void save({ ...data, orders }, `Encomenda movida para ${orderStageNames[status]}.`);
   }
 
@@ -302,6 +313,9 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
         </section>)}
       </div>
     </>}
+    {rollPick && pickingOrder && <RollPicker title={`Qual filamento? · ${pickingOrder.name}`} type={rollPick.type}
+      grams={orderFilamentGrams(pickingOrder)} supplies={data.supplies} onClose={() => setRollPick(null)}
+      onPick={roll => { setRollPick(null); changeStatus(rollPick.id, rollPick.status, roll); }} />}
     {payingOrder && <PaymentDialog key={payingOrder.id} order={payingOrder} data={data} busy={busy} save={save} onClose={() => setPaying(null)} />}
     {messagingOrder && <MessagesDialog key={messagingOrder.id} order={messagingOrder} data={data} onClose={() => setMessaging(null)} />}
   </>;

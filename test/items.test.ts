@@ -84,3 +84,51 @@ test('venda manual de peça do catálogo também desconta o filamento', () => {
   assert.deepEqual([...saleSupplyNeeds({ units: 2, productId: 'v' }, [product], [roll('pla', 'pla')])], [['pla', 204]]);
   assert.deepEqual([...saleSupplyNeeds({ units: 2, productId: 'v' }, [product], [])], []);
 });
+
+test('com várias cores do mesmo tipo, não desconta de um rolo qualquer: espera a escolha', async () => {
+  const { filamentFor, rollToChoose, orderFilamentGrams } = await import('../src/supplies.ts');
+  const { supplyShortages } = await import('../src/attention.ts');
+  const verde = { ...roll('verde', 'pla', 100), name: 'PLA Verde Velvet' };
+  const branco = { ...roll('branco', 'pla'), name: 'PLA Branco' };
+  const order: Order = { id: 'jesus', name: 'Mini Jesus', units: 1, total: 30, status: 'queued', updatedAt: at, payments: [],
+    productionPlan: { units: 1, inputs: inputs(60, 300) } };
+  const supplies = [verde, branco, roll('petg', 'petg')];
+  // Nenhum rolo escolhido: nenhum é reservado nem descontado, e não aparece "faltam insumos" por causa do verde.
+  assert.equal(filamentFor(supplies, 'pla'), undefined);
+  assert.deepEqual([...orderStockNeeds(order, supplies)], []);
+  assert.equal(supplyShortages({ ...initial(), orders: [order], supplies }).size, 0);
+  assert.deepEqual(rollToChoose(order, supplies), { type: 'pla' });
+  assert.equal(orderFilamentGrams(order), 302);
+  // Escolhido o branco, desconta só dele.
+  assert.equal(rollToChoose({ ...order, filamentId: 'branco' }, supplies), null);
+  assert.deepEqual([...orderStockNeeds({ ...order, filamentId: 'branco' }, supplies)], [['branco', 302]]);
+  // Um único rolo do tipo continua automático.
+  assert.equal(filamentFor([branco, roll('petg', 'petg')], 'pla')?.id, 'branco');
+  assert.equal(rollToChoose(order, [branco]), null);
+
+  // Encomenda já em produção sem rolo: escolher o rolo depois dá a baixa nele.
+  const data: Data = { ...initial(), orders: [{ ...order, status: 'printing' }], supplies };
+  const picked = syncOrders(data, { ...data, orders: [{ ...data.orders[0], filamentId: 'branco' }] }, day).data;
+  assert.equal(supplyStock(picked.supplies[1]).quantity, 698);
+  assert.equal(supplyStock(picked.supplies[0]).quantity, 100);
+
+  // Venda manual: desconta do rolo escolhido na venda.
+  const product = { id: 'p', name: 'Mini Jesus', channel: 'Direta', units: 1, cost: 10, price: 30, fees: 0, estimated: false, taxPending: false,
+    date: day, inputs: inputs(60, 300) };
+  const sale = { id: 's', name: 'Mini Jesus', units: 2, revenue: 60, cost: 20, fees: 0, date: day, productId: 'p' };
+  assert.deepEqual([...saleSupplyNeeds(sale, [product], supplies)], []);
+  assert.deepEqual([...saleSupplyNeeds({ ...sale, filamentId: 'branco' }, [product], supplies)], [['branco', 604]]);
+});
+
+test('escolher o rolo certo devolve o filamento descontado por engano', () => {
+  const verde = { ...roll('verde', 'pla'), name: 'PLA Verde Velvet',
+    consumptions: [{ id: 'erro', date: day, orderId: 'jesus', quantity: 302, note: 'Mini Jesus' }] };
+  const order: Order = { id: 'jesus', name: 'Mini Jesus', units: 1, total: 30, status: 'printing', updatedAt: at, payments: [],
+    productionPlan: { units: 1, inputs: inputs(60, 300) } };
+  const data: Data = { ...initial(), orders: [order], supplies: [verde, roll('branco', 'pla')] };
+  assert.equal(supplyStock(verde).quantity, 698);
+  // Ao escolher o rolo certo na encomenda, o verde recebe de volta e a baixa sai do branco.
+  const next = syncOrders(data, { ...data, orders: [{ ...order, filamentId: 'branco' }] }, day).data;
+  assert.equal(supplyStock(next.supplies[0]).quantity, 1000);
+  assert.equal(supplyStock(next.supplies[1]).quantity, 698);
+});

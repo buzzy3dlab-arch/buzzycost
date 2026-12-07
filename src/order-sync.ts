@@ -83,7 +83,8 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
 
     const tracked = supplies.some(supply => supply.consumptions?.some(record => record.orderId === order.id));
     const stageChanged = (old ? consumingStages.has(old.status) : false) !== consumingStages.has(order.status);
-    if (!tracked && !stageChanged) continue;
+    const rollChanged = old !== undefined && old.filamentId !== order.filamentId && consumingStages.has(order.status);
+    if (!tracked && !stageChanged && !rollChanged) continue;
     const needs = consumingStages.has(order.status) ? orderStockNeeds(order, next.supplies) : new Map<string, number>();
     supplies = supplies.map(supply => {
       const delta = (needs.get(supply.id) ?? 0) - orderConsumption(supply, order.id);

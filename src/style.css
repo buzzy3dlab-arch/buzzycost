@@ -880,3 +880,14 @@ button.danger:hover { background: #3a2521; }
   .roll-actions button { min-height: 44px; }
   .roll-actions > :nth-child(n+3) { width: 44px; }
 }
+.roll-options { display: grid; gap: .45rem; }
+.roll-option { justify-content: flex-start; gap: .7rem; min-height: 3.2rem; padding: .55rem .7rem; text-align: left; border-radius: .7rem; }
+.roll-option:hover { border-color: var(--accent); }
+.roll-option .roll-swatch { width: 1.7rem; height: 1.7rem; }
+.roll-option .roll-swatch::after { background: #232323; }
+.roll-option-text { display: grid; min-width: 0; }
+.roll-option-text strong { overflow-wrap: anywhere; }
+.roll-option-text small { color: var(--muted); font-size: .78rem; font-weight: 500; }
+.roll-others { margin-top: .2rem; }
+.roll-others summary { margin-bottom: .5rem; color: var(--muted); font-weight: 600; cursor: pointer; }
+.roll-options + .row, .roll-others + .row { margin-top: .5rem; }
