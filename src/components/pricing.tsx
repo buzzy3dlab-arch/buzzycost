@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { Check, ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus, X } from 'lucide-react';
+import { Check, ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus } from 'lucide-react';
 import type { Data, OrderItem, Product, QuoteInputs, SupplyUsage } from '../data';
-import { defaultDirect, filamentNames, laborCost, makePricingInput, registerQuote, withTax, type FilamentType } from '../catalog';
+import { defaultDirect, makePricingInput, registerQuote, withTax, type FilamentType } from '../catalog';
 import { decimal, displayDate, money, text, today } from '../format';
-import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
+import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import type { QuoteDraft } from '../quote-draft';
 import { combineSeeds, proposalDates, proposalMessage, proposalNumber, quickProposal, type ProposalSeed } from '../proposals';
@@ -16,6 +16,7 @@ import { allowQuoteCopy, CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
 import { SupplyUsageFields } from './supply-usage';
+import { BasketPieces, QuoteDetails } from './quote-parts';
 import { colorFields, colorInputs, colorRolls, FilamentColors } from './filament-colors';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
@@ -375,31 +376,18 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
         </section>
         <section className="panel quote" aria-label="Resultado da cotação">
           <h2>Resultado da cotação</h2>
-          {basket.items.length > 0 && <div className="basket" aria-label="Peças do orçamento">
-            <div className="basket-head">
-              <h3>Orçamento com {pieceCount} {pieceCount === 1 ? 'peça' : 'peças'}</h3>
-              <button type="button" className="link-button" disabled={busy}
-                onClick={() => window.confirm('Tirar todas as peças já adicionadas?') && onBasket(emptyBasket(quickCustomer))}>Esvaziar</button>
+          {basket.items.length > 0 && <BasketPieces basket={basket} busy={busy} onBasket={onBasket} customer={quickCustomer}
+            current={quote ? { name: quoteName.trim(), revenue: quote.result.revenue } : null}>
+            <p>Calcule a próxima peça aqui em cima ou envie só estas.</p>
+            <div className="quote-names">{customerField}</div>
+            <div className="quote-main-actions">
+              <Button variant="primary" disabled={busy} onClick={() => void sendQuickQuote()}>
+                <MessageCircle aria-hidden="true" /> {sendLabel}</Button>
+              <Button disabled={busy} onClick={orderPieces}><ClipboardList aria-hidden="true" /> Criar encomenda</Button>
+              <Button disabled={busy} onClick={startProposal}><FileText aria-hidden="true" /> Orçamento com PDF</Button>
             </div>
-            <ol>{basket.items.map((item, index) => <li key={index}>
-              <span>{item.units}× {item.name}</span><small>{money(Math.round(item.unitPrice * 100) * item.units / 100)}</small>
-              <button type="button" className="basket-remove" aria-label={`Tirar ${item.name} do orçamento`} disabled={busy}
-                onClick={() => onBasket({ ...basket, items: basket.items.filter((_, position) => position !== index) })}><X aria-hidden="true" /></button>
-            </li>)}
-            {quote && <li className="basket-current"><span>+ esta cotação{quoteName.trim() ? `: ${quoteName.trim()}` : ''}</span>
-              <small>{money(quote.result.revenue)}</small></li>}</ol>
-            {!quote && <>
-              <p>Calcule a próxima peça aqui em cima ou envie só estas.</p>
-              <div className="quote-names">{customerField}</div>
-              <div className="quote-main-actions">
-                <Button variant="primary" disabled={busy} onClick={() => void sendQuickQuote()}>
-                  <MessageCircle aria-hidden="true" /> {sendLabel}</Button>
-                <Button disabled={busy} onClick={orderPieces}><ClipboardList aria-hidden="true" /> Criar encomenda</Button>
-                <Button disabled={busy} onClick={startProposal}><FileText aria-hidden="true" /> Orçamento com PDF</Button>
-              </div>
-              {sentNotice}
-            </>}
-          </div>}
+            {sentNotice}
+          </BasketPieces>}
           {quote ? <>
             <div aria-live="polite" aria-atomic="true">
               <dl className="quote-key-values">
@@ -511,21 +499,4 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
         </details>
       </form>}
   </>;
-}
-
-function QuoteDetails({ result: r, inputs, units }: { result: PricingResult; inputs: QuoteInputs; units: number }) {
-  return <dl>{[
-    ['Preço de tabela (un. / lote)', `${money(r.unitList)} / ${money(r.list)}`],
-    ['Receita do lote', money(r.revenue)],
-    ...(inputs.filament ? [['Filamento (por kg)', `${filamentNames[inputs.filament.type]} · ${money(inputs.filament.pricePerKg)}`]] : []),
-    ['Material com purga', money(r.material)], ['Energia', money(r.electricity)],
-    ['Depreciação', money(r.depreciation)], ['Reserva', money(r.reserve)], ['Embalagens do lote', money(inputs.packaging * units)],
-    ['Acabamento do lote', money((inputs.finishing ?? 0) * units)],
-    ['Mão de obra do lote', money(inputs.labor + laborCost(inputs.laborMinutes, inputs.laborRate))],
-    ...(inputs.supplies?.length ? [['Insumos do lote', money(r.supplyCost)]] : []),
-    ['Custo do lote', money(r.cost)],
-    ['Custo por unidade', money(r.unitCost)], ['Taxas do canal e impostos', money(r.fees)], ['Lucro por peça', money(r.unitProfit)],
-    ['Lucro do lote', money(r.profit)], ['Preço para empatar (por peça)', money(r.breakEvenUnit)],
-    ['Margem', `${decimal(r.margin)}%`], ['Markup efetivo', `${decimal(r.markup)}%`]
-  ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { createBackup, parseBackup } from '../backup';
 import { csv, type Data, type Profile } from '../data';
@@ -9,10 +9,14 @@ import { DEFAULT_DEPOSIT_PERCENT } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN } from '../pricing';
 import { DEFAULT_PRINT_HOURS_PER_DAY } from '../print-queue';
+import { compactHistory, historySize } from '../history';
 import type { Notify, Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
+
+const kilobytes = (bytes: number) => bytes < 1_000_000
+  ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 
 export function Settings({ data, busy, save, notify, installApp, readPhotos, onPhotosRestored }: {
   data: Data; busy: boolean; save: Save; notify: Notify; installApp?: () => Promise<void>;
@@ -22,6 +26,7 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
   const [preparedBackup, setPreparedBackup] = useState<Blob | null>(null);
   const exportRequest = useRef<AbortController | null>(null);
   const activePrinters = data.printers.filter(printer => !printer.archived);
+  const size = useMemo(() => historySize(data, today()), [data]);
   const defaultPrinterId = activePrinters.find(printer => printer.id === data.settings.defaultPrinterId)?.id ?? '';
 
   useEffect(() => () => exportRequest.current?.abort(), []);
@@ -170,6 +175,19 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
           <p>A restauração substitui os dados atuais pelos do arquivo. Backups antigos continuam aceitos e preservam as fotos da conta.</p>
           <Submit busy={busy || backupBusy}>Restaurar dados</Submit>
         </form>
+      </section>
+      <section className="panel data-size"><h2>Tamanho dos dados</h2>
+        <p>Seus dados ocupam <strong>{kilobytes(size.bytes)}</strong>, com {size.records.toLocaleString('pt-BR')} registros de baixa no estoque.
+          Quanto menor, mais rápido o app salva.</p>
+        {size.removable > 0 ? <>
+          <p>Dá para juntar {size.removable.toLocaleString('pt-BR')} registros de mais de um ano: as baixas de cada encomenda, venda e
+            produção viram uma só. O estoque e os relatórios dos últimos 12 meses não mudam. Baixe um backup antes, por segurança.</p>
+          <Button disabled={busy} onClick={() => {
+            if (window.confirm(`Juntar ${size.removable} registros antigos do histórico de estoque? O estoque não muda.`)) {
+              void save(compactHistory(data, today()), 'Histórico antigo compactado.');
+            }
+          }}>Compactar histórico antigo</Button>
+        </> : <p>Nada para compactar por enquanto: o histórico de mais de um ano é juntado aqui quando existir.</p>}
       </section>
     </div>
     <section className="panel install-help">

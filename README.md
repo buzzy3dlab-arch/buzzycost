@@ -44,7 +44,7 @@ Uma encomenda pode ter várias peças: use **Adicionar peça** ou **Adicionar do
 
 Passe pelos estados **Arquivo**, **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
 
-Use **Conferir lucro** no cartão para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda no próprio cartão. Inclua no consumo real as reimpressões e ajuste os outros custos quando necessário. A conferência salva aparece no cartão e entra no backup da conta.
+Use **Conferir lucro** no cartão para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda no próprio cartão. Como na Calculadora, cada cor tem o seu peso e o seu rolo (**Outra cor**), e o custo usa o valor de cada rolo. As falhas registradas em **Falhou** aparecem à parte, em **Perdas com falhas**, e já descontam do lucro. Ajuste os outros custos quando necessário. A conferência salva aparece no cartão e entra no backup da conta.
 
 ### Checklist, pagamentos e mensagens
 
@@ -76,6 +76,20 @@ A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e p
 **Entregas da semana** mostra as encomendas em aberto por dia (hoje, amanhã e os próximos dias), as atrasadas e quantas ficam para depois. Toque em uma encomenda para abri-la.
 
 Logo abaixo, **Próximas impressões** mostra o que colocar na impressora agora: as encomendas em A produzir pela ordem do prazo, com o tempo, o cliente e os avisos de atraso ou falta de insumos. **Iniciar impressão** move a encomenda para Em produção e dá baixa nos insumos.
+
+### Falhas de impressão
+
+Quando uma impressão dá errado, toque em **Falhou** no cartão da encomenda em produção. Informe quantos gramas foram perdidos em cada rolo (o peso que o fatiador mostrava até a falha ou o peso da peça perdida), o tempo perdido e o que aconteceu. O filamento sai do estoque, o custo da perda entra na encomenda (lucro estimado, conferência e venda) e o tempo conta nas horas da impressora para a manutenção. O cartão mostra as falhas; tocar nelas permite excluir uma falha lançada por engano, devolvendo o filamento. Voltar a encomenda para A produzir não devolve o que foi perdido.
+
+### Peças prontas (pronta-entrega)
+
+No Catálogo, em **Mais ações → Peças prontas**, registre um lote impresso para ter a pronta-entrega. O filamento e os insumos saem do estoque na hora e as horas contam na impressora. O catálogo mostra quantas peças prontas cada peça tem. Em **Registrar venda** e em **Nova encomenda**, as prontas são usadas primeiro (dá para mudar a quantidade): só as peças que faltam imprimir descontam filamento e insumos e entram na fila. Uma encomenda feita toda com peças prontas já nasce em **Pronta**. Excluir uma produção devolve os insumos.
+
+### Previsão do estoque e relatório
+
+Cada cartão de insumo mostra quanto está **reservado** para as encomendas ainda não iniciadas e quantos dias o estoque dura no ritmo dos últimos 30 dias. A lista de compras ganha **Vai acabar logo**: itens que a fila leva abaixo do mínimo ou que duram uma semana ou menos. Em **Vendas → Fechamento do mês**, **Filamento do mês** mostra quanto foi usado de cada cor, o custo e as perdas com falhas.
+
+No Catálogo, as peças cujo rolo ficou mais caro desde a cotação aparecem com o aviso **filamento mais caro** (e no filtro **Filamento mais caro**). A revisão de preço usa o valor atual de cada rolo; use **Recalcular** para salvar o novo preço.
 
 ## Pendências e atalhos
 
@@ -124,6 +138,10 @@ Ao excluir uma peça do Catálogo, a foto também é apagada. O aviso informa qu
 Importe o repositório como projeto Next.js e configure as duas variáveis públicas nos ambientes aplicáveis antes de iniciar o build. `npm run build` gera a exportação estática em `out`. Para prévias sem acesso aos dados de produção, use um projeto Supabase separado ou mantenha as duas variáveis vazias. Use exclusivamente a chave publicável no frontend. Nunca coloque chaves `sb_secret_…` ou `service_role` em variáveis `NEXT_PUBLIC_*`.
 
 A tabela armazena um documento JSON por usuário. As políticas de RLS restringem leitura, inserção e atualização ao titular autenticado. O campo `revision` detecta edição concorrente. A tela permite recarregar os dados da conta e tentar salvar novamente com o rascunho atual. Guarde o backup e as fotos da conta em local privado. A restauração valida o formato e substitui a base após confirmação. Os CSVs usam ponto e vírgula e vírgula decimal.
+
+## Tamanho dos dados
+
+Em **Configurações → Tamanho dos dados**, veja quanto os dados ocupam. Com mais de um ano de uso, **Compactar histórico antigo** junta as baixas antigas de cada encomenda, venda e produção num registro só. O estoque, o que cada encomenda usou e os relatórios dos últimos 12 meses não mudam.
 
 ## Instalação como app
 
