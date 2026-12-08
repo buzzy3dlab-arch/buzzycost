@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
+import { instagramUsername } from './customers';
 import { nuvemshopPlans } from './nuvemshop';
 import { orderStages, paymentMethodIds } from './orders';
 import { maxSuppliesPerQuote, maxSupplyQuantity, maxSupplyStock, supplyBases } from './supplies';
@@ -151,6 +152,7 @@ const customer = z.object({
   id: text, name: text,
   phone: z.optional(z.string().check(z.maxLength(30), z.regex(/^[0-9+()\s.-]*[0-9][0-9+()\s.-]*$/))),
   email: z.optional(z.string().check(z.maxLength(160))),
+  instagram: z.optional(z.string().check(z.refine(value => instagramUsername(value) === value))),
   notes: z.optional(z.string().check(z.maxLength(500)))
 });
 

@@ -119,7 +119,7 @@ Em **Impressoras**, a coluna **Horas impressas** soma o tempo das encomendas que
 
 ## Clientes e WhatsApp
 
-Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail e observações. A lista mostra pedidos, total comprado e clientes recorrentes. Ao mudar o nome, as encomendas e os orçamentos acompanham.
+Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail, o Instagram e observações. No Instagram, informe o @usuário ou o link do perfil. A ficha mostra um atalho para abrir o perfil. A lista mostra pedidos, total comprado e clientes recorrentes. Ao mudar o nome, as encomendas e os orçamentos acompanham.
 
 No orçamento, use **Enviar no WhatsApp** para abrir a conversa com a mensagem pronta. Orçamentos que vencem em até 2 dias ou já venceram sem resposta ganham o botão **Lembrar cliente** e podem ser filtrados em Orçamentos. Encomendas prontas têm **Avisar cliente**. Os orçamentos novos são numerados em sequência (BZ-2026-0001). Os antigos mantêm o número original.
 
