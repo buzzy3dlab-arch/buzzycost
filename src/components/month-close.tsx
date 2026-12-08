@@ -13,7 +13,7 @@ import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 const grams = new Intl.NumberFormat('pt-BR').format;
 const kilos = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format;
 
-export function MonthClose({ data, busy, save }: { data: Data; busy: boolean; save: Save }) {
+export function MonthClose({ data, busy, save, onReview }: { data: Data; busy: boolean; save: Save; onReview: (month: string) => void }) {
   const [month, setMonth] = useState(() => monthOf(today()));
   const [adding, setAdding] = useState(false);
   const close = useMemo(() => monthClose(data, month), [data, month]);
@@ -41,12 +41,18 @@ export function MonthClose({ data, busy, save }: { data: Data; busy: boolean; sa
     </div>
     <dl className="month-numbers">
       <div><dt>Vendas</dt><dd>{money(close.revenue)}<small>{close.sales} {close.sales === 1 ? 'venda' : 'vendas'}</small></dd></div>
-      <div><dt>Lucro das vendas</dt><dd>{money(close.salesProfit)}<small>Depois de custos e taxas</small></dd></div>
+      <div><dt>{close.pending ? 'Lucro estimado das vendas' : 'Lucro das vendas'}</dt><dd>{money(close.salesProfit)}<small>Depois de custos e taxas</small></dd></div>
       <div><dt>Despesas do mês</dt><dd>− {money(close.spent)}<small>{close.expenses.length} {close.expenses.length === 1 ? 'conta' : 'contas'}</small></dd></div>
-      <div className="month-result" data-negative={close.profit < 0}><dt>Lucro real</dt><dd>{money(close.profit)}<small>O que sobrou de verdade</small></dd></div>
+      <div className="month-result" data-negative={close.profit < 0}><dt>{close.pending ? 'Resultado estimado' : 'Lucro real'}</dt>
+        <dd>{money(close.profit)}<small>{close.pending ? 'Falta conferir o custo de algumas vendas' : 'O que sobrou de verdade'}</small></dd></div>
       <div><dt>Recebido no mês</dt><dd>{money(close.received)}<small>Pagamentos e vendas</small></dd></div>
       <div><dt>A receber hoje</dt><dd>{money(close.receivable)}<small>Saldo das encomendas</small></dd></div>
     </dl>
+    {close.pending > 0 && <div className="month-pending" role="status">
+      <p><strong>{close.pending === 1 ? '1 venda' : `${close.pending} vendas`}</strong> do mês sem custo conferido: o lucro pode estar maior do que é.
+        Recebido e A receber mostram o dinheiro de verdade.</p>
+      <Button size="small" onClick={() => onReview(month)}>Conferir vendas</Button>
+    </div>}
     {filament.rows.length > 0 && <div className="month-filament">
       <h3>Filamento de {monthName(month)}</h3>
       <p>{kilos((filament.used + filament.lost) / 1000)} kg · {money(filament.cost)}

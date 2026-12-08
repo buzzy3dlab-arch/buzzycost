@@ -25,16 +25,28 @@ function proposalItems(proposal: Pick<Proposal, 'id' | 'productId' | 'name' | 'u
     unitPrice: proposal.unitPrice, productionPlan: proposal.productionPlan }];
 }
 
-/** One seed for several calculated pieces: costs add up and the first piece's channel sets the fees. */
-export function combineSeeds(seeds: readonly ProposalSeed[]): ProposalSeed {
-  if (seeds.length === 1) return seeds[0];
+/**
+ * Pieces sold together pay one channel: the one of the last piece calculated, which is the one on screen.
+ * Every piece takes its channel and payment, so the order and its sale charge the fees once, on the whole total.
+ */
+export function sameChannel(seeds: readonly ProposalSeed[]): ProposalSeed[] {
+  const last = seeds.at(-1)?.productionPlan?.inputs;
+  if (seeds.length < 2 || !last) return [...seeds];
+  return seeds.map(seed => seed.productionPlan ? { ...seed, productionPlan: { ...seed.productionPlan,
+    inputs: { ...seed.productionPlan.inputs, channelId: last.channelId, shop: last.shop } } } : seed);
+}
+
+/** One seed for several calculated pieces: costs add up and the channel of the last piece sets the fees, once for the whole total. */
+export function combineSeeds(all: readonly ProposalSeed[]): ProposalSeed {
+  if (all.length === 1) return all[0];
+  const seeds = sameChannel(all);
   const items: ProposalItem[] = seeds.map((seed, index) => ({ id: `item-${index + 1}`, productId: seed.productId, name: seed.name,
     units: seed.units, unitPrice: seed.unitPrice, productionPlan: seed.productionPlan }));
   const total = items.reduce((acc, item) => acc + itemSubtotal(item), 0);
   const units = items.reduce((acc, item) => acc + item.units, 0);
   return {
     name: itemsTitle(items), units, unitPrice: Math.round(total / units * 100) / 100, items,
-    pricing: { ...seeds[0].pricing, cost: seeds.reduce((acc, seed) => acc + seed.pricing.cost, 0),
+    pricing: { ...seeds[seeds.length - 1].pricing, cost: seeds.reduce((acc, seed) => acc + seed.pricing.cost, 0),
       minimumMargin: Math.max(...seeds.map(seed => seed.pricing.minimumMargin)) }
   };
 }

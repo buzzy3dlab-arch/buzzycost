@@ -181,6 +181,34 @@ export function withCurrentRollPrices(inputs: QuoteInputs, supplies: readonly Su
     }) };
 }
 
+/** Supplies of a quote priced at their last purchase: what it costs to buy them again today. */
+export function withCurrentSupplyCosts(inputs: QuoteInputs, supplies: readonly Supply[]): QuoteInputs {
+  if (!inputs.supplies?.length) return inputs;
+  return { ...inputs, supplies: inputs.supplies.map(use => {
+    const supply = supplies.find(item => item.id === use.supplyId);
+    const purchase = supply && latestSupplyPurchase(supply);
+    return purchase ? { ...use, unitCost: supplyPurchaseUnitCost(purchase) } : use;
+  }) };
+}
+
+/** A quote at the replacement cost of its rolls and supplies. */
+export const withCurrentCosts = (inputs: QuoteInputs, supplies: readonly Supply[]) =>
+  withCurrentSupplyCosts(withCurrentRollPrices(inputs, supplies), supplies);
+
+/** What costs more now than when a catalog piece was quoted: rolls per kg and supplies per unit. */
+export function costRises(product: Pick<Product, 'inputs'>, supplies: readonly Supply[]) {
+  const rises: { id: string; name: string; from: number; to: number; unit: 'kg' | 'un.' }[] =
+    filamentPriceRises(product, supplies).map(({ roll, from, to }) => ({ id: roll.id, name: roll.name, from, to, unit: 'kg' }));
+  for (const use of product.inputs?.supplies ?? []) {
+    const supply = supplies.find(item => item.id === use.supplyId);
+    const purchase = supply && latestSupplyPurchase(supply);
+    if (!supply || !purchase) continue;
+    const to = supplyPurchaseUnitCost(purchase);
+    if (to - use.unitCost >= 0.005) rises.push({ id: supply.id, name: supply.name, from: use.unitCost, to, unit: 'un.' });
+  }
+  return rises;
+}
+
 /** Rolls of a catalog piece that cost more per kg now than when it was quoted. */
 export function filamentPriceRises(product: Pick<Product, 'inputs'>, supplies: readonly Supply[]) {
   const inputs = product.inputs;

@@ -1,5 +1,5 @@
 import type { OrderItem } from './data';
-import type { ProposalSeed } from './proposals';
+import { sameChannel, type ProposalSeed } from './proposals';
 
 /** Pieces already calculated for one customer, waiting to be sent together. Kept on this device only. */
 export type Basket = { customer: string; items: ProposalSeed[] };
@@ -31,7 +31,7 @@ export function writeBasket(userId: string | null, basket: Basket) {
 }
 
 /** Order pieces from calculated seeds, priced at the quoted unit price. */
-export const seedOrderItems = (seeds: readonly ProposalSeed[]): OrderItem[] => seeds.map(seed => ({
+export const seedOrderItems = (seeds: readonly ProposalSeed[]): OrderItem[] => sameChannel(seeds).map(seed => ({
   id: crypto.randomUUID(), productId: seed.productId, name: seed.name, units: seed.units,
   total: Math.round(seed.unitPrice * 100) * seed.units / 100, productionPlan: seed.productionPlan
 }));

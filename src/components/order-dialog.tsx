@@ -15,7 +15,7 @@ import { Field, Select, Submit, submitData } from './ui/form';
 
 type Row = {
   id: string; name: string; units: string; total: string | null; productId?: string;
-  productionPlan?: OrderItem['productionPlan']; unitPrice?: number;
+  productionPlan?: OrderItem['productionPlan']; unitPrice?: number; profitReview?: OrderItem['profitReview'];
   /** Pieces taken from the ready stock. */
   ready?: string;
 };
@@ -26,7 +26,7 @@ const productRow = (product: Product): Row => ({
 });
 const itemRow = (item: OrderItem): Row => ({
   id: item.id, name: item.name, units: String(item.units), total: String(item.total), productId: item.productId,
-  productionPlan: item.productionPlan, ready: item.readyUnits ? String(item.readyUnits) : undefined
+  productionPlan: item.productionPlan, ready: item.readyUnits ? String(item.readyUnits) : undefined, profitReview: item.profitReview
 });
 
 function rowTotal(row: Row) {
@@ -83,7 +83,7 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
       const ready = Math.min(units, Math.max(0, Math.round(Number(row.ready) || 0)));
       if (ready > Math.max(0, freeFor(row, rows))) return setError(`Só há ${Math.max(0, freeFor(row, rows))} peças prontas de ${name}.`);
       pieces.push({ id: row.id, name, units, total: Math.round(total * 100) / 100, productId: row.productId, productionPlan: row.productionPlan,
-        ...(ready > 0 ? { readyUnits: ready } : {}) });
+        ...(ready > 0 ? { readyUnits: ready } : {}), ...(row.profitReview ? { profitReview: row.profitReview } : {}) });
     }
     const fileLink = text(form, 'fileLink');
     if (fileLink && !/^https?:\/\/\S+$/i.test(fileLink)) return setError('O link do arquivo deve começar com http:// ou https://.');

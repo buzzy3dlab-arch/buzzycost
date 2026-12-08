@@ -12,6 +12,8 @@ import { csvMoney, decimal, displayDate, money, number, text, today } from '../f
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { MonthClose } from './month-close';
+import { costPending, monthBounds } from '../month-close';
+import { CatalogDialog } from './catalog-dialog';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 import { PageTitle, Table, Tag } from './ui/display';
 
@@ -36,6 +38,9 @@ export function Dashboard({ data, busy, save, attention, onAttention, links }: P
   const [period, setPeriod] = useState<SalesPeriod>({ from: '', until: '' });
   const [periodError, setPeriodError] = useState('');
   const [showSale, setShowSale] = useState(false);
+  const [onlyPending, setOnlyPending] = useState(false);
+  const [fixing, setFixing] = useState<Sale | null>(null);
+  const salesPanel = useRef<HTMLElement>(null);
   const { from, until } = period;
   const sales = useMemo(() => data.sales
     .filter(sale => (!from || sale.date >= from) && (!until || sale.date <= until))
@@ -46,6 +51,17 @@ export function Dashboard({ data, busy, save, attention, onAttention, links }: P
   const hourly = useMemo(() => hourlyRanking(data.products), [data.products]);
   const pipeline = openOrders(data.orders);
   const estimatedSales = sales.filter(sale => sale.estimated).length;
+  const pendingSales = sales.filter(costPending);
+  const listed = onlyPending ? pendingSales : sales;
+
+  function reviewMonth(month: string) {
+    setPeriodChoice('custom');
+    setPeriodError('');
+    const { start, end } = monthBounds(month);
+    setPeriod({ from: start, until: end });
+    setOnlyPending(true);
+    requestAnimationFrame(() => salesPanel.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
   const cards = [
     { Icon: ArrowUpRight, label: 'Lucro das vendas', value: totals.profit, note: `${decimal(totals.margin)}% de margem` },
     { Icon: Wallet, label: 'Receita registrada', value: totals.revenue, note: 'Vendas no período' },
@@ -83,7 +99,7 @@ export function Dashboard({ data, busy, save, attention, onAttention, links }: P
     </PageTitle>
     {showSale && <SaleForm data={data} busy={busy} onSave={addSale} />}
     <AttentionPanel items={attention} onOpen={onAttention} />
-    <MonthClose data={data} busy={busy} save={save} />
+    <MonthClose data={data} busy={busy} save={save} onReview={reviewMonth} />
     <div className="dashboard-period">
       <Select label="Período das vendas" value={periodChoice} onChange={event => choosePeriod(event.target.value as PeriodChoice)}
         options={periodOptions} />
@@ -104,15 +120,21 @@ export function Dashboard({ data, busy, save, attention, onAttention, links }: P
     <div className="metrics">{cards.map(({ Icon, label, value, note }) => <article className="panel metric" key={label}>
       <span className="metric-icon"><Icon aria-hidden="true" /></span><p>{label}</p><strong>{money(value)}</strong><small>{note}</small>
     </article>)}</div>
-    <section className="panel"><h2>Vendas registradas</h2>
-    <Table cardsOnMobile labeled columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']} empty="Nenhuma venda registrada no período."
-      items={sales} filter={from + '/' + until}
+    <section className="panel" ref={salesPanel}><h2>Vendas registradas</h2>
+    {(pendingSales.length > 0 || onlyPending) && <label className="check">
+      <input type="checkbox" checked={onlyPending} onChange={event => setOnlyPending(event.target.checked)} />
+      Só vendas com custo a conferir ({pendingSales.length})
+    </label>}
+    <Table cardsOnMobile labeled columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']}
+      empty={onlyPending ? 'Nenhuma venda com custo a conferir no período.' : 'Nenhuma venda registrada no período.'}
+      items={listed} filter={from + '/' + until + String(onlyPending)}
       cells={sale => [displayDate(sale.date), <div className="proposal-identity">{sale.name}
-          {(sale.orderId || sale.estimated) && <div className="row">
-            {sale.orderId && <Tag neutral>Encomenda</Tag>}{sale.estimated && <Tag>Custo estimado</Tag>}</div>}</div>, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
+          {(sale.orderId || costPending(sale)) && <div className="row">
+            {sale.orderId && <Tag neutral>Encomenda</Tag>}{sale.estimated ? <Tag>Custo estimado</Tag> : costPending(sale) && <Tag>Sem custo</Tag>}</div>}</div>, sale.units, money(sale.revenue), money(sale.revenue - sale.cost - sale.fees),
           <div className="row">
             {sale.orderId && data.orders.some(order => order.id === sale.orderId) &&
-              <Button size="small" onClick={() => links.openOrder(sale.orderId!)}>Ver encomenda</Button>}
+              <Button size="small" onClick={() => links.openOrder(sale.orderId!)}>{costPending(sale) ? 'Conferir na encomenda' : 'Ver encomenda'}</Button>}
+            {!sale.orderId && costPending(sale) && <Button size="small" disabled={busy} onClick={() => setFixing(sale)}>Informar custo</Button>}
             <Button size="small" aria-label={`Excluir venda de ${sale.name}`} disabled={busy} onClick={() => {
               const deducted = data.supplies.some(supply => supply.consumptions?.some(record => record.saleId === sale.id));
               if (window.confirm(sale.orderId
@@ -121,6 +143,10 @@ export function Dashboard({ data, busy, save, attention, onAttention, links }: P
             }}>Excluir</Button>
           </div>]} />
     </section>
+    {fixing && <SaleCostDialog sale={fixing} busy={busy} onClose={() => setFixing(null)} onSave={async (cost, fees) => {
+      if (await save({ ...data, sales: data.sales.map(item => item.id === fixing.id ? { ...item, cost, fees, estimated: undefined } : item) },
+        'Custo da venda atualizado.')) setFixing(null);
+    }} />}
     <div className="dashboard-grid dashboard-overview">
       <section className="panel"><h2>Evolução financeira</h2>
         {sales.length ? <SalesChart series={series} /> : <p className="empty">Nenhuma venda no período selecionado.</p>}
@@ -252,4 +278,23 @@ function AttentionPanel({ items, onOpen }: { items: AttentionItem[]; onOpen: (ta
     {items.length > attentionPreview && <Button size="small" onClick={() => setExpanded(!expanded)}>
       {expanded ? 'Mostrar menos' : `Ver todas (${items.length})`}</Button>}
   </section>;
+}
+
+function SaleCostDialog({ sale, busy, onSave, onClose }: {
+  sale: Sale; busy: boolean; onSave: (cost: number, fees: number) => Promise<void>; onClose: () => void;
+}) {
+  const [cost, setCost] = useState(sale.cost ? String(sale.cost) : '');
+  const [fees, setFees] = useState(String(sale.fees));
+  const profit = sale.revenue - (Number(cost) || 0) - (Number(fees) || 0);
+  return <CatalogDialog title={`Custo da venda · ${sale.name}`} onClose={onClose}>
+    <form className="order-form" onSubmit={submitData(() => onSave(Math.round(Number(cost) * 100) / 100, Math.round(Number(fees) * 100) / 100))}>
+      <p>{displayDate(sale.date)} · {sale.units} un. · {money(sale.revenue)}</p>
+      <div className="fields">
+        <Numeric label="Custo total (R$)" name="cost" value={cost} step={0.01} onChange={event => setCost(event.target.value)} />
+        <Numeric label="Taxas totais (R$)" name="fees" value={fees} step={0.01} onChange={event => setFees(event.target.value)} />
+      </div>
+      <p className={profit < 0 ? 'order-profit-loss' : 'order-profit-gain'}>Lucro desta venda <strong>{money(profit)}</strong></p>
+      <Submit busy={busy}>Salvar custo</Submit>
+    </form>
+  </CatalogDialog>;
 }

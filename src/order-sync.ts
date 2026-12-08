@@ -2,6 +2,7 @@ import { quoteRate } from './catalog-review';
 import type { Data, Order, Sale } from './data';
 import { addCustomerNames } from './customers';
 import { calculateOrderProfit, savedOrderProfit } from './order-profit';
+import { evaluateRevenue } from './pricing';
 import { itemOrder } from './orders';
 import { failureNeeds, orderConsumption, orderFailures, orderStockNeeds, productNeeds, saleSupplyNeeds } from './supplies';
 
@@ -13,19 +14,27 @@ const cents = (value: number) => Math.round(value * 100) / 100;
  * The filament lost in failed prints adds to the cost.
  */
 export function estimateOrderSale(order: Order, data: Data): { cost: number; fees: number; estimated: boolean } {
-  const estimate = estimatePieces(order, data);
+  const { rate: _rate, ...estimate } = estimatePieces(order, data);
   const lost = orderFailures(order).cost;
   return lost ? { ...estimate, cost: estimate.cost + lost } : estimate;
 }
 
-function estimatePieces(order: Order, data: Data): { cost: number; fees: number; estimated: boolean } {
+type Estimate = { cost: number; fees: number; estimated: boolean; rate?: { fee: number; fixed: number } };
+
+/**
+ * Pieces sold together pay the channel once: their costs add up and the fees of the first piece's channel
+ * apply to the whole total, so a fixed fee is charged once per order, as in the proposal.
+ */
+function estimatePieces(order: Order, data: Data): Estimate {
   if (order.items?.length) {
-    return order.items.map(item => estimatePieces(itemOrder(order, item), data))
-      .reduce((total, part) => ({ cost: total.cost + part.cost, fees: total.fees + part.fees, estimated: true }),
-        { cost: 0, fees: 0, estimated: true });
+    const parts = order.items.map(item => estimatePieces(itemOrder(order, item), data));
+    const cost = parts.reduce((total, part) => total + part.cost, 0);
+    const rate = parts.find(part => part.rate)?.rate;
+    const fees = rate ? evaluateRevenue(order.total, cost, rate, 0).fees : parts.reduce((total, part) => total + part.fees, 0);
+    return { cost, fees, estimated: parts.some(part => part.estimated), ...(rate ? { rate } : {}) };
   }
   const saved = savedOrderProfit(order, data.settings.minimumMargin);
-  if (saved) return { cost: saved.cost, fees: saved.fees, estimated: false };
+  if (saved) return { cost: saved.cost, fees: saved.fees, estimated: false, rate: order.profitReview!.rate };
 
   const product = order.productId ? data.products.find(item => item.id === order.productId) : undefined;
   const plan = order.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined);
@@ -42,7 +51,7 @@ function estimatePieces(order: Order, data: Data): { cost: number; fees: number;
           materials: plan.inputs.materials.map(material => ({ ...material, grams: material.grams * scale, purge: material.purge * scale }))
         }
       }, data.settings.minimumMargin);
-      return { cost: result.cost, fees: result.fees, estimated: true };
+      return { cost: result.cost, fees: result.fees, estimated: true, rate };
     }
   } catch {
     // Fall back to the catalog price below.

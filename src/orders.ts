@@ -102,13 +102,14 @@ export function removePayment(order: Order, paymentId: string, updatedAt: string
 export function orderItems(order: Order): OrderItem[] {
   if (order.items?.length) return order.items;
   return [{ id: order.id, productId: order.productId, name: order.name, units: order.units, total: order.total,
-    productionPlan: order.productionPlan, ...(order.readyUnits ? { readyUnits: order.readyUnits } : {}) }];
+    productionPlan: order.productionPlan, ...(order.readyUnits ? { readyUnits: order.readyUnits } : {}),
+    ...(order.profitReview ? { profitReview: order.profitReview } : {}) }];
 }
 
 /** The order as if it had only this piece, so per-piece rules (time, supplies, cost) can run on it. */
 export function itemOrder(order: Order, item: OrderItem): Order {
   if (!order.items?.length) return order;
-  return { ...order, ...item, id: order.id, items: undefined, profitReview: undefined, failures: undefined, readyUnits: item.readyUnits,
+  return { ...order, ...item, id: order.id, items: undefined, profitReview: item.profitReview, failures: undefined, readyUnits: item.readyUnits,
     productId: item.productId, productionPlan: item.productionPlan };
 }
 
@@ -142,7 +143,7 @@ export function withItems(order: Order, items: OrderItem[]): Order {
   if (items.length === 1) {
     const [item] = items;
     return { ...order, items: undefined, productId: item.productId, name: item.name, units: item.units, total: item.total,
-      productionPlan: item.productionPlan, readyUnits: item.readyUnits };
+      productionPlan: item.productionPlan, readyUnits: item.readyUnits, profitReview: item.profitReview };
   }
   const total = items.reduce((acc, item) => acc + Math.round(item.total * 100), 0) / 100;
   return { ...order, items, productId: undefined, productionPlan: undefined, profitReview: undefined, readyUnits: undefined,

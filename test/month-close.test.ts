@@ -53,3 +53,12 @@ test('relatório de filamento do mês separa o que virou peça do que foi perdid
   assert.equal(report.rows.length, 1);
   assert.deepEqual({ used: report.used, lost: report.lost, cost: report.cost, lostCost: report.lostCost }, { used: 200, lost: 50, cost: 25, lostCost: 5 });
 });
+
+test('fechamento conta vendas com custo estimado ou sem custo como pendentes', async () => {
+  const { monthClose, costPending } = await import('../src/month-close.ts');
+  const sale = (id: string, cost: number, estimated?: boolean) =>
+    ({ id, productId: 'p', name: 'Vaso', units: 1, date: '2026-12-02', revenue: 50, cost, fees: 0, ...(estimated ? { estimated } : {}) });
+  const sales = [sale('a', 20), sale('b', 0), sale('c', 15, true), { ...sale('d', 0), revenue: 0 }];
+  assert.deepEqual(sales.map(costPending), [false, true, true, false]);
+  assert.equal(monthClose({ sales, orders: [], expenses: [] }, '2026-12').pending, 2);
+});

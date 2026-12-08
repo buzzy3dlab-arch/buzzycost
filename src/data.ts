@@ -70,7 +70,9 @@ const orderPayment = z.object({
   note: z.optional(text)
 });
 const orderItem = z.object({ id: text, productId: z.optional(text), name: text, units, total: amount,
-  productionPlan: z.optional(productionPlan), readyUnits: z.optional(units) });
+  productionPlan: z.optional(productionPlan), readyUnits: z.optional(units),
+  /** The real weight, time and costs of this piece, checked after printing. */
+  profitReview: z.optional(orderProfitReview) });
 /** Catalog pieces printed ahead to keep ready for sale. */
 const stockRun = z.object({ id: text, productId: text, name: text, units, date, filamentId: z.optional(text) });
 /** A print that went wrong: the filament lost comes out of the rolls and its cost is charged to the order. */

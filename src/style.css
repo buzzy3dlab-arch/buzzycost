@@ -241,6 +241,10 @@ body {
 .order-profit-summary { border: 1px solid var(--line); border-radius: .55rem; padding: .2rem .65rem .55rem; }
 .order-profit-summary dl { margin: 0 0 .45rem; }
 .order-profit-summary dt { color: inherit; }
+.order-profit-whole { margin-bottom: .8rem; }
+.order-profit-whole p { margin: 0; font-size: .83rem; color: var(--muted); }
+.order-profit-whole + label { display: grid; margin-bottom: .9rem; }
+.order-profit-whole p.order-profit-notice { color: var(--accent-text); margin-top: .35rem; }
 .order-profit-gain { color: #b9d8c5; }
 .order-profit-loss { color: #ffb6a9; }
 .order-profit-notice { color: var(--accent-text); font-size: .83rem; }
@@ -416,6 +420,10 @@ body {
 .pricing-options { grid-area: options; }
 .pricing-options > summary { cursor: pointer; font-weight: 650; }
 .pricing-options[open] > summary { margin-bottom: .85rem; }
+.options-in-use { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; font-weight: 500; }
+.options-in-use > span { border: 1px solid var(--accent-line); background: var(--accent-panel); color: var(--accent-text); border-radius: 999px; padding: .1rem .5rem; font-size: .78rem; }
+.pricing-options[open] .options-in-use { display: none; }
+.quote-options > summary small { color: var(--muted); font-weight: 500; }
 .quote-actions { display: grid; gap: .6rem; padding: .75rem 0; border-block: 1px solid var(--line); }
 .quote-actions button { min-height: 44px; }
 .quote-total strong { color: #f5f5f5; }
@@ -906,7 +914,7 @@ button.danger:hover { background: #3a2521; }
 .failure-roll { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: .2rem .6rem; }
 .failure-roll .roll-swatch { margin-bottom: .7rem; }
 .failure-roll small { grid-column: 2; color: var(--muted); }
-.order-failures { justify-self: start; color: var(--accent-text); font-size: .85rem; }
+.order-failures, .order-missing-time { justify-self: start; color: var(--accent-text); font-size: .85rem; }
 /* Peças prontas */
 .catalog-ready { justify-self: start; padding: .05rem .4rem; border-radius: .3rem; background: var(--accent-panel); color: var(--accent-text); }
 .ready-count { margin: 0 0 .75rem; font-size: 1.05rem; }
@@ -936,3 +944,7 @@ button.danger:hover { background: #3a2521; }
 .month-filament li > span:nth-child(2) { display: grid; min-width: 0; }
 .month-filament li small { color: var(--muted); font-size: .76rem; }
 .failure-roll .roll-swatch { width: 1.6rem; height: 1.6rem; }
+.basket-note { display: block; margin-top: .35rem; color: var(--muted); font-size: .78rem; }
+.month-pending { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .8rem; margin: .2rem 0 1rem;
+  padding: .6rem .75rem; border: 1px solid var(--accent-line); border-radius: .55rem; background: var(--accent-panel); }
+.month-pending p { margin: 0; flex: 1 1 16rem; font-size: .88rem; }

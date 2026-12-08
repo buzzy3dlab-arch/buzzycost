@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertOctagon, CalendarDays, Check, ClipboardList, Link2, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
+import { AlertOctagon, CalendarDays, Check, ClipboardList, Clock, Link2, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
 import { orderSupplyShortage, supplyShortages } from '../attention';
 import { proposalNumber } from '../proposals';
 import type { Focus, Links } from './links';
@@ -32,7 +32,7 @@ const cardsPerStage = 12;
 
 export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, focus, links }: {
   data: Data; busy: boolean; save: Save; readPhotos: ReadCatalogPhotos; onNew: () => void; onEdit: (order: Order) => void;
-  onProfit: (id: string) => void; focus: Focus; links: Links;
+  onProfit: (id: string, piece?: number) => void; focus: Focus; links: Links;
 }) {
   const [highlight, setHighlight] = useState<string | null>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -156,6 +156,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
         com a capacidade atual. Ajuste as horas por dia em Configurações ou renegocie o prazo.</p>}
       {queue.unknown > 0 && <p>{queue.unknown === 1 ? '1 encomenda está' : `${queue.unknown} encomendas estão`} sem tempo de impressão.
         Use Conferir lucro para informar.</p>}
+      {queue.partial > 0 && <p className="order-profit-notice">{queue.partial === 1 ? '1 encomenda tem' : `${queue.partial} encomendas têm`} peça
+        sem tempo de impressão: a previsão não conta essa peça e fica a confirmar.</p>}
       {(groups.printing.length > 0 || nextPrints.length > 0) && <div className="next-prints">
         {groups.printing.length > 0 && <p className="next-prints-now"><Play aria-hidden="true" />
           Imprimindo agora: <strong>{groups.printing.map(order => order.name).join(', ')}</strong></p>}
@@ -168,11 +170,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
               <button type="button" className="link-button next-print-name" onClick={() => links.openOrder(order.id)}>
                 <strong>{order.name}</strong></button>
               {order.notes && <small className="next-print-notes">{order.notes}</small>}
-              <small>{order.units} un.{entry?.minutes ? ` · ${formatMinutes(entry.minutes)}` : ' · sem tempo'}
+              <small>{order.units} un.{entry?.minutes ? ` · ${formatMinutes(entry.minutes)}${entry.missing.length ? ' + peça sem tempo' : ''}` : ' · sem tempo'}
                 {order.dueDate ? ` · prazo ${displayDate(order.dueDate)}` : ''}{order.customer ? ` · ${order.customer}` : ''}</small>
               <span className="next-print-tags">
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
                 {entry?.late && <Tag>Risco de atraso</Tag>}
+                {entry?.missing.length ? <Tag>Prazo a confirmar</Tag> : null}
                 {shortages.has(order.id) && <Tag>Faltam insumos</Tag>}
               </span>
               <Button size="small" variant="primary" disabled={busy} onClick={() => changeStatus(order.id, 'printing')}>
@@ -283,8 +286,11 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
                 {proposal && <button type="button" className="link-button" onClick={() => links.openProposal(proposal.id)}>
                   <FileText aria-hidden="true" />{proposalNumber(proposal)}</button>}
               </div>}
-              {forecast?.finishOn && <p className="order-forecast">Previsão {displayDate(forecast.finishOn)}
-                {forecast.late && <Tag>Risco de atraso</Tag>}</p>}
+              {forecast?.finishOn && <p className="order-forecast">{forecast.missing.length ? 'Previsão a partir de' : 'Previsão'} {displayDate(forecast.finishOn)}
+                {forecast.late && <Tag>Risco de atraso</Tag>}{forecast.missing.length > 0 && <Tag>Prazo a confirmar</Tag>}</p>}
+              {forecast && forecast.missing.length > 0 && <button type="button" className="link-button order-missing-time"
+                onClick={() => onProfit(order.id, forecast.missing[0])}>
+                <Clock aria-hidden="true" />Informar o tempo de {forecast.missing.map(index => order.items?.[index]?.name).join(', ')}</button>}
               {order.status !== 'delivered' && <div className="order-checklist" role="group" aria-label={`Checklist de ${order.name}`}>
                 <small>Checklist {checklistDone(order)}/{checklistSteps.length}</small>
                 {checklistSteps.map(step => <button key={step.id} type="button" className="chip" aria-pressed={Boolean(order.checklist?.[step.id])}
@@ -311,11 +317,11 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
               {profit ? <p className={profit.profit - failures.cost < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
                 Lucro estimado <strong>{money(profit.profit - failures.cost)}</strong>
               </p> : estimate ? <p className={order.total - estimate.cost - estimate.fees < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
-                Lucro estimado pelas cotações <strong>{money(order.total - estimate.cost - estimate.fees)}</strong>
+                {estimate.estimated ? 'Lucro estimado pelas cotações' : 'Lucro conferido'} <strong>{money(order.total - estimate.cost - estimate.fees)}</strong>
               </p> : order.profitReview && <p className="order-profit-notice">Revise a conferência do lote.</p>}
-              {!order.items && <Button size="small" className="order-profit-button" disabled={busy} onClick={() => onProfit(order.id)}>
+              <Button size="small" className="order-profit-button" disabled={busy} onClick={() => onProfit(order.id)}>
                 Conferir lucro
-              </Button>}
+              </Button>
             </article>;
           })}
           {orders.length < groups[id].length && <Button size="small" onClick={() => {

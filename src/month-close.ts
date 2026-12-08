@@ -1,4 +1,4 @@
-import type { Data, Expense, Supply } from './data';
+import type { Data, Expense, Sale, Supply } from './data';
 import { orderPayment } from './orders';
 import { latestSupplyPurchase, supplyPurchaseUnitCost } from './supplies';
 
@@ -19,6 +19,9 @@ export function monthExpenses(expenses: readonly Expense[], month: string) {
     : expense.date >= start && expense.date <= end);
 }
 
+/** A sale whose cost was estimated from the quote or never informed: its profit is not reliable yet. */
+export const costPending = (sale: Pick<Sale, 'estimated' | 'cost' | 'revenue'>) => Boolean(sale.estimated) || (sale.cost <= 0 && sale.revenue > 0);
+
 /** The month in numbers: what was sold, what came in, what went out and what was left. */
 export function monthClose(data: Pick<Data, 'sales' | 'orders' | 'expenses'>, month: string) {
   const { start, end } = monthBounds(month);
@@ -36,7 +39,7 @@ export function monthClose(data: Pick<Data, 'sales' | 'orders' | 'expenses'>, mo
   const spent = expenses.reduce((total, expense) => total + cents(expense.amount), 0);
   const receivable = data.orders.reduce((total, order) => total + cents(orderPayment(order).balance), 0);
   return {
-    sales: sales.length, revenue: revenue / 100, salesProfit: salesProfit / 100,
+    sales: sales.length, revenue: revenue / 100, salesProfit: salesProfit / 100, pending: sales.filter(costPending).length,
     received: (payments + untracked) / 100, expenses, spent: spent / 100,
     profit: (salesProfit - spent) / 100, receivable: receivable / 100
   };

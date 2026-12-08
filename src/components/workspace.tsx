@@ -158,12 +158,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const [orderEditor, setOrderEditor] = useState<{ order?: Order; product?: Product; items?: OrderItem[]; customer?: string; notes?: string } | null>(null);
   const [focus, setFocus] = useState<Record<'order' | 'customer' | 'product', Focus>>({ order: null, customer: null, product: null });
-  const [profitOrderId, setProfitOrderId] = useState<string | null>(null);
+  const [profitTarget, setProfitTarget] = useState<{ id: string; piece?: number } | null>(null);
   const [proposalSeed, setProposalSeed] = useState<ProposalSeed | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
   const [photoRevision, setPhotoRevision] = useState(0);
   const data = model.data!;
-  const profitOrder = data.orders.find(order => order.id === profitOrderId);
+  const profitOrder = data.orders.find(order => order.id === profitTarget?.id);
   const proposal = data.proposals.find(item => item.id === proposalId);
   const userId = model.userId;
   const attention = useMemo(() => attentionItems(data, today()), [data]);
@@ -303,7 +303,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             createOrder={product => setOrderEditor({ product })} createProposal={setProposalSeed} />
         </div>}
         {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos} focus={focus.order} links={links}
-          onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} onProfit={setProfitOrderId} />}
+          onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} onProfit={(id, piece) => setProfitTarget({ id, piece })} />}
         {page === 'proposals' && <Proposals proposals={data.proposals}
           onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
         {page === 'supplies' && <Supplies {...context} reload={reload} />}
@@ -319,7 +319,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             if (orderEditor.items && basket.items.length) setBasket(emptyBasket(basket.customer));
             if (page !== 'orders') links.openOrder(id);
           }} reload={reload} />}
-        {profitOrder && <OrderProfitDialog key={profitOrder.id} {...context} order={profitOrder} onClose={() => setProfitOrderId(null)}
+        {profitOrder && <OrderProfitDialog key={profitOrder.id} {...context} order={profitOrder} piece={profitTarget?.piece}
+          onClose={() => setProfitTarget(null)}
           reload={reload} />}
         {proposalSeed && <ProposalEditor {...context} seed={proposalSeed} reload={reload} onClose={() => setProposalSeed(null)}
           onSaved={id => {

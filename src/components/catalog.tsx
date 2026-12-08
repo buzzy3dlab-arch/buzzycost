@@ -11,7 +11,7 @@ import { orderItems } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopySafety } from '../pricing';
 import { proposalSeed, type ProposalSeed } from '../proposals';
-import { filamentPriceRises, readyStocks, totalSupplyCost } from '../supplies';
+import { costRises, readyStocks, totalSupplyCost } from '../supplies';
 import { ReadyStockDialog } from './ready-stock';
 import type { Save } from '../use-workspace';
 import type { Focus } from './links';
@@ -32,7 +32,7 @@ const reviewFilters = [
   { id: 'margin', name: 'Abaixo da margem' },
   { id: 'fees', name: 'Taxas a confirmar' },
   { id: 'incomplete', name: 'Dados incompletos' },
-  { id: 'filament', name: 'Filamento mais caro' }
+  { id: 'cost', name: 'Custo subiu' }
 ];
 
 export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active, reload,
@@ -62,16 +62,17 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
   const matches = useMemo(() => indexed.filter(({ product, key }) =>
     key.includes(search) && (!activeChannel || activeChannel === product.channel))
     .map(({ product }) => product), [indexed, search, activeChannel]);
-  const reviews = useMemo(() => {
-    if (!reviewFilter || reviewFilter === 'filament') return new Map<string, Review>();
-    return new Map(matches.map(product => [product.id, reviewCatalogPrice(product, data, reviewPrices && useDefaults)]));
-  }, [matches, data, reviewPrices, useDefaults, reviewFilter]);
   const rises = useMemo(() => new Map(data.products.flatMap(product => {
-    const found = filamentPriceRises(product, data.supplies);
+    const found = costRises(product, data.supplies);
     return found.length ? [[product.id, found]] : [];
   })), [data.products, data.supplies]);
+  const reviews = useMemo(() => {
+    if (!reviewFilter) return new Map<string, Review>();
+    return new Map(matches.filter(product => reviewFilter !== 'cost' || rises.has(product.id))
+      .map(product => [product.id, reviewCatalogPrice(product, data, reviewPrices && useDefaults)]));
+  }, [matches, data, reviewPrices, useDefaults, reviewFilter, rises]);
   const products = useMemo(() => matches.filter(product => {
-    if (reviewFilter === 'filament') return rises.has(product.id);
+    if (reviewFilter === 'cost') return rises.has(product.id);
     const review = reviews.get(product.id);
     if (reviewFilter === 'incomplete') return review?.kind === 'blocked';
     if (reviewFilter === 'margin') return review?.kind === 'ready' && !review.savedSale.meetsMargin;
@@ -164,10 +165,10 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
         <Select label="Revisão de preço" value={reviewFilter} options={reviewFilters}
           onChange={event => setReviewFilter(event.target.value)} />
       </div>
-      {rises.size > 0 && reviewFilter !== 'filament' && <div className="catalog-rise" role="status">
-        <p><strong>{rises.size === 1 ? '1 peça' : `${rises.size} peças`}</strong> com filamento mais caro desde a cotação.
+      {rises.size > 0 && reviewFilter !== 'cost' && <div className="catalog-rise" role="status">
+        <p><strong>{rises.size === 1 ? '1 peça' : `${rises.size} peças`}</strong> com filamento ou insumo mais caro desde a cotação.
           O lucro delas pode ter caído.</p>
-        <Button size="small" onClick={() => setReviewFilter('filament')}>Ver peças</Button>
+        <Button size="small" onClick={() => setReviewFilter('cost')}>Ver peças</Button>
       </div>}
       {reviewPrices && <div className="catalog-review-options">
         <div className="panel-head"><strong>Revisão de preços</strong>
@@ -203,12 +204,15 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
               </>}
               {review?.kind === 'blocked' && <small>{review.reason}</small>}
               {reviewFilter === 'fees' && <small>Taxas a confirmar</small>}
-              {rises.get(product.id)?.map(({ roll, from, to }) => <small key={roll.id} className="catalog-review-warning">
-                {roll.name} subiu: {money(from)} → {money(to)}/kg</small>)}
+              {rises.get(product.id)?.map(({ id, name, from, to, unit }) => <small key={id} className="catalog-review-warning">
+                {name} subiu: {money(from)} → {money(to)}/{unit}</small>)}
+              {rises.has(product.id) && review?.kind === 'ready' && <small className="catalog-cost">
+                Custo de reposição por peça <span>{money(review.result.cost / product.units)}</span>
+                {review.savedSale.revenue > 0 && <> · margem hoje {decimal(review.savedSale.margin)}%</>}</small>}
             </div>,
             <div className="catalog-actions">
               <Button size="small" onClick={() => recalculate(review?.kind === 'ready' ? { ...product, inputs: review.inputs } : product)}>
-                <Calculator aria-hidden="true" /> Recalcular
+                <Calculator aria-hidden="true" /> {rises.has(product.id) ? 'Revisar preço' : 'Recalcular'}
               </Button>
               <Button className="catalog-more" aria-haspopup="dialog" aria-label={`Mais ações de ${product.name}`} title="Mais ações"
                 onClick={event => openMenu(event, { type: 'product', product })}>
@@ -317,13 +321,16 @@ function ProductDetails({ product, review, supplies }: { product: Product; revie
   const hourly = profitPerPrintHour(current?.savedSale.profit ?? savedProfit, (product.inputs?.minutes ?? 0) / 60);
   const filament = product.inputs?.filament;
   const difference = current && Math.round((current.result.unitSale - product.price) * 100) / 100;
+  const replacement = current && Math.round((current.result.cost - product.cost) * 100) / 100;
   return <details className="quote-options catalog-details">
     <summary>Detalhes da cotação</summary>
     {product.description && <p>{product.description}</p>}
     <dl>
       <div><dt>Canal</dt><dd>{product.channel}</dd></div>
       <div><dt>Quantidade</dt><dd>{product.units} un.</dd></div>
-      <div><dt>Custo de produção do lote</dt><dd>{money(product.cost)}</dd></div>
+      <div><dt>{replacement ? 'Custo salvo do lote' : 'Custo de produção do lote'}</dt><dd>{money(product.cost)}</dd></div>
+      {replacement && <div><dt>Custo de reposição do lote</dt><dd>{money(current.result.cost)}
+        {' '}({replacement > 0 ? '+' : ''}{money(replacement)})</dd></div>}
       {product.inputs?.supplies?.length ? <div><dt>Insumos do lote</dt>
         <dd>{money(totalSupplyCost(product.inputs.supplies, product.units))}</dd></div> : null}
       <div><dt>Data da cotação</dt><dd>{displayDate(product.date)}</dd></div>
@@ -333,7 +340,7 @@ function ProductDetails({ product, review, supplies }: { product: Product; revie
       {hourly !== null && <div><dt>Lucro por hora de impressão</dt><dd>{money(hourly)}/h</dd></div>}
       {current && <>
         <div><dt>Diferença para o preço ideal</dt><dd>{difference ? `${difference > 0 ? '+' : ''}${money(difference)}` : 'Mesmo preço'}</dd></div>
-        {current.savedSale.revenue > 0 && <div><dt>Margem no preço salvo</dt><dd>{decimal(current.savedSale.margin)}%</dd></div>}
+        {current.savedSale.revenue > 0 && <div><dt>{replacement ? 'Margem no preço atual, com a reposição' : 'Margem no preço salvo'}</dt><dd>{decimal(current.savedSale.margin)}%</dd></div>}
         {!current.savedSale.meetsMargin && <div><dt>Margem mínima</dt><dd>{decimal(current.result.minimumMargin)}%</dd></div>}
       </>}
     </dl>

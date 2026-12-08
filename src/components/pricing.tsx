@@ -134,6 +134,31 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     setFields(current => ({ ...current, [name]: value }));
   }
 
+  /** What the hidden options are adding to this quote, so a collapsed "Mais opções" still shows it. */
+  function optionsInUse() {
+    const value = (name: string) => Number(fields[name] ?? defaults[name] ?? 0) || 0;
+    const costs = [
+      laborRate > 0 && value('laborMinutes') > 0 && `Trabalho ${decimal(value('laborMinutes'))} min`,
+      value('labor') > 0 && `Mão de obra ${money(value('labor'))}`,
+      value('packaging') > 0 && `Embalagem ${money(value('packaging'))}/un.`,
+      value('finishing') > 0 && `Acabamento ${money(value('finishing'))}/un.`,
+      value('extras') > 0 && `Outros ${money(value('extras'))}`,
+      value('waste') > 0 && `Reserva ${decimal(value('waste'))}%`
+    ].filter(item => typeof item === 'string');
+    const margin = [
+      `${fields.mode === 'markup' ? 'Markup' : 'Margem'} ${decimal(value('target'))}%`,
+      value('discount') > 0 && `Desconto ${decimal(value('discount'))}%`,
+      value('purge-0') > 0 && `Purga ${decimal(value('purge-0'))} g`
+    ].filter(item => typeof item === 'string');
+    const other = [
+      printer && printerOptions.length > 1 && printer.id !== defaultPrinter?.id && printer.name,
+      activeChannel === 'nuvemshop' && shopPayment === 'card' && value('installment') > 0 && `Parcelamento ${decimal(value('installment'))}%`,
+      activeChannel === 'nuvemshop' && shopPayment === 'external' && 'Pagamento externo'
+    ].filter(item => typeof item === 'string');
+    return { costs, margin, all: [...other, ...costs, ...margin] };
+  }
+  const inUse = optionsInUse();
+
   function bind(name: string) {
     return { name, value: fields[name] ?? defaults[name] ?? '0', onChange: updateField };
   }
@@ -466,7 +491,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 : 'Os valores aparecem assim que o peso, o tempo e o canal estiverem preenchidos.'}</p></>}
         </section>
         <details className="panel pricing-options">
-          <summary>Mais opções</summary>
+          <summary>Mais opções
+            <span className="options-in-use">{inUse.all.map(item => <span key={item}>{item}</span>)}</span>
+          </summary>
           {printer && printerOptions.length > 1 &&
             <Select label="Impressora" {...bind('printer')} options={printerOptions} />}
           <p>Informe o peso do fatiador com suportes e purga. Escolhendo um rolo cadastrado em Insumos, o valor por kg vem da última compra dele.</p>
@@ -475,7 +502,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             externalFixed={fields['external-fixed']} externalConfirmed={externalConfirmed} onInput={updateField}
             onExternalConfirmed={setExternalConfirmed} onMethod={setShopPayment} onProfile={setShopProfile} />}
           <details className="quote-options">
-            <summary>Mão de obra, embalagem e outros custos</summary>
+            <summary>Mão de obra, embalagem e outros custos{inUse.costs.length > 0 && <small> · {inUse.costs.join(' · ')}</small>}</summary>
             <div className="fields">
               {laborRate > 0 && <Numeric label={`Trabalho manual do lote (min) · ${money(laborRate)}/h`}
                 {...bind('laborMinutes')} step={1} max={60_000_000} required={false} />}
@@ -488,7 +515,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             {laborRate === 0 && <p>Defina o valor da sua hora em Configurações para calcular a mão de obra pelo tempo de trabalho.</p>}
           </details>
           <details className="quote-options">
-            <summary>Margem, desconto e purga</summary>
+            <summary>Margem, desconto e purga <small> · {inUse.margin.join(' · ')}</small></summary>
             <div className="fields">
               <Select label="Método" {...bind('mode')} options={[{ id: 'margin', name: 'Margem sobre a venda' }, { id: 'markup', name: 'Markup sobre o custo' }]} />
               <Numeric label="Meta (%)" {...bind('target')} max={10000} step={0.01} />

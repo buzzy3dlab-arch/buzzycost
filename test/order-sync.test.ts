@@ -165,8 +165,8 @@ test('prevê a conclusão das encomendas pela capacidade diária das impressoras
   ] };
   const queue = printQueue(data, day);
   // Each order takes 4 h; with 2 h a day the first ends on the 6th and the second on the 8th.
-  assert.deepEqual(queue.entries.get('a'), { minutes: 240, finishOn: '2026-12-06', late: true });
-  assert.deepEqual(queue.entries.get('b'), { minutes: 240, finishOn: '2026-12-08', late: true });
+  assert.deepEqual(queue.entries.get('a'), { minutes: 240, finishOn: '2026-12-06', late: true, missing: [] });
+  assert.deepEqual(queue.entries.get('b'), { minutes: 240, finishOn: '2026-12-08', late: true, missing: [] });
   assert.equal(queue.entries.get('c')?.minutes, null);
   assert.equal(queue.unknown, 1);
   assert.equal(queue.late, 2);

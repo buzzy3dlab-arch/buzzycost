@@ -257,3 +257,66 @@ test('peças prontas: produzir para estoque desconta agora; venda e encomenda us
   const undone = syncOrders(sold, { ...sold, stockRuns: [] }, day).data;
   assert.equal(supplyStock(undone.supplies[0]).quantity, 980);
 });
+
+test('pedido com várias peças paga a tarifa fixa do canal uma vez, no orçamento e na venda', async () => {
+  const { estimateOrderSale } = await import('../src/order-sync.ts');
+  const { seedOrderItems } = await import('../src/basket.ts');
+  const loja = { id: 'loja', name: 'Loja', fee: 10, fixed: 2, confirmed: true };
+  const data: Data = { ...initial(), channels: [...initial().channels, loja] };
+  const plan = (channelId: string) => ({ units: 1, inputs: { ...inputs(60, 50), channelId } });
+  const seeds = [
+    { name: 'Chaveiro', units: 1, unitPrice: 30, productionPlan: plan('direct'), pricing: { ...pricing, rate: { fee: 0, fixed: 0, confirmed: true } } },
+    { name: 'Vaso', units: 1, unitPrice: 70, productionPlan: plan('custom:loja'), pricing: { ...pricing, rate: { fee: 10, fixed: 2, confirmed: true } } }];
+  // O orçamento usa o canal da última peça calculada para o pedido inteiro.
+  const combined = combineSeeds(seeds);
+  assert.deepEqual(combined.pricing.rate, { fee: 10, fixed: 2, confirmed: true });
+  assert.deepEqual(combined.items?.map(item => item.productionPlan?.inputs.channelId), ['custom:loja', 'custom:loja']);
+  // A encomenda e a venda cobram 10% do total + R$ 2 uma vez, e não R$ 2 por peça.
+  const order: Order = withItems({ id: 'o', name: 'x', units: 1, total: 100, status: 'delivered', updatedAt: at, payments: [] },
+    seedOrderItems(seeds));
+  assert.equal(estimateOrderSale(order, data).fees, 12);
+});
+
+test('conferência por peça: cada peça guarda a sua e o pedido soma custos com a tarifa fixa uma vez', async () => {
+  const { estimateOrderSale } = await import('../src/order-sync.ts');
+  const { calculateOrderProfit } = await import('../src/order-profit.ts');
+  const { itemOrder } = await import('../src/orders.ts');
+  const printer = initial().printers[0];
+  const rate = { name: 'Loja', fee: 10, fixed: 2, confirmed: true };
+  const review = (units: number, minutes: number, grams: number) =>
+    ({ units, printer, energy: 1, rate, inputs: { ...inputs(minutes, grams), channelId: 'custom:loja' } });
+  const plan = { units: 1, inputs: inputs(60, 50) };
+  const order: Order = withItems({ id: 'o', name: 'x', units: 1, total: 1, status: 'delivered', updatedAt: at, payments: [] }, [
+    { id: 'a', name: 'Chaveiro', units: 2, total: 40, productionPlan: plan, profitReview: review(2, 100, 30) },
+    { id: 'b', name: 'Vaso', units: 1, total: 60, productionPlan: plan }]);
+  assert.equal(parseData(JSON.parse(JSON.stringify({ ...initial(), orders: [order] }))).orders[0].items?.[0].profitReview?.units, 2);
+  // A peça conferida usa o próprio tempo; a outra ainda usa a cotação.
+  assert.equal(orderPrintMinutes(itemOrder(order, order.items![0]), initial()), 100);
+  assert.equal(estimateOrderSale(order, initial()).estimated, true);
+
+  const checked = { ...order, items: order.items!.map(item => item.id === 'b' ? { ...item, profitReview: review(1, 90, 80) } : item) };
+  const sale = estimateOrderSale(checked, initial());
+  const costs = checked.items.map(item => calculateOrderProfit(item, item.profitReview!).cost);
+  assert.equal(sale.estimated, false);
+  assert.equal(sale.fees, 12);
+  assert.equal(Math.round(sale.cost * 100), Math.round((costs[0] + costs[1]) * 100));
+  // Mudar a quantidade da peça pede nova conferência.
+  assert.equal(estimateOrderSale({ ...checked, items: checked.items.map(item => item.id === 'a' ? { ...item, units: 3 } : item) },
+    initial()).estimated, true);
+});
+
+test('fila marca prazo a confirmar quando uma peça do pedido não tem tempo', async () => {
+  const { printQueue, piecesWithoutTime } = await import('../src/print-queue.ts');
+  const order = withItems({ id: 'o', name: 'x', units: 1, total: 0, status: 'queued', updatedAt: at, payments: [] }, [
+    { id: 'a', name: 'Chaveiro', units: 2, total: 20, productionPlan: { units: 1, inputs: inputs(60, 10) } },
+    { id: 'b', name: 'Vaso sob medida', units: 1, total: 50 },
+    { id: 'c', name: 'Pronta', units: 1, total: 10, readyUnits: 1 }]);
+  const data: Data = { ...initial(), orders: [order] };
+  assert.deepEqual(piecesWithoutTime(order, data), [1]);
+  const queue = printQueue(data, '2026-12-07');
+  assert.equal(queue.totalMinutes, 120);
+  assert.equal(queue.partial, 1);
+  assert.deepEqual(queue.entries.get('o')?.missing, [1]);
+  const timed = { ...order, items: order.items!.map(item => item.id === 'b' ? { ...item, productionPlan: { units: 1, inputs: inputs(30, 5) } } : item) };
+  assert.equal(printQueue({ ...data, orders: [timed] }, '2026-12-07').partial, 0);
+});

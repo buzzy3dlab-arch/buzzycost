@@ -27,6 +27,7 @@ export function BasketPieces({ basket, busy, onBasket, customer, current, childr
     </li>)}
     {current && <li className="basket-current"><span>+ esta cotação{current.name ? `: ${current.name}` : ''}</span>
       <small>{money(current.revenue)}</small></li>}</ol>
+    <small className="basket-note">O canal e o pagamento escolhidos acima valem para o orçamento inteiro; a tarifa fixa entra uma vez.</small>
     {!current && children}
   </div>;
 }

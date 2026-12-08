@@ -135,3 +135,17 @@ test('reserva o filamento da fila e prevê quando o rolo acaba no ritmo atual', 
   assert.deepEqual(supplyRunningOut([branco], day, new Map()), []);
   assert.equal(supplyForecast({ ...branco, consumptions: [] }, day), null);
 });
+
+test('insumo mais caro também conta como custo maior e entra no custo de reposição', async () => {
+  const { costRises, withCurrentCosts } = await import('../src/supplies.ts');
+  const argola = { id: 'argola', name: 'Argola', purchases: [{ id: 'a1', date: '2026-12-01', quantity: 100, total: 10 }] };
+  const inputs = { printerId: 'p', channelId: 'direct', minutes: 60, filament: { type: 'pla' as const, pricePerKg: 90 },
+    materials: [{ grams: 50, purge: 0 }], labor: 0, packaging: 0, extras: 0, waste: 0, mode: 'margin' as const, target: 55, discount: 0,
+    supplies: [{ supplyId: 'argola', name: 'Argola', unitCost: 0.1, quantity: 2, basis: 'piece' as const }] };
+  assert.deepEqual(costRises({ inputs }, [argola]), []);
+  const dearer = { ...argola, purchases: [...argola.purchases, { id: 'a2', date: '2026-12-06', quantity: 100, total: 25 }] };
+  assert.deepEqual(costRises({ inputs }, [dearer]), [{ id: 'argola', name: 'Argola', from: 0.1, to: 0.25, unit: 'un.' }]);
+  assert.equal(withCurrentCosts(inputs, [dearer]).supplies?.[0].unitCost, 0.25);
+  // Sem compra registrada, mantém o custo da cotação.
+  assert.equal(withCurrentCosts(inputs, []).supplies?.[0].unitCost, 0.1);
+});

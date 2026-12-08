@@ -1,6 +1,7 @@
 import type { Data, Order } from './data';
 import { decimal, displayDate, money } from './format';
 import { dueMaintenance } from './maintenance';
+import { costPending } from './month-close';
 import { orderDeadline, orderPayment, readyToPrint } from './orders';
 import { printQueue } from './print-queue';
 import { proposalFollowUp, proposalNumber } from './proposals';
@@ -109,11 +110,11 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
       action: 'Ver impressoras', target: { type: 'page', page: 'printers' } });
   }
 
-  const estimated = data.sales.filter(sale => sale.estimated && sale.orderId).length;
+  const estimated = data.sales.filter(costPending).length;
   if (estimated) {
     items.push({ id: 'estimated-sales', page: 'dashboard', severity: 'low',
-      title: estimated === 1 ? '1 venda com custo estimado' : `${estimated} vendas com custo estimado`,
-      detail: 'Use Conferir lucro na encomenda para registrar o custo real.', action: 'Ver vendas',
+      title: estimated === 1 ? '1 venda com custo a conferir' : `${estimated} vendas com custo a conferir`,
+      detail: 'O lucro delas ainda é estimado. Confira o lucro na encomenda ou informe o custo da venda.', action: 'Ver vendas',
       target: { type: 'page', page: 'dashboard' } });
   }
 
