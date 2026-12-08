@@ -16,7 +16,7 @@ export type AttentionTarget =
 
 export type AttentionItem = {
   id: string; page: AttentionPage; severity: 'high' | 'medium' | 'low';
-  title: string; detail: string; action: string; target: AttentionTarget;
+  title: string; detail: string; action: string; target: AttentionTarget; version?: string;
 };
 
 /** Supplies missing for an order, given the current stock. */
@@ -58,19 +58,20 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
     const deadline = orderDeadline(order, day);
     const target = { type: 'order', id: order.id } as const;
     if (deadline === 'late') {
-      items.push({ id: `late-${order.id}`, page: 'orders', severity: 'high', title: `Encomenda atrasada: ${order.name}`,
+      items.push({ id: `late-${order.id}`, page: 'orders', severity: 'high', version: order.dueDate, title: `Encomenda atrasada: ${order.name}`,
         detail: `Prazo ${displayDate(order.dueDate!)}${who(order)}`, action: 'Ver encomenda', target });
     } else if (deadline === 'today') {
-      items.push({ id: `today-${order.id}`, page: 'orders', severity: 'high', title: `Entrega hoje: ${order.name}`,
+      items.push({ id: `today-${order.id}`, page: 'orders', severity: 'high', version: order.dueDate, title: `Entrega hoje: ${order.name}`,
         detail: `${order.units} un.${who(order)}`, action: 'Ver encomenda', target });
     } else if (queue.entries.get(order.id)?.late) {
-      items.push({ id: `risk-${order.id}`, page: 'orders', severity: 'medium', title: `Risco de atraso: ${order.name}`,
+      items.push({ id: `risk-${order.id}`, page: 'orders', severity: 'medium', version: order.dueDate, title: `Risco de atraso: ${order.name}`,
         detail: `Previsão ${displayDate(queue.entries.get(order.id)!.finishOn!)}, prazo ${displayDate(order.dueDate!)}`,
         action: 'Ver encomenda', target });
     }
     const missing = shortages.get(order.id);
     if (missing) {
       items.push({ id: `supply-${order.id}`, page: 'supplies', severity: 'high', title: `Faltam insumos para ${order.name}`,
+        version: JSON.stringify(missing.map(item => item.supplyId).sort()),
         detail: missing.map(item => `${item.name}: faltam ${item.missing} ${item.unit}`).join(' · '), action: 'Ver insumos',
         target: { type: 'page', page: 'supplies' } });
     }
@@ -91,7 +92,7 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
   for (const proposal of data.proposals) {
     const followUp = proposalFollowUp(proposal, day);
     if (!followUp) continue;
-    items.push({ id: `proposal-${proposal.id}`, page: 'proposals', severity: followUp === 'expiring' ? 'medium' : 'low',
+    items.push({ id: `proposal-${proposal.id}`, page: 'proposals', severity: followUp === 'expiring' ? 'medium' : 'low', version: proposal.validUntil,
       title: `${followUp === 'expiring' ? 'Orçamento vencendo' : 'Orçamento sem resposta'}: ${proposal.name}`,
       detail: `${proposalNumber(proposal)} · ${proposal.customer} · validade ${displayDate(proposal.validUntil)}`,
       action: 'Lembrar cliente', target: { type: 'proposal', id: proposal.id } });
@@ -100,20 +101,21 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
   for (const supply of data.supplies) {
     if (!supplyRunningLow(supply)) continue;
     const { quantity } = supplyStock(supply);
-    items.push({ id: `low-${supply.id}`, page: 'supplies', severity: 'medium', title: `Estoque baixo: ${supply.name}`,
+    items.push({ id: `low-${supply.id}`, page: 'supplies', severity: 'medium', version: quantity <= 0 ? 'empty' : 'low',
+      title: `Estoque baixo: ${supply.name}`,
       detail: `${quantity} ${supplyUnit(supply)} em estoque${supply.minimum !== undefined ? ` · mínimo ${supply.minimum}` : ''}`,
       action: 'Ver lista de compras', target: { type: 'page', page: 'supplies' } });
   }
 
   for (const { printer, task, since } of dueMaintenance(data)) {
-    items.push({ id: `care-${printer.id}-${task.id}`, page: 'printers', severity: 'medium',
+    items.push({ id: `care-${printer.id}-${task.id}`, page: 'printers', severity: 'medium', version: String(task.doneAtHours),
       title: `Manutenção: ${task.name}`, detail: `${printer.name} · ${decimal(since)} h desde a última (a cada ${decimal(task.everyHours)} h)`,
       action: 'Ver impressoras', target: { type: 'page', page: 'printers' } });
   }
 
   const estimated = data.sales.filter(costPending).length;
   if (estimated) {
-    items.push({ id: 'estimated-sales', page: 'dashboard', severity: 'low',
+    items.push({ id: 'estimated-sales', page: 'dashboard', severity: 'low', version: String(estimated),
       title: estimated === 1 ? '1 venda com custo a conferir' : `${estimated} vendas com custo a conferir`,
       detail: 'O lucro delas ainda é estimado. Confira o lucro na encomenda ou informe o custo da venda.', action: 'Ver vendas',
       target: { type: 'page', page: 'dashboard' } });
@@ -121,7 +123,7 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
 
   const backup = backupDue(data, day);
   if (backup !== null) {
-    items.push({ id: 'backup', page: 'settings', severity: 'low',
+    items.push({ id: 'backup', page: 'settings', severity: 'low', version: data.settings.backupDownloadedAt,
       title: backup === 'never' ? 'Nenhum backup baixado ainda' : `Último backup baixado há ${backup} dias`,
       detail: 'Baixe um backup e guarde fora da conta, no computador ou em uma nuvem.', action: 'Baixar backup',
       target: { type: 'page', page: 'settings' } });
@@ -130,7 +132,23 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
   return items.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 }
 
-/** Badge counts per section; low-severity items do not count. */
+/** Changes in the notice itself matter; a change in display text need not call attention again. */
+const attentionKey = (item: AttentionItem) => JSON.stringify([item.id, item.severity, item.version]);
+
+export function unseenAttention(items: readonly AttentionItem[], seen: ReadonlySet<string>) {
+  return items.filter(item => !seen.has(attentionKey(item)));
+}
+
+/** Keep acknowledgements only while the condition is active. */
+export function retainSeenAttention(items: readonly AttentionItem[], seen: ReadonlySet<string>) {
+  return new Set(items.map(attentionKey).filter(key => seen.has(key)));
+}
+
+export function acknowledgeAttention(seen: ReadonlySet<string>, items: readonly AttentionItem[]) {
+  return new Set([...seen, ...items.map(attentionKey)]);
+}
+
+/** Badge counts per section; low-severity items stay in the attention list. */
 export function attentionCounts(items: readonly AttentionItem[]) {
   const counts: Partial<Record<AttentionPage, number>> = {};
   for (const item of items) {
