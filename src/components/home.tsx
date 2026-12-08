@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Calculator, CalendarDays, CheckCircle2, PackageCheck, Wallet } from 'lucide-react';
+import { AlertTriangle, Calculator, CalendarDays, CheckCircle2, ChevronRight, Clock, PackageCheck, Spool, Wallet } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { AttentionItem } from '../attention';
-import type { Order } from '../data';
+import type { Order, Supply } from '../data';
 import { displayDate, money } from '../format';
-import { orderPayment } from '../orders';
+import { orderDeadline, orderPayment } from '../orders';
+import { isFilament, lowStockAlert } from '../supplies';
 import { Button } from './ui/button';
 import { PageTitle } from './ui/display';
 
@@ -24,16 +26,28 @@ function categoryOf({ page }: AttentionItem): Exclude<Filter, 'all'> {
   return 'other';
 }
 
-export function Home({ day, orders, attention, onCalculate, onOpen, onMarkSeen }: {
-  day: string; orders: readonly Order[]; attention: readonly AttentionItem[];
-  onCalculate: () => void; onOpen: (item: AttentionItem) => void; onMarkSeen?: () => void;
+const grams = new Intl.NumberFormat('pt-BR').format;
+const names = (list: readonly string[], shown = 2) =>
+  list.slice(0, shown).join(', ') + (list.length > shown ? ` e mais ${list.length - shown}` : '');
+
+export function Home({ day, orders, supplies, attention, onCalculate, onOpen, onOpenOrder, onOpenPage, onMarkSeen }: {
+  day: string; orders: readonly Order[]; supplies: readonly Supply[]; attention: readonly AttentionItem[];
+  onCalculate: () => void; onOpen: (item: AttentionItem) => void; onOpenOrder: (id: string) => void;
+  onOpenPage: (page: 'orders' | 'supplies') => void; onMarkSeen?: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [expanded, setExpanded] = useState(false);
-  const due = orders.filter(order => order.status !== 'delivered' && order.dueDate === day).length;
-  const ready = orders.filter(order => order.status === 'ready').length;
-  const duePayments = orders.reduce((total, order) => total +
-    (order.status === 'delivered' ? orderPayment(order).balance : 0), 0);
+  const byDue = (a: Order, b: Order) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '');
+  const late = orders.filter(order => orderDeadline(order, day) === 'late').sort(byDue);
+  const dueToday = orders.filter(order => orderDeadline(order, day) === 'today');
+  const ready = orders.filter(order => order.status === 'ready');
+  const unpaid = orders.filter(order => order.status === 'delivered' && orderPayment(order).balance > 0);
+  const duePayments = unpaid.reduce((total, order) => total + orderPayment(order).balance, 0);
+  // Emptiest first: what stops a print soonest.
+  const low = (lowStockAlert(supplies)?.items ?? []).slice().sort((a, b) => a.quantity - b.quantity);
+  const lowFilament = low.filter(({ supply }) => isFilament(supply));
+  const lowOther = low.length - lowFilament.length;
+  const openOrders = (list: readonly Order[]) => list.length === 1 ? onOpenOrder(list[0].id) : onOpenPage('orders');
 
   const options = categories.map(category => ({ ...category, count: attention.filter(item => categoryOf(item) === category.id).length }))
     .filter(category => category.count > 0);
@@ -50,17 +64,27 @@ export function Home({ day, orders, attention, onCalculate, onOpen, onMarkSeen }
     <PageTitle title="Início" description={displayDate(day)}>
       <Button variant="primary" onClick={onCalculate}><Calculator aria-hidden="true" /> Abrir calculadora</Button>
     </PageTitle>
-    <dl className="home-summary" aria-label="Resumo do dia">
-      <div className="panel">
-        <CalendarDays aria-hidden="true" /><dt>Entregas hoje</dt><dd>{due}</dd>
-      </div>
-      <div className="panel">
-        <PackageCheck aria-hidden="true" /><dt>Prontas para entregar</dt><dd>{ready}</dd>
-      </div>
-      <div className="panel">
-        <Wallet aria-hidden="true" /><dt>A receber após entrega</dt><dd>{money(duePayments)}</dd>
-      </div>
-    </dl>
+    <section className="home-now" aria-label="Agora">
+      <NowCard icon={<Clock />} label="Atrasadas" value={late.length} tone={late.length ? 'danger' : 'calm'}
+        detail={late.length ? names(late.map(order => order.name)) : 'Nenhuma encomenda atrasada'}
+        onClick={late.length ? () => openOrders(late) : undefined} />
+      <NowCard icon={<Spool />} label="Filamento acabando" value={lowFilament.length} tone={lowFilament.length ? 'warning' : 'calm'}
+        detail={lowFilament.length
+          ? names(lowFilament.map(({ supply, quantity }) => `${supply.name} (${quantity <= 0 ? 'sem estoque' : `${grams(quantity)} g`})`), 3)
+          : lowOther ? `Filamentos em dia · ${lowOther} ${lowOther === 1 ? 'outro insumo acabando' : 'outros insumos acabando'}`
+          : 'Todos os filamentos acima do mínimo'}
+        note={lowFilament.length && lowOther ? `Também ${lowOther === 1 ? '1 outro insumo acabando' : `${lowOther} outros insumos acabando`}` : undefined}
+        onClick={low.length ? () => onOpenPage('supplies') : undefined} action="Ver lista de compras" />
+      <NowCard icon={<CalendarDays />} label="Entregas hoje" value={dueToday.length} tone={dueToday.length ? 'warning' : 'calm'}
+        detail={dueToday.length ? names(dueToday.map(order => order.name)) : 'Nada vence hoje'}
+        onClick={dueToday.length ? () => openOrders(dueToday) : undefined} />
+      <NowCard icon={<PackageCheck />} label="Prontas para entregar" value={ready.length} tone="calm"
+        detail={ready.length ? names(ready.map(order => order.name)) : 'Nenhuma pronta agora'}
+        onClick={ready.length ? () => openOrders(ready) : undefined} />
+      <NowCard icon={<Wallet />} label="A receber de entregues" value={money(duePayments)} tone="calm"
+        detail={unpaid.length ? names(unpaid.map(order => order.customer ?? order.name)) : 'Tudo recebido'}
+        onClick={unpaid.length ? () => openOrders(unpaid) : undefined} />
+    </section>
     {attention.length > 0 ? <section className="panel attention home-priorities" aria-labelledby="home-priorities-title">
       <div className="panel-head">
         <h2 id="home-priorities-title"><AlertTriangle aria-hidden="true" /> Prioridades</h2>
@@ -86,4 +110,23 @@ export function Home({ day, orders, attention, onCalculate, onOpen, onMarkSeen }
       <CheckCircle2 aria-hidden="true" /><p><strong>Tudo em dia.</strong> Nenhuma pendência para revisar.</p>
     </section>}
   </>;
+}
+
+/** One figure of "Agora": tapping it goes where that figure can be acted on. */
+function NowCard({ icon, label, value, detail, note, tone, onClick, action }: {
+  icon: ReactNode; label: string; value: number | string; detail: string; note?: string; tone: 'danger' | 'warning' | 'calm';
+  onClick?: () => void; action?: string;
+}) {
+  const body = <>
+    <span className="home-now-icon" aria-hidden="true">{icon}</span>
+    <span className="home-now-label">{label}</span>
+    <strong className="home-now-value">{value}</strong>
+    <small className="home-now-detail">{detail}</small>
+    {note && <small className="home-now-note">{note}</small>}
+    {onClick && <ChevronRight className="home-now-go" aria-hidden="true" />}
+  </>;
+  return onClick
+    ? <button type="button" className="panel home-now-card" data-tone={tone} onClick={onClick}
+      aria-label={`${label}: ${value}. ${detail}.${note ? ` ${note}.` : ''} ${action ?? 'Abrir'}`}>{body}</button>
+    : <div className="panel home-now-card" data-tone={tone}>{body}</div>;
 }

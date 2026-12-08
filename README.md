@@ -4,7 +4,7 @@
 
 Gestão e precificação de produtos de impressão 3D, em português brasileiro. O catálogo pode ser filtrado por nome, canal e situação do preço. Use **Recalcular** no catálogo para abrir uma cotação e **Atualizar no catálogo** para guardar as mudanças na peça selecionada, preservando a foto. Use **Mais ações → Salvar como nova peça** para criar uma versão separada. A busca e os filtros são preservados ao voltar ao catálogo.
 
-O Buzzy Cost abre em **Início**, com as entregas de hoje, as encomendas prontas, os valores a receber após a entrega e os avisos prioritários. No celular, a barra inferior dá acesso a **Início**, **Calculadora**, **Encomendas** e **Catálogo**. Abra **Mais → Vendas** para registrar vendas e consultar o financeiro.
+O Buzzy Cost abre em **Início**, que mostra o que pede ação agora e os avisos prioritários. No celular, a barra inferior dá acesso a **Início**, **Calculadora**, **Encomendas** e **Catálogo**. Abra **Mais → Vendas** para registrar vendas e consultar o financeiro.
 
 ## Primeiros passos
 
@@ -98,6 +98,8 @@ Cada cartão de insumo mostra quanto está **reservado** para as encomendas aind
 No Catálogo, as peças cujo rolo ou insumo ficou mais caro desde a cotação aparecem com o aviso do que subiu (por kg ou por unidade), o **custo de reposição por peça** e a **margem hoje** no preço salvo, e ficam no filtro **Custo subiu**. A revisão de preço usa a última compra de cada rolo e de cada insumo. Em **Mais ações → Detalhes da cotação** aparecem o custo salvo, o custo de reposição do lote e a margem no preço atual. Use **Revisar preço** para abrir a Calculadora com os custos de hoje e salvar o novo preço.
 
 ## Pendências e atalhos
+
+No topo do **Início**, os cartões de **Agora** mostram: **Atrasadas** (em vermelho, com o nome das encomendas), **Filamento acabando** (em laranja, com as cores mais vazias primeiro e o saldo em gramas de cada uma, avisando também se há outros insumos acabando), **Entregas hoje**, **Prontas para entregar** e **A receber de entregues**. Toque no cartão para ir direto ao assunto: uma encomenda só abre os detalhes dela, várias abrem o quadro, e o filamento abre Insumos na lista de compras. O antigo aviso laranja que aparecia em todas as telas saiu: o estoque baixo fica no cartão do Início, nas Prioridades e no número do menu Insumos, sem repetir em cada tela.
 
 Em **Início → Prioridades**, os quatro avisos mais urgentes aparecem primeiro. Use os filtros para ver só Encomendas, Insumos, Orçamentos ou Outros. **Ver mais** expande a lista. Toque em um aviso para abrir o registro ou a seção. Na Calculadora, **Ver todas** leva ao Início.
 

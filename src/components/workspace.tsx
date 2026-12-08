@@ -305,8 +305,9 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
           {model.loading ? 'Recarregando…' : 'Recarregar dados'}
         </Button>}
-        {page === 'home' && <Home day={day} orders={data.orders} attention={attention}
-          onCalculate={() => navigate('pricing')} onOpen={openNotice} onMarkSeen={unseen.length ? () => {
+        {page === 'home' && <Home day={day} orders={data.orders} supplies={data.supplies} attention={attention}
+          onCalculate={() => navigate('pricing')} onOpen={openNotice} onOpenOrder={id => links.openOrder(id)}
+          onOpenPage={visitPage} onMarkSeen={unseen.length ? () => {
             markSeen(unseen);
             model.setStatus({ message: 'Avisos marcados como vistos.' });
           } : undefined} />}
