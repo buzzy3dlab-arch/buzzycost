@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { laborCost, makePricingInput, withTax } from '../src/catalog.ts';
-import { addCustomerNames, customerSummaries, updateCustomer, whatsappLink, whatsappNumber } from '../src/customers.ts';
+import { addCustomerNames, customerSummaries, instagramUsername, updateCustomer, whatsappLink, whatsappNumber } from '../src/customers.ts';
 import { initial, parseData, type Data, type Order, type OrderProfitReview, type Proposal, type QuoteInputs } from '../src/data.ts';
 import { hourlyRanking, openOrders, topSellers } from '../src/finance.ts';
 import { syncOrders } from '../src/order-sync.ts';
@@ -141,6 +141,22 @@ test('monta o link do WhatsApp com o código do Brasil', () => {
   assert.equal(whatsappNumber('+55 11 91234-5678'), '5511912345678');
   assert.equal(whatsappNumber(), '');
   assert.equal(whatsappLink('Olá, tudo bem?', '11 3456-7890'), 'https://wa.me/551134567890?text=Ol%C3%A1%2C%20tudo%20bem%3F');
+});
+
+test('normaliza o Instagram, preserva o perfil no backup e aceita clientes antigos', () => {
+  for (const input of ['buzzy.3d', ' @Buzzy.3D ', 'instagram.com/Buzzy.3D', 'https://www.instagram.com/buzzy.3d/?igsh=abc']) {
+    assert.equal(instagramUsername(input), 'buzzy.3d');
+  }
+  for (const input of ['', 'javascript:alert(1)', 'https://instagram.com.exemplo.net/buzzy', 'https://instagram.com/p/123/', 'buzzy..3d']) {
+    assert.equal(instagramUsername(input), undefined);
+  }
+
+  const existing = { id: 'c1', name: 'Ana', email: 'ana@example.test' };
+  const before = parseData({ ...initial(), customers: [existing] });
+  assert.equal(before.customers[0].instagram, undefined);
+  const updated = updateCustomer(before, { ...existing, instagram: instagramUsername('@Buzzy.3D') });
+  assert.deepEqual(parseData(JSON.parse(JSON.stringify(updated))).customers, [{ ...existing, instagram: 'buzzy.3d' }]);
+  assert.throws(() => parseData({ ...initial(), customers: [{ ...existing, instagram: 'https://outro.example' }] }));
 });
 
 test('numera os orçamentos em sequência e mantém o número dos antigos', () => {

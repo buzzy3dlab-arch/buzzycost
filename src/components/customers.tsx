@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, FileText, MessageCircle, Pencil, Plus, Search } from 'lucide-react';
-import { customerKey, customerSummaries, updateCustomer, whatsappLink } from '../customers';
+import { customerKey, customerSummaries, instagramUsername, updateCustomer, whatsappLink } from '../customers';
 import type { Customer, Data } from '../data';
 import { displayDate, money, searchKey, text, today } from '../format';
 import { orderStageNames } from '../orders';
@@ -33,7 +33,7 @@ export function Customers({ data, busy, save, reload, focus, links }: {
   const [query, setQuery] = useState('');
   const search = searchKey(query.trim());
   const summaries = useMemo(() => customerSummaries(data)
-    .filter(({ customer }) => searchKey(`${customer.name} ${customer.phone ?? ''} ${customer.email ?? ''}`).includes(search))
+    .filter(({ customer }) => searchKey(`${customer.name} ${customer.phone ?? ''} ${customer.email ?? ''} ${customer.instagram ? '@' + customer.instagram : ''}`).includes(search))
     .sort((a, b) => b.spent - a.spent || a.customer.name.localeCompare(b.customer.name, 'pt-BR')), [data, search]);
 
   return <>
@@ -43,7 +43,7 @@ export function Customers({ data, busy, save, reload, focus, links }: {
     <section className="panel proposal-list" aria-label="Cadastro de clientes">
       {data.customers.length > 0 && <div className="catalog-search proposal-search">
         <Search aria-hidden="true" />
-        <input type="search" aria-label="Buscar cliente" placeholder="Buscar por nome, telefone ou e-mail…" value={query}
+        <input type="search" aria-label="Buscar cliente" placeholder="Buscar por nome, telefone, e-mail ou Instagram…" value={query}
           onChange={event => setQuery(event.target.value)} />
       </div>}
       <Table cardsOnMobile columns={['Cliente', 'Pedidos', 'Total comprado', 'Ações']}
@@ -51,7 +51,8 @@ export function Customers({ data, busy, save, reload, focus, links }: {
         empty={data.customers.length ? 'Nenhum cliente encontrado.' : 'Cadastre um cliente ou crie uma encomenda com o nome do cliente.'}
         cells={summary => [
           <div className="proposal-identity"><strong>{summary.customer.name}</strong>
-            <small>{[summary.customer.phone, summary.customer.email].filter(Boolean).join(' · ') || 'Sem contato cadastrado'}</small>
+            <small>{[summary.customer.phone, summary.customer.email, summary.customer.instagram && `@${summary.customer.instagram}`]
+              .filter(Boolean).join(' · ') || 'Sem contato cadastrado'}</small>
             {summary.recurring && <Tag neutral>Recorrente</Tag>}</div>,
           <div className="proposal-identity"><strong>{summary.orders} {summary.orders === 1 ? 'encomenda' : 'encomendas'}</strong>
             <small>{summary.open ? `${summary.open} em aberto · ` : ''}{summary.pendingProposals
@@ -84,14 +85,17 @@ function CustomerForm({ customer, data, busy, reload, onSave, onClose }: {
       if (busy) return;
       const name = text(values, 'name').replace(/\s+/g, ' ');
       const phone = text(values, 'phone');
+      const profile = text(values, 'instagram');
+      const instagram = instagramUsername(profile);
       if (!name) return setError('Informe o nome do cliente.');
       if (data.customers.some(item => item.id !== customer?.id && customerKey(item.name) === customerKey(name))) {
         return setError('Já existe um cliente com esse nome.');
       }
       if (phone && !/^[0-9+()\s.-]*[0-9][0-9+()\s.-]*$/.test(phone)) return setError('Use apenas números no telefone.');
+      if (profile && !instagram) return setError('Informe um @usuário válido ou o link do perfil no Instagram.');
       const next: Customer = {
         id: customer?.id ?? crypto.randomUUID(), name, phone: phone || undefined,
-        email: text(values, 'email') || undefined, notes: text(values, 'notes') || undefined
+        email: text(values, 'email') || undefined, instagram, notes: text(values, 'notes') || undefined
       };
       setError('');
       if (await onSave(next)) onClose();
@@ -103,6 +107,8 @@ function CustomerForm({ customer, data, busy, reload, onSave, onClose }: {
           placeholder="(11) 91234-5678" />
         <Field label="E-mail (opcional)" name="email" type="email" maxLength={160} defaultValue={customer?.email} />
       </div>
+      <Field label="Instagram (opcional)" name="instagram" maxLength={512} defaultValue={customer?.instagram ? `@${customer.instagram}` : ''}
+        placeholder="@usuario ou link do perfil" autoCapitalize="none" autoComplete="off" spellCheck={false} />
       <label className="publication-caption">Observações (opcional)
         <textarea name="notes" defaultValue={customer?.notes} maxLength={500} rows={3} />
       </label>
@@ -136,6 +142,10 @@ function CustomerDetail({ customer, data, busy, links, onEdit, onClose }: {
     <dl>
       <div><dt>WhatsApp</dt><dd>{customer.phone ?? '—'}</dd></div>
       <div><dt>E-mail</dt><dd>{customer.email ?? '—'}</dd></div>
+      {customer.instagram && <div><dt>Instagram</dt><dd>
+        <a className="link-button" href={`https://www.instagram.com/${customer.instagram}/`} target="_blank" rel="noopener noreferrer">
+          @{customer.instagram}</a>
+      </dd></div>}
       <div><dt>Total comprado</dt><dd>{money(summary?.spent ?? 0)}</dd></div>
     </dl>
     {customer.notes && <p>{customer.notes}</p>}

@@ -62,3 +62,11 @@ export function whatsappNumber(phone?: string) {
 export function whatsappLink(message: string, phone?: string) {
   return `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(message)}`;
 }
+
+/** A bare username, an @handle or an Instagram profile URL. */
+export function instagramUsername(value: string) {
+  const input = value.trim();
+  const profile = input.match(/^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/([^/?#]+)\/?(?:[?#].*)?$/i);
+  const username = (profile?.[1] ?? input.replace(/^@/, '')).toLowerCase();
+  return /^(?!.*\.\.)[a-z0-9_](?:[a-z0-9_.]{0,28}[a-z0-9_])?$/.test(username) ? username : undefined;
+}
