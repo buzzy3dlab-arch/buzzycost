@@ -156,7 +156,8 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
       {soon.length > 0 && <>
         <h3>Vai acabar logo</h3>
         <ul>{soon.map(({ supply, free, reserved: held, days, missing }) => <li key={supply.id}>
-          <strong>{supply.name}</strong> · {held > 0 ? `${stockUnits(held)} ${supplyUnit(supply)} reservados para a fila, ficam ${stockUnits(free)}`
+          <strong>{supply.name}</strong> · {held > 0 ? `${stockUnits(held)} ${supplyUnit(supply)} reservados para a fila, ${free < 0
+            ? `faltam ${stockUnits(-free)}` : `ficam ${stockUnits(free)}`}`
             : `${stockUnits(free)} ${supplyUnit(supply)} em estoque`}
           {days !== undefined && days <= 7 && ` · acaba em ${days <= 1 ? 'até 1 dia' : `~${days} dias`} no ritmo atual`} · comprar {toBuy(supply, missing)}
         </li>)}</ul>
@@ -223,7 +224,8 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
         items={[...selected.purchases].reverse().sort((a, b) => b.date.localeCompare(a.date))}
         empty="Sem compras registradas."
         cells={item => [displayDate(item.date), `${stockUnits(item.quantity)} ${supplyUnit(selected)}`, money(item.total),
-          <Button size="small" disabled={busy} onClick={() => setEditor({ mode: 'buy', id: selected.id, purchaseId: item.id })}>Corrigir compra</Button>]} />
+          <Button size="small" disabled={busy} aria-label={`Corrigir compra de ${displayDate(item.date)}`}
+          onClick={() => setEditor({ mode: 'buy', id: selected.id, purchaseId: item.id })}>Corrigir</Button>]} />
       <h3 className="supply-history">Baixas por encomendas e vendas</h3>
       <Table columns={['Data', 'Origem', 'Quantidade']}
         items={[...(selected.consumptions ?? [])].reverse()} empty="Nenhuma baixa registrada. As encomendas dão baixa ao entrar em produção, e as vendas manuais de peças do Catálogo, ao serem registradas."
@@ -269,7 +271,7 @@ function SupplyCard({ supply, busy, reserved, forecast, onCount, onBuy, onEdit, 
       {supply.minimum !== undefined && <span>mínimo {stockUnits(supply.minimum)}</span>}
       {supply.archived ? <Tag neutral>Arquivado</Tag> : low ? <Tag>Acabando</Tag> : !stock.count && <Tag neutral>Sem contagem</Tag>}</p>
     <small>{latest ? `${supplyUnitMoney(supplyPurchaseUnitCost(latest))} por unidade · compra de ${displayDate(latest.date)}` : 'Sem compras registradas'}</small>
-    {!supply.archived && <StockPace unit="un." reserved={reserved} forecast={forecast} />}
+    {!supply.archived && <StockPace unit="un." stock={supplyStock(supply).quantity} reserved={reserved} forecast={forecast} />}
     <div className="supply-card-actions">
       <Button size="small" disabled={busy} onClick={onCount}>Contar</Button>
       <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar</Button>

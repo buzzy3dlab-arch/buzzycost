@@ -93,10 +93,8 @@ export function Registry({ kind, data, busy, save }: {
           {kind === 'printers' && <>
             <Numeric label="Aquisição (R$)" name="price" value={selected && 'price' in selected ? selected.price : 0} step={0.01} />
             <Numeric label="Potência média (W)" name="watts" value={selected && 'watts' in selected ? selected.watts : 150} />
-            <div>
-              <Numeric label="Vida útil (h)" name="life" min={0.01} value={selected && 'life' in selected ? selected.life : 5000} />
-              <p>Horas de operação previstas. A calculadora usa esse dado para dividir o custo da máquina entre as peças.</p>
-            </div>
+            <Numeric label="Vida útil (h)" name="life" min={0.01} value={selected && 'life' in selected ? selected.life : 5000} />
+            <p className="field-hint">Vida útil: horas de operação previstas. A calculadora usa esse dado para dividir o custo da máquina entre as peças.</p>
             <label className="check"><input name="estimated" type="checkbox" defaultChecked={selected && 'estimated' in selected ? selected.estimated : true} />
               Potência ou vida útil estimada</label>
           </>}

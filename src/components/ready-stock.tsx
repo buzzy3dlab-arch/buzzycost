@@ -33,7 +33,7 @@ export function NeedsPreview({ needs, supplies }: { needs: Map<string, number>; 
     const unit = supplyUnit(supply);
     const left = supplyStock(supply).quantity - need;
     return <li key={supplyId}>{supply.name}: −{need} {unit}
-      <span className={left < 0 ? 'order-profit-loss' : undefined}> · ficam {left} {unit}</span></li>;
+      <span className={left < 0 ? 'order-profit-loss' : undefined}> · {left < 0 ? `faltam ${-left}` : `ficam ${left}`} {unit}</span></li>;
   })}</ul>;
 }
 

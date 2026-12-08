@@ -81,7 +81,7 @@ dd { margin: 0; text-align: right; font-weight: 650; overflow-wrap: anywhere; }
 .tag.neutral { background: #282828; color: #e1e1e1; }
 .table-scroll { margin-top: .85rem; overflow: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .85rem; }
-th, td { padding: .72rem .55rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+th, td { padding: .72rem .55rem; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 th { color: var(--muted); font-weight: 600; }
 tr:last-child td { border-bottom: 0; }
 td button { min-height: 2.2rem; padding: .35rem .5rem; white-space: nowrap; }
@@ -89,6 +89,10 @@ form { display: grid; gap: .8rem; }
 .panel > h2 + form { margin-top: .85rem; }
 form > button { justify-self: start; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+/* Rótulos que quebram em duas linhas não desalinham os campos lado a lado. */
+.fields > label:not(.check) { grid-template-rows: 1fr auto; }
+.fields > .field-hint, .fields > .check { grid-column: 1 / -1; }
+.field-hint { margin: -.35rem 0 0; color: var(--muted); font-size: .78rem; line-height: 1.4; }
 label { display: grid; gap: .35rem; font-size: .83rem; color: #dedede; min-width: 0; }
 input, select { border: 1px solid #444; border-radius: .45rem; background: #131313; color: #f7f7f7; padding: .55rem .62rem; min-height: 2.55rem; width: 100%; }
 input[type="checkbox"] { min-height: auto; width: 1rem; accent-color: var(--accent); }
@@ -502,7 +506,7 @@ body {
 .insight-list li span { font-size: .82rem; }
 @media (max-width: 760px) { .order-notify, .supplies-shopping .button, .publication-actions .button { min-height: 44px; } }
 .dashboard-insights { display: grid; gap: 1rem; margin-bottom: 1rem; }
-@media (min-width: 1000px) { .dashboard-insights { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .dashboard-insights { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); } }
 
 /* Gaveta "Mais" no celular */
 .more-backdrop, .more-sheet { display: none; }
@@ -683,7 +687,7 @@ button.danger:hover { background: #3a2521; }
 }
 .order-total { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; }
 .order-total .payment-status { margin-left: auto; }
-.order-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.order-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); gap: .4rem; }
 .order-actions button { justify-content: center; }
 .order-notify { justify-self: stretch; }
 .order-items { margin: 0; padding: 0; list-style: none; display: grid; gap: .2rem; font-size: .82rem; }
@@ -724,7 +728,7 @@ button.danger:hover { background: #3a2521; }
 .month-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
 .month-numbers > div { display: grid; gap: .15rem; padding: .6rem .7rem; border-radius: .55rem; background: #1a1a1a; border: 0; }
 .month-numbers dt { color: var(--muted); font-size: .8rem; }
-.month-numbers dd { margin: 0; display: grid; font-weight: 700; font-size: 1.05rem; color: #f5f5f5; }
+.month-numbers dd { margin: 0; display: grid; text-align: left; font-weight: 700; font-size: 1.05rem; color: #f5f5f5; }
 .month-numbers dd small { font-weight: 400; font-size: .74rem; color: var(--muted); }
 .month-result { background: #1f3326 !important; }
 .month-result dd { color: #cfe8d8 !important; font-size: 1.2rem !important; }
@@ -784,7 +788,7 @@ button.danger:hover { background: #3a2521; }
 .filament-summary div { display: grid; gap: .1rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .7rem; background: #1b1b1b; min-width: 0; }
 .filament-summary strong { font-size: 1.2rem; letter-spacing: -.02em; }
 .filament-summary small { color: var(--muted); font-size: .76rem; line-height: 1.3; }
-.supply-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); gap: .6rem; }
+.supply-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr)); gap: .6rem; }
 .roll-card, .supply-card { display: flex; flex-direction: column; gap: .55rem; min-width: 0; padding: .9rem; border: 1px solid var(--line); border-radius: .85rem; background: #1b1b1b; }
 .roll-card[data-low], .supply-card[data-low] { border-color: var(--accent-line); }
 .roll-head, .supply-card-head { display: flex; align-items: center; gap: .65rem; min-width: 0; }
@@ -879,12 +883,16 @@ button.danger:hover { background: #3a2521; }
 .roll-weight small { color: var(--muted); font-size: .74rem; }
 .roll-card .roll-bar { height: .4rem; }
 .roll-card .roll-note { color: var(--muted); font-size: .76rem; line-height: 1.35; }
-.roll-actions { display: flex; gap: .35rem; margin-top: auto; padding-top: .1rem; }
-.roll-actions > :nth-child(-n+2) { flex: 1 1 0; }
-.roll-actions > :nth-child(n+3) { flex: none; width: 2.3rem; padding: 0; }
+/* Pesar e Comprar dividem o espaço; os ícones ficam fixos e nunca saem do cartão. */
+.roll-card { container-type: inline-size; }
+.roll-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.3rem 2.3rem; gap: .35rem; margin-top: auto; padding-top: .1rem; }
+.roll-actions > * { min-width: 0; }
+.roll-actions > :nth-child(-n+2) { overflow: hidden; white-space: nowrap; padding-inline: .4rem; }
+.roll-actions > :nth-child(n+3) { width: 100%; padding: 0; }
+@container (max-width: 18.5rem) { .roll-actions > :nth-child(-n+2) svg { display: none; } }
 @media (max-width: 760px) {
+  .roll-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px 44px; }
   .roll-actions button { min-height: 44px; }
-  .roll-actions > :nth-child(n+3) { width: 44px; }
 }
 .roll-options { display: grid; gap: .45rem; }
 .roll-option { justify-content: flex-start; gap: .7rem; min-height: 3.2rem; padding: .55rem .7rem; text-align: left; border-radius: .7rem; }
@@ -948,3 +956,10 @@ button.danger:hover { background: #3a2521; }
 .month-pending { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .8rem; margin: .2rem 0 1rem;
   padding: .6rem .75rem; border: 1px solid var(--accent-line); border-radius: .55rem; background: var(--accent-panel); }
 .month-pending p { margin: 0; flex: 1 1 16rem; font-size: .88rem; }
+/* Janela: título longo quebra em linhas e o Fechar fica sempre no canto. */
+.publication-dialog .panel > .panel-head { flex-wrap: nowrap; align-items: flex-start; }
+.publication-dialog .panel > .panel-head h2 { flex: 1; min-width: 0; margin-top: .35rem; }
+.publication-dialog .panel > .panel-head > button { flex: none; }
+/* Nome do cliente em várias linhas: o ícone acompanha a primeira linha. */
+.order-card-heading .link-button { align-items: flex-start; }
+.order-card-heading .link-button svg { margin-top: .15rem; }

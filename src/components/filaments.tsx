@@ -66,7 +66,7 @@ export function RollCard({ supply, busy, reserved = 0, forecast = null, onWeigh,
     <small className="roll-note">{stock.count
       ? `Pesado em ${displayDate(stock.count.date).slice(0, 5)}${usedSince > 0 ? ` · ${grams(usedSince)} g impressos depois` : ''}`
       : 'Ainda não pesado · saldo estimado'}</small>
-    {!supply.archived && <StockPace unit="g" reserved={reserved} forecast={forecast} />}
+    {!supply.archived && <StockPace unit="g" stock={stock.quantity} reserved={reserved} forecast={forecast} />}
     <div className="roll-actions">
       <Button size="small" disabled={busy} onClick={onWeigh}><Scale aria-hidden="true" /> Pesar</Button>
       <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar</Button>
@@ -321,9 +321,13 @@ export function RollPicker({ title, type, grams: need, supplies, onPick, onClose
 }
 
 /** Reserved for the queue and how long the stock lasts at the current pace. */
-export function StockPace({ unit, reserved, forecast }: { unit: string; reserved: number; forecast: ReturnType<typeof supplyForecast> }) {
+export function StockPace({ unit, stock, reserved, forecast }: {
+  unit: string; stock: number; reserved: number; forecast: ReturnType<typeof supplyForecast>;
+}) {
+  const short = reserved - stock;
   const parts = [reserved > 0 && `${grams(reserved)} ${unit} reservados para a fila`,
-    forecast && (forecast.days === 0 ? 'não cobre a fila' : forecast.days <= 90 && `dura ~${forecast.days} ${forecast.days === 1 ? 'dia' : 'dias'}`)]
+    short > 0 ? `faltam ${grams(short)} ${unit}`
+      : forecast && (forecast.days === 0 ? 'não cobre a fila' : forecast.days <= 90 && `dura ~${forecast.days} ${forecast.days === 1 ? 'dia' : 'dias'}`)]
     .filter(Boolean);
-  return parts.length ? <small className="stock-pace" data-soon={forecast && forecast.days <= 7 || undefined}>{parts.join(' · ')}</small> : null;
+  return parts.length ? <small className="stock-pace" data-soon={short > 0 || (forecast && forecast.days <= 7) || undefined}>{parts.join(' · ')}</small> : null;
 }
