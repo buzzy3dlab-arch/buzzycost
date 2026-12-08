@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attentionCounts, attentionItems, orderSupplyShortage, supplyShortages } from '../src/attention.ts';
+import { acknowledgeAttention, attentionCounts, attentionItems, orderSupplyShortage, retainSeenAttention, supplyShortages,
+  unseenAttention } from '../src/attention.ts';
 import { initial, type Data, type Order, type QuoteInputs } from '../src/data.ts';
 
 const day = '2026-12-06';
@@ -54,6 +55,39 @@ test('aponta o estoque baixo depois que a produção consome os insumos', () => 
   const items = attentionItems(current, day);
   assert.ok(items.some(item => item.id === 'low-ring'));
   assert.equal(attentionItems({ ...initial() }, day).length, 0);
+});
+
+test('limpa os avisos vistos do contador e preserva as pendências', () => {
+  const items = attentionItems(data(), day);
+  const orders = items.filter(item => item.page === 'orders');
+  const seen = acknowledgeAttention(new Set(), orders);
+  assert.deepEqual(attentionCounts(unseenAttention(items, seen)), { supplies: 1, proposals: 1 });
+  assert.equal(items.filter(item => item.page === 'orders').length, 2);
+  assert.deepEqual(attentionCounts(unseenAttention(items, acknowledgeAttention(seen, items))), {});
+});
+
+test('aviso de estoque baixo volta ao zerar ou quando fica baixo depois de repor', () => {
+  const current = data();
+  current.orders = [];
+  current.supplies[0].consumptions = [{ id: 'baixa', date: day, quantity: 8 }];
+  const low = (snapshot: Data) => attentionItems(snapshot, day).filter(item => item.id === 'low-ring');
+  const seen = acknowledgeAttention(new Set(), low(current));
+  assert.equal(unseenAttention(low(current), seen).length, 0);
+  const withQuantity = (quantity: number) => ({ ...current, supplies: [{ ...current.supplies[0], consumptions: [{ id: 'baixa', date: day, quantity }] }] });
+  assert.equal(unseenAttention(low(withQuantity(9)), seen).length, 0);
+  assert.equal(unseenAttention(low(withQuantity(10)), seen).length, 1);
+  const restocked = retainSeenAttention(low(withQuantity(0)), seen);
+  assert.equal(restocked.size, 0);
+  assert.equal(unseenAttention(low(current), restocked).length, 1);
+});
+
+test('uma entrega vista hoje ganha aviso novo ao passar do prazo', () => {
+  const current = { ...data(), orders: [order('a', { dueDate: day })] };
+  const before = attentionItems(current, day).filter(item => item.page === 'orders');
+  assert.deepEqual(before.map(item => item.id), ['today-a']);
+  const seen = acknowledgeAttention(new Set(), before);
+  const after = attentionItems(current, '2026-12-07').filter(item => item.page === 'orders');
+  assert.deepEqual(unseenAttention(after, seen).map(item => item.id), ['late-a']);
 });
 
 test('lembra de baixar o backup quando nunca baixou ou faz 30 dias', () => {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
-import { attentionCounts, attentionItems, type AttentionTarget } from '../attention';
+import { attentionCounts, attentionItems, type AttentionItem } from '../attention';
 import { findCustomer } from '../customers';
 import type { Order, OrderItem, Product } from '../data';
 import { text, today } from '../format';
@@ -12,6 +12,7 @@ import type { ProposalSeed } from '../proposals';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { emptyBasket, readBasket, writeBasket, type Basket } from '../basket';
 import { useWorkspace } from '../use-workspace';
+import { useAttention } from '../use-attention';
 import { AttentionStrip } from './attention-strip';
 import { UndoToast } from './undo-toast';
 import { LowStockAlert } from './low-stock-alert';
@@ -167,8 +168,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const profitOrder = data.orders.find(order => order.id === profitTarget?.id);
   const proposal = data.proposals.find(item => item.id === proposalId);
   const userId = model.userId;
-  const attention = useMemo(() => attentionItems(data, today()), [data]);
-  const badges: Partial<Record<Page, number>> = attentionCounts(attention);
+  const [day, setDay] = useState(today);
+  const attention = useMemo(() => attentionItems(data, day), [data, day]);
+  const { unseen, markSeen } = useAttention(attention, userId);
+  const badges: Partial<Record<Page, number>> = attentionCounts(unseen);
+  const stockNotices = unseen.filter(item => item.id.startsWith('low-'));
+  const stockNoticeIds = new Set(stockNotices.map(item => item.id));
   const moreBadge = moreNavigation.reduce((total, item) => total + (badges[item.key] ?? 0), 0);
   const setBasket = useCallback((next: Basket) => {
     setBasketState(next);
@@ -178,6 +183,16 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     hasDraft.current = draft !== null;
     writeQuoteDraft(userId, draft);
   }, [userId]);
+
+  useEffect(() => {
+    const refreshDay = () => setDay(today());
+    const timer = window.setInterval(refreshDay, 60_000);
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, []);
 
   useEffect(() => {
     if (!menu) return;
@@ -203,6 +218,11 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     if (next === 'products') setCatalogVisited(true);
     else window.scrollTo({ top: 0 });
     setPage(next);
+  }
+
+  function visitPage(next: Page) {
+    markSeen(unseen.filter(item => item.page === next));
+    navigate(next);
   }
 
   function toggleMenu() {
@@ -248,7 +268,9 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     openProposal: id => setProposalId(id),
     newOrder: seed => setOrderEditor(seed)
   };
-  function openTarget(target: AttentionTarget) {
+  function openNotice(item: AttentionItem) {
+    markSeen([item]);
+    const { target } = item;
     if (target.type === 'order') links.openOrder(target.id);
     else if (target.type === 'proposal') links.openProposal(target.id);
     else navigate(target.page);
@@ -263,7 +285,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
       <nav aria-label="Menu principal">{navigationGroups.map(group => <div key={group.id} className={`nav-group nav-group-${group.id}`}>
         {group.title && <p className="nav-group-title">{group.title}</p>}
         {navigation.filter(item => item.group === group.id).map(({ key, icon: Icon, name }) => <Button key={key}
-          onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}
+          onClick={() => visitPage(key)} aria-current={page === key ? 'page' : undefined}><Icon aria-hidden="true" />{name}
           <Badge count={badges[key]} /></Button>)}
       </div>)}</nav>
     </aside>
@@ -279,13 +301,17 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         <Status model={model} />
         {model.undo && <UndoToast key={model.undo.version} message={model.undo.message} onUndo={() => void model.undoLast()}
           onDone={model.settleUndo} />}
-        <LowStockAlert key={userId ?? 'demo'} supplies={data.supplies} userId={userId} hidden={page === 'supplies'}
-          onOpen={() => navigate('supplies')} />
+        {page !== 'supplies' && stockNotices.length > 0 && <LowStockAlert
+          supplies={data.supplies.filter(item => stockNoticeIds.has(`low-${item.id}`))}
+          onDismiss={() => markSeen(stockNotices)} onOpen={() => visitPage('supplies')} />}
         {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
           {model.loading ? 'Recarregando…' : 'Recarregar dados'}
         </Button>}
-        {page === 'dashboard' && <Dashboard {...context} attention={attention} onAttention={openTarget}
-          links={links} />}
+        {page === 'dashboard' && <Dashboard {...context} attention={attention} onAttention={openNotice}
+          markAttentionSeen={unseen.length ? () => {
+            markSeen(unseen);
+            model.setStatus({ message: 'Avisos marcados como vistos.' });
+          } : undefined} links={links} />}
         <div hidden={page !== 'pricing'}>
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
             restoredDraft={quote.draft} onDraftChange={saveDraft}
@@ -294,7 +320,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             createOrder={(product, customer) => setOrderEditor({ product, customer })} openProposal={links.openProposal}
             basket={basket} onBasket={setBasket} nextPiece={nextPiece}
             createBasketOrder={(items, customer) => setOrderEditor({ items, customer })}
-            notice={<AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />}
+            notice={<AttentionStrip items={unseen} onOpen={openNotice} onShowAll={() => navigate('dashboard')} />}
             footer={<SetupGuide {...context} open={navigate} />} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
@@ -346,7 +372,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         <p className="nav-group-title">{group.title}</p>
         <div className="more-sheet-grid">
           {moreNavigation.filter(item => item.group === group.id).map(({ key, icon: Icon, name, hint }) => <Button key={key}
-            className="more-sheet-item" onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}>
+            className="more-sheet-item" onClick={() => visitPage(key)} aria-current={page === key ? 'page' : undefined}>
             <span className="more-sheet-icon"><Icon aria-hidden="true" /></span>
             <span><strong>{name}</strong><small>{hint}</small></span><Badge count={badges[key]} />
           </Button>)}
@@ -355,7 +381,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     </div>}
     <nav className="mobile-tabs" aria-label="Atalhos">
       {quickNavigation.map(({ key, icon: Icon, name }) => <Button key={key}
-        onClick={() => navigate(key)} aria-current={page === key && !menu ? 'page' : undefined}>
+        onClick={() => visitPage(key)} aria-current={page === key && !menu ? 'page' : undefined}>
         <span className="tab-icon"><Icon aria-hidden="true" /><Badge count={badges[key]} /></span>{name}</Button>)}
       <Button ref={menuButton} aria-expanded={menu} aria-controls="more-menu" onClick={toggleMenu}
         aria-current={menu || moreNavigation.some(item => item.key === page) ? 'page' : undefined}>
@@ -366,5 +392,5 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
 
 function Badge({ count }: { count?: number }) {
   if (!count) return null;
-  return <span className="nav-badge" aria-label={`${count} ${count === 1 ? 'pendência' : 'pendências'}`}>{count > 9 ? '9+' : count}</span>;
+  return <span className="nav-badge" aria-label={`${count} ${count === 1 ? 'aviso novo' : 'avisos novos'}`}>{count > 9 ? '9+' : count}</span>;
 }
