@@ -211,3 +211,49 @@ test('falha de impressão tira o filamento perdido, entra no custo e conta nas h
   const undone = syncOrders(lost, { ...lost, orders: [{ ...failed, failures: undefined }] }, day).data;
   assert.equal(supplyStock(undone.supplies[0]).quantity, 898);
 });
+
+test('peças prontas: produzir para estoque desconta agora; venda e encomenda usam as prontas sem descontar de novo', async () => {
+  const { readyStock } = await import('../src/supplies.ts');
+  const { printedHours } = await import('../src/maintenance.ts');
+  const { orderPrintMinutes: minutes } = await import('../src/print-queue.ts');
+  const branco = { ...roll('branco', 'pla'), name: 'PLA Branco' };
+  const quote = { ...inputs(60, 20), materials: [{ grams: 20, purge: 0, supplyId: 'branco' }] };
+  const product = { id: 'chaveiro', name: 'Chaveiro', channel: 'Venda direta', units: 1, cost: 2, price: 8, fees: 0, estimated: false,
+    taxPending: false, date: day, inputs: quote };
+  const base: Data = { ...initial(), products: [product], supplies: [branco] };
+  const run = { id: 'r1', productId: 'chaveiro', name: 'Chaveiro', units: 10, date: day };
+  const made = syncOrders(base, { ...base, stockRuns: [run] }, day).data;
+  assert.doesNotThrow(() => parseData(JSON.parse(JSON.stringify(made))));
+  assert.equal(supplyStock(made.supplies[0]).quantity, 800);
+  assert.equal(readyStock(made, 'chaveiro'), 10);
+  const printer = initial().printers[0];
+  assert.equal(printedHours(made, printer), 10);
+
+  // Venda de 4 peças, 3 prontas: só 1 é impressa agora.
+  const sale = { id: 's1', name: 'Chaveiro', units: 4, revenue: 32, cost: 8, fees: 0, date: day, productId: 'chaveiro', readyUnits: 3 };
+  assert.deepEqual([...saleSupplyNeeds(sale, made.products, made.supplies)], [['branco', 20]]);
+  const sold = syncOrders(made, { ...made, sales: [sale] }, day).data;
+  assert.equal(supplyStock(sold.supplies[0]).quantity, 780);
+  assert.equal(readyStock(sold, 'chaveiro'), 7);
+  assert.equal(printedHours(sold, printer), 11);
+
+  // Encomenda de 5 com 5 prontas: não desconta filamento e não ocupa a fila.
+  const order: Order = { id: 'o', name: 'Chaveiro', productId: 'chaveiro', units: 5, total: 40, status: 'queued', updatedAt: at, payments: [],
+    productionPlan: { units: 1, inputs: quote }, readyUnits: 5 };
+  assert.deepEqual([...orderStockNeeds(order, sold.supplies)], []);
+  assert.equal(minutes(order, sold), 0);
+  assert.equal(readyStock({ ...sold, orders: [order] }, 'chaveiro'), 2);
+  assert.equal(readyStock({ ...sold, orders: [order] }, 'chaveiro', 'o'), 7);
+  // Com 2 prontas de 5, imprime 3.
+  assert.deepEqual([...orderStockNeeds({ ...order, readyUnits: 2 }, sold.supplies)], [['branco', 60]]);
+  const items = withItems({ ...order, readyUnits: undefined }, [
+    { id: 'a', name: 'Chaveiro', units: 5, total: 40, productId: 'chaveiro', productionPlan: { units: 1, inputs: quote }, readyUnits: 4 },
+    { id: 'b', name: 'Vaso', units: 1, total: 30, productionPlan: { units: 1, inputs: inputs(60, 50) } }]);
+  assert.equal(readyStock({ ...sold, orders: [items] }, 'chaveiro'), 3);
+  assert.deepEqual([...orderStockNeeds(items, sold.supplies)], [['branco', 72]]);
+  assert.equal(withItems(items, [items.items![0]]).readyUnits, 4);
+
+  // Excluir a produção devolve o filamento.
+  const undone = syncOrders(sold, { ...sold, stockRuns: [] }, day).data;
+  assert.equal(supplyStock(undone.supplies[0]).quantity, 980);
+});

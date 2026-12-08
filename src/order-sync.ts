@@ -3,7 +3,7 @@ import type { Data, Order, Sale } from './data';
 import { addCustomerNames } from './customers';
 import { calculateOrderProfit, savedOrderProfit } from './order-profit';
 import { itemOrder } from './orders';
-import { failureNeeds, orderConsumption, orderFailures, orderStockNeeds, saleSupplyNeeds } from './supplies';
+import { failureNeeds, orderConsumption, orderFailures, orderStockNeeds, productNeeds, saleSupplyNeeds } from './supplies';
 
 const consumingStages = new Set<Order['status']>(['printing', 'ready', 'delivered']);
 const cents = (value: number) => Math.round(value * 100) / 100;
@@ -121,8 +121,9 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
   // Manual sales of catalog pieces take their supplies out of stock; deleting the sale returns them.
   const soldBefore = new Set(previous.sales.map(sale => sale.id));
   const soldNow = new Set(next.sales.map(sale => sale.id));
-  const changes = new Map<string, { saleId: string; note: string; quantity: number }[]>();
-  const change = (supplyId: string, record: { saleId: string; note: string; quantity: number }) =>
+  type Change = { saleId?: string; runId?: string; note: string; quantity: number };
+  const changes = new Map<string, Change[]>();
+  const change = (supplyId: string, record: Change) =>
     changes.set(supplyId, [...(changes.get(supplyId) ?? []), record]);
   for (const sale of next.sales) {
     if (soldBefore.has(sale.id)) continue;
@@ -135,6 +136,22 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
     for (const supply of supplies) {
       const taken = (supply.consumptions ?? []).reduce((total, record) => record.saleId === sale.id ? total + record.quantity : total, 0);
       if (taken) change(supply.id, { saleId: sale.id, note: `Venda excluída · ${sale.name}`, quantity: -taken });
+    }
+  }
+  // Pieces printed for the ready stock take their supplies when registered; deleting the run returns them.
+  const ranBefore = new Set((previous.stockRuns ?? []).map(run => run.id));
+  const ranNow = new Set((next.stockRuns ?? []).map(run => run.id));
+  for (const run of next.stockRuns ?? []) {
+    if (ranBefore.has(run.id)) continue;
+    for (const [supplyId, quantity] of productNeeds(run.productId, run.units, next.products, next.supplies, run.filamentId)) {
+      change(supplyId, { runId: run.id, note: `Peças prontas · ${run.name}`, quantity });
+    }
+  }
+  for (const run of previous.stockRuns ?? []) {
+    if (ranNow.has(run.id)) continue;
+    for (const supply of supplies) {
+      const taken = (supply.consumptions ?? []).reduce((total, record) => record.runId === run.id ? total + record.quantity : total, 0);
+      if (taken) change(supply.id, { runId: run.id, note: `Produção excluída · ${run.name}`, quantity: -taken });
     }
   }
   if (changes.size) {

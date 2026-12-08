@@ -1,5 +1,5 @@
 import type { Data, Order } from './data';
-import { itemOrder } from './orders';
+import { itemOrder, printUnits } from './orders';
 import { addDays } from './proposals';
 
 export const DEFAULT_PRINT_HOURS_PER_DAY = 16;
@@ -10,11 +10,14 @@ export function orderPrintMinutes(order: Order, data: Data): number | null {
     const parts = order.items.map(item => orderPrintMinutes(itemOrder(order, item), data));
     return parts.every(part => part === null) ? null : parts.reduce<number>((total, part) => total + (part ?? 0), 0);
   }
-  if (order.profitReview && order.profitReview.units === order.units) return order.profitReview.inputs.minutes;
+  const printing = printUnits(order);
+  if (order.profitReview && order.profitReview.units === order.units) {
+    return Math.round(order.profitReview.inputs.minutes * printing / order.units);
+  }
   const product = order.productId ? data.products.find(item => item.id === order.productId) : undefined;
   const plan = order.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined);
   if (!plan || plan.inputs.minutes <= 0) return null;
-  return Math.round(plan.inputs.minutes * order.units / plan.units);
+  return Math.round(plan.inputs.minutes * printing / plan.units);
 }
 
 type QueueEntry = { minutes: number | null; finishOn: string | null; late: boolean };

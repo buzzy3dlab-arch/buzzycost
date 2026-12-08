@@ -1,6 +1,6 @@
 import type { Data, Order, Product, Sale, Supply, SupplyPurchase, SupplyUsage } from './data';
 import { filamentTypes } from './catalog';
-import { itemOrder, orderItems } from './orders';
+import { itemOrder, orderItems, printUnits } from './orders';
 
 export const supplyBases = ['piece', 'lot'] as const;
 export const supplyBasesLabels = { piece: 'Por peça', lot: 'Por lote' };
@@ -232,7 +232,7 @@ export function rollToChoose(order: Order, supplies: readonly Supply[]) {
   for (const item of orderItems(order)) {
     const piece = itemOrder(order, item);
     const plan = piecePlan(piece);
-    const { unassigned } = planFilamentRolls(plan, piece.units, supplies, order.filamentId);
+    const { unassigned } = planFilamentRolls(plan, printUnits(piece), supplies, order.filamentId);
     if (unassigned > 0) {
       type ??= plan?.inputs.filament?.type;
       grams += unassigned;
@@ -255,7 +255,7 @@ export function orderStockNeeds(order: Order, supplies: readonly Supply[]) {
   const needs = new Map<string, number>();
   for (const item of orderItems(order)) {
     const piece = itemOrder(order, item);
-    addPlanNeeds(needs, supplies, piecePlan(piece), piece.units, order.filamentId);
+    addPlanNeeds(needs, supplies, piecePlan(piece), printUnits(piece), order.filamentId);
   }
   return needs;
 }
@@ -278,13 +278,40 @@ function supplyNeeds(plan: { units: number; inputs: { supplies?: SupplyUsage[] }
   return needs;
 }
 
-/** Supplies a manual sale of catalog pieces takes out of stock. */
-export function saleSupplyNeeds(sale: Pick<Sale, 'units' | 'productId' | 'orderId' | 'skipSupplies' | 'filamentId'>, products: readonly Product[],
-  supplies: readonly Supply[] = []) {
+/** Supplies a manual sale of catalog pieces takes out of stock; pieces taken from the ready stock were already counted. */
+export function saleSupplyNeeds(sale: Pick<Sale, 'units' | 'productId' | 'orderId' | 'skipSupplies' | 'filamentId' | 'readyUnits'>,
+  products: readonly Product[], supplies: readonly Supply[] = []) {
   if (sale.orderId || sale.skipSupplies || !sale.productId) return new Map<string, number>();
-  const product = products.find(item => item.id === sale.productId);
+  return productNeeds(sale.productId, printUnits(sale), products, supplies, sale.filamentId);
+}
+
+/** Supplies and filament to print `units` pieces of a catalog product. */
+export function productNeeds(productId: string, units: number, products: readonly Product[], supplies: readonly Supply[], filamentId?: string) {
+  const product = products.find(item => item.id === productId);
   const plan = product?.inputs ? { units: product.units, inputs: product.inputs } : undefined;
-  return addPlanNeeds(new Map(), supplies, plan, sale.units, sale.filamentId);
+  return units > 0 ? addPlanNeeds(new Map(), supplies, plan, units, filamentId) : new Map<string, number>();
+}
+
+/**
+ * Ready pieces of a catalog product: those printed for stock minus those used by manual sales and orders.
+ * `exceptOrder` leaves out what an order being edited takes.
+ */
+export function readyStock(data: Pick<Data, 'stockRuns' | 'sales' | 'orders'>, productId: string, exceptOrder?: string) {
+  return readyStocks(data, exceptOrder).get(productId) ?? 0;
+}
+
+/** Ready pieces of every catalog product that has had any. */
+export function readyStocks(data: Pick<Data, 'stockRuns' | 'sales' | 'orders'>, exceptOrder?: string) {
+  const ready = new Map<string, number>();
+  const add = (productId: string | undefined, units: number) => {
+    if (productId && units) ready.set(productId, (ready.get(productId) ?? 0) + units);
+  };
+  for (const run of data.stockRuns ?? []) add(run.productId, run.units);
+  for (const sale of data.sales) if (!sale.orderId) add(sale.productId, -(sale.readyUnits ?? 0));
+  for (const order of data.orders) {
+    if (order.id !== exceptOrder) for (const item of orderItems(order)) add(item.productId, -(item.readyUnits ?? 0));
+  }
+  return ready;
 }
 
 /** What an order's production took from a supply so far; `failure` counts the filament lost in failed prints instead. */

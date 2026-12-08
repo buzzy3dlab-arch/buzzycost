@@ -14,7 +14,7 @@ import { printQueue } from '../print-queue';
 import { orderMessages } from '../messages';
 import {
   checklistDone, checklistSteps, groupOrders, moveOrder, orderDeadline, orderPayment, orderStageNames, orderStages, paymentStatusNames,
-  readyToPrint, toggleChecklist, weekAgenda, type OrderStage
+  orderItems, readyToPrint, toggleChecklist, weekAgenda, type OrderStage
 } from '../orders';
 import { NO_FILAMENT, orderFailures, orderRolls, rollToChoose } from '../supplies';
 import { FailureDialog } from './order-failures';
@@ -240,6 +240,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
             const payment = orderPayment(order);
             const rolls = orderRolls(order, data.supplies);
             const failures = orderFailures(order);
+            const fromStock = orderItems(order).reduce((sum, item) => sum + (item.readyUnits ?? 0), 0);
             const estimate = !profit && order.items ? estimateOrderSale(order, data) : null;
             return <article key={order.id} data-order={order.id}
               className={highlight === order.id ? 'order-card order-card-focus' : 'order-card'} aria-label={order.name}
@@ -264,11 +265,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
                   {payment.status === 'partial' && ` · falta ${money(payment.balance)}`}</span></p>
               {order.items && <ul className="order-items">{order.items.map(item => <li key={item.id}>
                 <span>{item.units}× {item.name}</span><small>{money(item.total)}</small></li>)}</ul>}
-              {(order.notes || order.fileLink || rolls.length > 0) && <div className="order-notes">
+              {(order.notes || order.fileLink || rolls.length > 0 || fromStock > 0) && <div className="order-notes">
                 {order.notes && <p>{order.notes}</p>}
                 {order.fileLink && <a href={order.fileLink} target="_blank" rel="noopener noreferrer" className="link-button">
                   <Link2 aria-hidden="true" />Abrir arquivo</a>}
                 {rolls.length > 0 && <small>Filamento: {rolls.map(roll => roll.name).join(' + ')}</small>}
+                {fromStock > 0 && <small>{fromStock === 1 ? '1 peça pronta' : `${fromStock} peças prontas`} do estoque</small>}
               </div>}
               {order.dueDate && <p className="order-due">Prazo {displayDate(order.dueDate)}
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}

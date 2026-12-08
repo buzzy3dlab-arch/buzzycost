@@ -907,3 +907,15 @@ button.danger:hover { background: #3a2521; }
 .failure-roll .roll-swatch { margin-bottom: .7rem; }
 .failure-roll small { grid-column: 2; color: var(--muted); }
 .order-failures { justify-self: start; color: var(--accent-text); font-size: .85rem; }
+/* Peças prontas */
+.catalog-ready { justify-self: start; padding: .05rem .4rem; border-radius: .3rem; background: var(--accent-panel); color: var(--accent-text); }
+.ready-count { margin: 0 0 .75rem; font-size: 1.05rem; }
+.ready-form { display: grid; gap: .75rem; }
+.ready-form > p { margin: 0; color: var(--muted); font-size: .9rem; }
+.needs-preview { margin: 0; padding-left: 1.1rem; font-size: .9rem; }
+.ready-runs { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.ready-runs h3 { margin: 0 0 .4rem; font-size: .95rem; }
+.ready-runs ul { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.ready-runs li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .9rem; }
+.order-ready, .sale-ready { display: grid; gap: .2rem; }
+.order-ready small, .sale-ready small { color: var(--muted); }

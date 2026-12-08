@@ -13,7 +13,7 @@ export const maintenanceSuggestions = [
 ];
 
 /** Hours a printer has worked: the hours informed before plus the prints of orders (failed ones included) and manual catalog sales. */
-export function printedHours(data: Pick<Data, 'orders' | 'sales' | 'products' | 'printers'>, printer: Printer) {
+export function printedHours(data: Pick<Data, 'orders' | 'sales' | 'products' | 'printers'> & Partial<Pick<Data, 'stockRuns'>>, printer: Printer) {
   let minutes = 0;
   for (const order of data.orders) {
     for (const failure of order.failures ?? []) if (failure.printerId === printer.id) minutes += failure.minutes ?? 0;
@@ -25,12 +25,16 @@ export function printedHours(data: Pick<Data, 'orders' | 'sales' | 'products' | 
       minutes += orderPrintMinutes(piece, data as Data) ?? 0;
     }
   }
+  const productMinutes = (productId: string, units: number) => {
+    const product = data.products.find(item => item.id === productId);
+    if (!product?.inputs || product.inputs.printerId !== printer.id || product.units <= 0) return 0;
+    return product.inputs.minutes * units / product.units;
+  };
   for (const sale of data.sales) {
     if (sale.orderId || !sale.productId) continue;
-    const product = data.products.find(item => item.id === sale.productId);
-    if (!product?.inputs || product.inputs.printerId !== printer.id || product.units <= 0) continue;
-    minutes += product.inputs.minutes * sale.units / product.units;
+    minutes += productMinutes(sale.productId, sale.units - (sale.readyUnits ?? 0));
   }
+  for (const run of data.stockRuns ?? []) minutes += productMinutes(run.productId, run.units);
   return Math.round(((printer.hourOffset ?? 0) + minutes / 60) * 10) / 10;
 }
 

@@ -54,7 +54,9 @@ const product = z.object({ id: text, name: text, channel: text, units, cost: amo
   description: z.optional(z.string().check(z.maxLength(500))) });
 const sale = z.object({ id: text, name: text, units, revenue: amount, cost: amount, fees: amount, date,
   orderId: z.optional(text), estimated: z.optional(z.boolean()),
-  productId: z.optional(text), skipSupplies: z.optional(z.boolean()), filamentId: z.optional(text) })
+  productId: z.optional(text), skipSupplies: z.optional(z.boolean()), filamentId: z.optional(text),
+  /** Pieces taken from the ready stock instead of printed for this sale. */
+  readyUnits: z.optional(units) })
   .check(z.refine(item => Math.abs(item.revenue - item.cost - item.fees) <= 1e12));
 const orderProfitReview = z.object({
   units, inputs: quoteInputs, printer, energy: amount,
@@ -68,7 +70,9 @@ const orderPayment = z.object({
   note: z.optional(text)
 });
 const orderItem = z.object({ id: text, productId: z.optional(text), name: text, units, total: amount,
-  productionPlan: z.optional(productionPlan) });
+  productionPlan: z.optional(productionPlan), readyUnits: z.optional(units) });
+/** Catalog pieces printed ahead to keep ready for sale. */
+const stockRun = z.object({ id: text, productId: text, name: text, units, date, filamentId: z.optional(text) });
 /** A print that went wrong: the filament lost comes out of the rolls and its cost is charged to the order. */
 const printFailure = z.object({ id: text, date,
   rolls: z.array(z.object({ supplyId: text, grams: z.int().check(z.gte(1), z.lte(100_000)) })).check(z.maxLength(32)),
@@ -82,6 +86,8 @@ const order = z.object({
   id: text, productId: z.optional(text), name: text, customer: z.optional(text), units, total: amount,
   items: z.optional(z.array(orderItem).check(z.minLength(2), z.maxLength(50), z.refine(uniqueItems))),
   notes: z.optional(note), fileLink: z.optional(link), filamentId: z.optional(text),
+  /** Pieces taken from the ready stock instead of printed for this order. */
+  readyUnits: z.optional(units),
   dueDate: z.optional(date), status: z.enum(orderStages), updatedAt: z.iso.datetime(),
   productionPlan: z.optional(productionPlan),
   profitReview: z.optional(orderProfitReview),
@@ -115,7 +121,7 @@ const supplyStockCount = z.object({
   consumptionCount: z.optional(z.int().check(z.gte(0), z.lte(100_000)))
 });
 const supplyConsumption = z.object({
-  id: text, date, orderId: z.optional(text), saleId: z.optional(text), note: z.optional(text),
+  id: text, date, orderId: z.optional(text), saleId: z.optional(text), runId: z.optional(text), note: z.optional(text),
   /** Filament lost in a failed print of the order, kept apart from what production uses. */
   failure: z.optional(z.boolean()),
   quantity: z.int().check(z.gte(-maxSupplyStock), z.lte(maxSupplyStock), z.refine(value => value !== 0))
@@ -163,7 +169,8 @@ const schema = z.object({
   orders: z._default(records(order), []), proposals: z._default(records(proposal), []),
   supplies: z._default(records(supply), []),
   customers: z._default(records(customer), []),
-  expenses: z._default(records(expense), [])
+  expenses: z._default(records(expense), []),
+  stockRuns: z._default(records(stockRun), [])
 });
 
 export type Data = z.infer<typeof schema>;
@@ -183,6 +190,7 @@ export type Customer = z.infer<typeof customer>;
 export type Expense = z.infer<typeof expense>;
 export type OrderItem = z.infer<typeof orderItem>;
 export type PrintFailure = z.infer<typeof printFailure>;
+export type StockRun = z.infer<typeof stockRun>;
 export type ProposalItem = z.infer<typeof proposalItem>;
 export type MaintenanceTask = z.infer<typeof maintenanceTask>;
 export type Profile = z.infer<typeof profile>;
@@ -199,7 +207,8 @@ export const initial = (): Data => ({
   proposals: [],
   supplies: [],
   customers: [],
-  expenses: []
+  expenses: [],
+  stockRuns: []
 });
 
 export function parseData(value: unknown): Data {

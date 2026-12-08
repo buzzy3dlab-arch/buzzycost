@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, ClipboardList, FileDown, FileText, ImagePlus, Images, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Calculator, ClipboardList, FileDown, FileText, ImagePlus, Images, ListFilter, MoreHorizontal, PackageCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { filamentNames } from '../catalog';
 import { catalogProposalPricing, catalogTaxPending, reviewCatalogPrice, roundSavedCatalogPrice } from '../catalog-review';
 import type { Data, Product, Supply } from '../data';
@@ -11,7 +11,8 @@ import { orderItems } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopySafety } from '../pricing';
 import { proposalSeed, type ProposalSeed } from '../proposals';
-import { totalSupplyCost } from '../supplies';
+import { readyStocks, totalSupplyCost } from '../supplies';
+import { ReadyStockDialog } from './ready-stock';
 import type { Save } from '../use-workspace';
 import type { Focus } from './links';
 import { CatalogDialog } from './catalog-dialog';
@@ -24,7 +25,7 @@ import { Select } from './ui/form';
 const CatalogPdf = dynamic(() => import('./catalog-publication').then(module => module.CatalogPdf));
 const SocialPost = dynamic(() => import('./catalog-publication').then(module => module.SocialPost));
 
-type Overlay = { type: 'options' | 'pdf' | 'round' } | { type: 'product' | 'social' | 'edit'; product: Product };
+type Overlay = { type: 'options' | 'pdf' | 'round' } | { type: 'product' | 'social' | 'edit' | 'ready'; product: Product };
 type Review = ReturnType<typeof reviewCatalogPrice>;
 const reviewFilters = [
   { id: '', name: 'Todas as situações' },
@@ -104,6 +105,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
     });
   }
 
+  const ready = useMemo(() => readyStocks(data), [data]);
   const productInMenu = overlay?.type === 'product' ? overlay.product : null;
   const editingProduct = overlay?.type === 'edit' ? data.products.find(item => item.id === overlay.product.id) : undefined;
   const missingWeight = productInMenu?.inputs && !hasPrintedWeight(productInMenu.inputs.materials);
@@ -178,6 +180,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
               <div className="catalog-identity">
                 <strong>{product.name}</strong>
                 <small>{product.channel} · {product.units} un.</small>
+                {(ready.get(product.id) ?? 0) > 0 && <small className="catalog-ready">{ready.get(product.id)} prontas</small>}
               </div>
             </div>,
             <div className="catalog-price">
@@ -246,6 +249,9 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
           closeMenu();
           createOrder(productInMenu);
         }}><ClipboardList aria-hidden="true" /> Criar encomenda</Button>
+        <Button disabled={busy} onClick={() => setOverlay({ type: 'ready', product: productInMenu })}>
+          <PackageCheck aria-hidden="true" /> Peças prontas ({ready.get(productInMenu.id) ?? 0})
+        </Button>
         <Button disabled={busy} onClick={() => setOverlay({ type: 'edit', product: productInMenu })}>
           <Pencil aria-hidden="true" /> Editar peça
         </Button>
@@ -282,6 +288,7 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
         if (search && !searchKey(name).includes(search)) setQuery(name);
         closeMenu();
       }} />}
+    {overlay?.type === 'ready' && <ReadyStockDialog product={overlay.product} data={data} busy={busy} save={save} onClose={closeMenu} />}
     {overlay?.type === 'pdf' && <CatalogPdf products={products} readPhotos={readPhotos} onClose={closeMenu} />}
     {overlay?.type === 'social' && <SocialPost product={overlay.product} readPhotos={readPhotos} onClose={closeMenu} />}
   </>;

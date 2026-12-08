@@ -5,7 +5,8 @@ import { AlertTriangle, ArrowUpRight, Box, CheckCircle2, ChevronRight, Percent, 
 import type { AttentionItem, AttentionTarget } from '../attention';
 import type { Links } from './links';
 import type { Data, Product, Sale, Supply } from '../data';
-import { NO_FILAMENT, planFilamentGrams, planMainRoll, rollChoices, saleSupplyNeeds, supplyStock, supplyUnit } from '../supplies';
+import { planFilamentGrams, readyStock, saleSupplyNeeds } from '../supplies';
+import { NeedsPreview, useMainRoll } from './ready-stock';
 import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, topSellers, type SalesPeriod, type SalesPreset } from '../finance';
 import { csvMoney, decimal, displayDate, money, number, text, today } from '../format';
 import type { Save } from '../use-workspace';
@@ -166,12 +167,13 @@ function SaleForm({ data, busy, onSave }: {
     revenue: number(form, 'revenue'), cost: number(form, 'cost'), fees: number(form, 'fees'),
     ...(product ? { productId: product.id } : {}),
     ...(product && usesStock(product) && !form.has('deductSupplies') ? { skipSupplies: true } : {}),
+    ...(product && number(form, 'readyUnits') > 0 ? { readyUnits: Math.min(number(form, 'readyUnits'), number(form, 'units')) } : {}),
     ...(form.has('deductSupplies') && text(form, 'filamentId') ? { filamentId: text(form, 'filamentId') } : {})
   }))}>
     <h2 id="sale-heading">Registrar venda</h2>
     <Select label="Preencher pelo catálogo" name="product" value={selected} onChange={event => setSelected(event.target.value)}
       options={[{ id: '', name: 'Preenchimento manual' }, ...data.products]} />
-    <SaleFields key={selected} product={product} supplies={data.supplies} />
+    <SaleFields key={selected} product={product} supplies={data.supplies} ready={product ? readyStock(data, product.id) : 0} />
     <Submit busy={busy}>Salvar venda</Submit>
   </form>;
 }
@@ -180,19 +182,19 @@ function SaleForm({ data, busy, onSave }: {
 const productPlan = (product?: Product) => product?.inputs ? { units: product.units, inputs: product.inputs } : undefined;
 const usesStock = (product: Product) => Boolean(product.inputs?.supplies?.length) || planFilamentGrams(productPlan(product), 1) > 0;
 
-function SaleFields({ product, supplies }: { product?: Product; supplies: Supply[] }) {
+function SaleFields({ product, supplies, ready }: { product?: Product; supplies: Supply[]; ready: number }) {
   const [deduct, setDeduct] = useState(true);
-  const filamentType = product?.inputs?.filament?.type;
-  const choices = rollChoices(supplies, filamentType);
-  const [roll, setRoll] = useState(() => planMainRoll(productPlan(product), supplies)?.id ?? NO_FILAMENT);
-  const printsFilament = planFilamentGrams(productPlan(product), 1) > 0;
-  const colors = product?.inputs?.materials.filter(material => material.grams + material.purge > 0).length ?? 0;
+  const { roll, select } = useMainRoll(product, supplies);
   const [units, setUnits] = useState(String(product?.units ?? 1));
   const [revenue, setRevenue] = useState<string>();
   const [cost, setCost] = useState<string>();
   const [fees, setFees] = useState<string>();
   const quantity = Number(units);
   const changedQuantity = product !== undefined && quantity !== product.units;
+  const [editedReady, setReadyUnits] = useState<string>();
+  // Until edited, the sale takes as many ready pieces as it can.
+  const readyUnits = editedReady ?? String(Math.max(0, Math.min(ready, quantity || 0)));
+  const fromStock = Math.min(Math.max(0, Number(readyUnits) || 0), quantity, Math.max(0, ready));
 
   return <>
     <div className="fields">
@@ -211,26 +213,19 @@ function SaleFields({ product, supplies }: { product?: Product; supplies: Supply
         value={fees ?? (changedQuantity ? '' : csvMoney(product?.fees ?? 0))} onChange={event => setFees(event.target.value)} />
     </div>
     {changedQuantity && <p aria-live="polite">Informe as taxas do pedido para a nova quantidade. Confira os totais antes de salvar.</p>}
-    {product && usesStock(product) ? <div className="sale-supplies">
+    {product && ready > 0 && <div className="sale-ready">
+      <Numeric label={`Peças prontas usadas (${ready} em estoque)`} name="readyUnits" value={readyUnits} min={0}
+        max={Math.min(ready, quantity || 1)} step={1} required={false} onChange={event => setReadyUnits(event.target.value)} />
+      <small>Peças prontas já tiveram os insumos descontados quando foram produzidas.</small>
+    </div>}
+    {product && usesStock(product) && quantity - fromStock > 0 ? <div className="sale-supplies">
       <label className="check">
         <input type="checkbox" name="deductSupplies" checked={deduct} onChange={event => setDeduct(event.target.checked)} />
-        Dar baixa nos insumos desta venda
+        Dar baixa nos insumos {fromStock > 0 ? `das ${quantity - fromStock} peças impressas agora` : 'desta venda'}
       </label>
-      {deduct && printsFilament && choices.sameType.length + choices.others.length > 0 &&
-        <Select label={colors > 1 ? 'Filamento da cor principal' : 'Filamento usado'} name="filamentId" value={roll}
-          onChange={event => setRoll(event.target.value)}
-          options={[...[...choices.sameType, ...choices.others].map(item => ({ id: item.id, name: `${item.name} · ${supplyStock(item).quantity} g` })),
-            { id: NO_FILAMENT, name: 'Não descontar filamento' }]} />}
-      {deduct && quantity > 0 && <ul aria-live="polite">{[...saleSupplyNeeds({ units: quantity, productId: product.id, filamentId: roll },
-        [product], supplies)]
-        .map(([supplyId, need]) => {
-          const supply = supplies.find(item => item.id === supplyId);
-          if (!supply) return null;
-          const unit = supplyUnit(supply);
-          const left = supplyStock(supply).quantity - need;
-          return <li key={supplyId}>{supply.name}: −{need} {unit}
-            <span className={left < 0 ? 'order-profit-loss' : undefined}> · ficam {left} {unit}</span></li>;
-        })}</ul>}
+      {deduct && select}
+      {deduct && quantity > 0 && <NeedsPreview supplies={supplies}
+        needs={saleSupplyNeeds({ units: quantity, productId: product.id, filamentId: roll, readyUnits: fromStock }, [product], supplies)} />}
       <p>Desmarque se as peças já estavam prontas e os insumos já foram descontados.</p>
     </div> : null}
   </>;
