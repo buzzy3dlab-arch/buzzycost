@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUpRight, Box, CheckCircle2, ChevronRight, Percent, Receipt, Wallet } from 'lucide-react';
-import type { AttentionItem } from '../attention';
+import { ArrowUpRight, Box, Percent, Receipt, Wallet } from 'lucide-react';
 import type { Links } from './links';
 import type { Data, Product, Sale, Supply } from '../data';
 import { planFilamentGrams, readyStock, saleSupplyNeeds } from '../supplies';
@@ -21,7 +20,7 @@ import SalesChart from './sales-chart';
 
 type Props = {
   data: Data; busy: boolean; save: Save;
-  attention: AttentionItem[]; onAttention: (item: AttentionItem) => void; markAttentionSeen?: () => void; links: Links;
+  links: Links;
 };
 
 type PeriodChoice = SalesPreset | 'custom';
@@ -33,7 +32,7 @@ const periodOptions: { id: PeriodChoice; name: string }[] = [
   { id: 'custom', name: 'Escolher datas' }
 ];
 
-export function Dashboard({ data, busy, save, attention, onAttention, markAttentionSeen, links }: Props) {
+export function Dashboard({ data, busy, save, links }: Props) {
   const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('all');
   const [period, setPeriod] = useState<SalesPeriod>({ from: '', until: '' });
   const [periodError, setPeriodError] = useState('');
@@ -98,7 +97,6 @@ export function Dashboard({ data, busy, save, attention, onAttention, markAttent
       </div>
     </PageTitle>
     {showSale && <SaleForm data={data} busy={busy} onSave={addSale} />}
-    <AttentionPanel items={attention} onOpen={onAttention} onMarkSeen={markAttentionSeen} />
     <MonthClose data={data} busy={busy} save={save} onReview={reviewMonth} />
     <div className="dashboard-period">
       <Select label="Período das vendas" value={periodChoice} onChange={event => choosePeriod(event.target.value as PeriodChoice)}
@@ -256,31 +254,6 @@ function SaleFields({ product, supplies, ready }: { product?: Product; supplies:
       <p>Desmarque se as peças já estavam prontas e os insumos já foram descontados.</p>
     </div> : null}
   </>;
-}
-
-const attentionPreview = 6;
-
-function AttentionPanel({ items, onOpen, onMarkSeen }: {
-  items: AttentionItem[]; onOpen: (item: AttentionItem) => void; onMarkSeen?: () => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const shown = expanded ? items : items.slice(0, attentionPreview);
-  if (!items.length) return <section className="panel attention attention-clear" aria-label="Pendências">
-    <CheckCircle2 aria-hidden="true" /><p><strong>Tudo em dia.</strong> Nenhuma encomenda atrasada, orçamento esperando retorno ou insumo em falta.</p>
-  </section>;
-  return <section className="panel attention" aria-labelledby="attention-title">
-    <div className="panel-head"><h2 id="attention-title"><AlertTriangle aria-hidden="true" /> Precisa de atenção</h2>
-      {onMarkSeen && <Button size="small" onClick={onMarkSeen}>Marcar todos como vistos</Button>}</div>
-    <ul>{shown.map(item => <li key={item.id}>
-      <button type="button" className="attention-item" data-severity={item.severity} onClick={() => onOpen(item)}>
-        <span className="attention-dot" aria-hidden="true" />
-        <span className="attention-text"><strong>{item.title}</strong><small>{item.detail}</small></span>
-        <span className="attention-action">{item.action}<ChevronRight aria-hidden="true" /></span>
-      </button>
-    </li>)}</ul>
-    {items.length > attentionPreview && <Button size="small" onClick={() => setExpanded(!expanded)}>
-      {expanded ? 'Mostrar menos' : `Ver todas (${items.length})`}</Button>}
-  </section>;
 }
 
 function SaleCostDialog({ sale, busy, onSave, onClose }: {

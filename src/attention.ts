@@ -6,7 +6,7 @@ import { orderDeadline, orderPayment, readyToPrint } from './orders';
 import { printQueue } from './print-queue';
 import { proposalFollowUp, proposalNumber } from './proposals';
 import { backupDue } from './backup';
-import { orderStockNeeds, supplyRunningLow, supplyStock, supplyUnit } from './supplies';
+import { lowStockAlert, orderStockNeeds, supplyStock, supplyUnit } from './supplies';
 
 export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard' | 'printers' | 'settings';
 export type AttentionTarget =
@@ -98,12 +98,10 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
       action: 'Lembrar cliente', target: { type: 'proposal', id: proposal.id } });
   }
 
-  for (const supply of data.supplies) {
-    if (!supplyRunningLow(supply)) continue;
-    const { quantity } = supplyStock(supply);
+  for (const { supply, quantity, unit } of lowStockAlert(data.supplies)?.items ?? []) {
     items.push({ id: `low-${supply.id}`, page: 'supplies', severity: 'medium', version: quantity <= 0 ? 'empty' : 'low',
       title: `Estoque baixo: ${supply.name}`,
-      detail: `${quantity} ${supplyUnit(supply)} em estoque${supply.minimum !== undefined ? ` · mínimo ${supply.minimum}` : ''}`,
+      detail: `${quantity} ${unit} em estoque${supply.minimum !== undefined ? ` · mínimo ${supply.minimum}` : ''}`,
       action: 'Ver lista de compras', target: { type: 'page', page: 'supplies' } });
   }
 

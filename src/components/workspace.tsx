@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Boxes, Calculator, ClipboardList, FileText, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
+import { Boxes, Calculator, ClipboardList, FileText, House, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
 import { attentionCounts, attentionItems, type AttentionItem } from '../attention';
 import { findCustomer } from '../customers';
 import type { Order, OrderItem, Product } from '../data';
@@ -14,15 +14,15 @@ import { emptyBasket, readBasket, writeBasket, type Basket } from '../basket';
 import { useWorkspace } from '../use-workspace';
 import { useAttention } from '../use-attention';
 import { AttentionStrip } from './attention-strip';
+import { Home } from './home';
 import { UndoToast } from './undo-toast';
-import { LowStockAlert } from './low-stock-alert';
 import { SetupGuide } from './setup-guide';
-import { Pricing } from './pricing';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
 import { Field, Submit, submitData } from './ui/form';
 
 const sectionLoading = () => <p className="panel" role="status">Carregando seção…</p>;
+const Pricing = dynamic(() => import('./pricing').then(module => module.Pricing), { loading: sectionLoading });
 const ProductPhoto = dynamic(() => import('./product-photo').then(module => module.ProductPhoto));
 const Catalog = dynamic(() => import('./catalog').then(module => module.Catalog), { loading: sectionLoading });
 const Orders = dynamic(() => import('./orders').then(module => module.Orders), { loading: sectionLoading });
@@ -38,10 +38,11 @@ const Customers = dynamic(() => import('./customers').then(module => module.Cust
 const Supplies = dynamic(() => import('./supplies').then(module => module.Supplies), { loading: sectionLoading });
 
 const navigation = [
+  { key: 'home', icon: House, name: 'Início', group: 'main', hint: '' },
   { key: 'pricing', icon: Calculator, name: 'Calculadora', group: 'main', hint: '' },
-  { key: 'dashboard', icon: Receipt, name: 'Vendas', group: 'main', hint: '' },
   { key: 'orders', icon: ClipboardList, name: 'Encomendas', group: 'main', hint: '' },
   { key: 'products', icon: Package, name: 'Catálogo', group: 'main', hint: '' },
+  { key: 'dashboard', icon: Receipt, name: 'Vendas', group: 'business', hint: 'Receitas, despesas e fechamento' },
   { key: 'proposals', icon: FileText, name: 'Orçamentos', group: 'business', hint: 'Propostas em PDF e aprovação' },
   { key: 'customers', icon: Users, name: 'Clientes', group: 'business', hint: 'Contatos e histórico de pedidos' },
   { key: 'supplies', icon: Boxes, name: 'Insumos', group: 'business', hint: 'Estoque e lista de compras' },
@@ -144,7 +145,8 @@ function Status({ model }: { model: ReturnType<typeof useWorkspace> }) {
 }
 
 function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; installApp?: () => Promise<void> }) {
-  const [page, setPage] = useState<Page>('pricing');
+  const [page, setPage] = useState<Page>('home');
+  const [pricingVisited, setPricingVisited] = useState(false);
   const [catalogVisited, setCatalogVisited] = useState(false);
   const [menu, setMenu] = useState(false);
   const catalogScroll = useRef(0);
@@ -172,8 +174,6 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const attention = useMemo(() => attentionItems(data, day), [data, day]);
   const { unseen, markSeen } = useAttention(attention, userId);
   const badges: Partial<Record<Page, number>> = attentionCounts(unseen);
-  const stockNotices = unseen.filter(item => item.id.startsWith('low-'));
-  const stockNoticeIds = new Set(stockNotices.map(item => item.id));
   const moreBadge = moreNavigation.reduce((total, item) => total + (badges[item.key] ?? 0), 0);
   const setBasket = useCallback((next: Basket) => {
     setBasketState(next);
@@ -217,6 +217,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     if (page === 'products') catalogScroll.current = window.scrollY;
     if (next === 'products') setCatalogVisited(true);
     else window.scrollTo({ top: 0 });
+    if (next === 'pricing') setPricingVisited(true);
     setPage(next);
   }
 
@@ -301,18 +302,16 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         <Status model={model} />
         {model.undo && <UndoToast key={model.undo.version} message={model.undo.message} onUndo={() => void model.undoLast()}
           onDone={model.settleUndo} />}
-        {page !== 'supplies' && stockNotices.length > 0 && <LowStockAlert
-          supplies={data.supplies.filter(item => stockNoticeIds.has(`low-${item.id}`))}
-          onDismiss={() => markSeen(stockNotices)} onOpen={() => visitPage('supplies')} />}
         {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
           {model.loading ? 'Recarregando…' : 'Recarregar dados'}
         </Button>}
-        {page === 'dashboard' && <Dashboard {...context} attention={attention} onAttention={openNotice}
-          markAttentionSeen={unseen.length ? () => {
+        {page === 'home' && <Home day={day} orders={data.orders} attention={attention}
+          onCalculate={() => navigate('pricing')} onOpen={openNotice} onMarkSeen={unseen.length ? () => {
             markSeen(unseen);
             model.setStatus({ message: 'Avisos marcados como vistos.' });
-          } : undefined} links={links} />}
-        <div hidden={page !== 'pricing'}>
+          } : undefined} />}
+        {page === 'dashboard' && <Dashboard {...context} links={links} />}
+        {pricingVisited && <div hidden={page !== 'pricing'}>
           <Pricing {...context} key={quote.version} active={page === 'pricing'} repriceProduct={quote.product}
             restoredDraft={quote.draft} onDraftChange={saveDraft}
             openPhoto={setPhotoProduct} showCatalog={() => navigate('products')}
@@ -320,9 +319,9 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             createOrder={(product, customer) => setOrderEditor({ product, customer })} openProposal={links.openProposal}
             basket={basket} onBasket={setBasket} nextPiece={nextPiece}
             createBasketOrder={(items, customer) => setOrderEditor({ items, customer })}
-            notice={<AttentionStrip items={unseen} onOpen={openNotice} onShowAll={() => navigate('dashboard')} />}
+            notice={<AttentionStrip items={unseen} onOpen={openNotice} onShowAll={() => navigate('home')} />}
             footer={<SetupGuide {...context} open={navigate} />} />
-        </div>
+        </div>}
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
             photoRevision={photoRevision} newPrice={newPrice} recalculate={startQuote} reload={reload}

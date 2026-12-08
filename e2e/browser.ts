@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const site = join(root, 'out');
 const auditScript = join(root, 'e2e', 'layout-audit.js');
 
-const pages = ['Calculadora', 'Vendas', 'Encomendas', 'Catálogo', 'Orçamentos', 'Clientes', 'Insumos', 'Impressoras', 'Canais', 'Configurações'];
+const pages = ['Início', 'Calculadora', 'Vendas', 'Encomendas', 'Catálogo', 'Orçamentos', 'Clientes', 'Insumos', 'Impressoras', 'Canais', 'Configurações'];
 const sizes = [
   { width: 360, height: 780, mobile: true }, { width: 390, height: 844, mobile: true }, { width: 768, height: 1024, mobile: true },
   { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 768 }, { width: 1500, height: 900 }, { width: 1920, height: 1080 }
@@ -86,6 +86,7 @@ async function open(browser: Browser, url: string, size: typeof sizes[number]) {
   page.on('dialog', dialog => void dialog.accept());
   await page.goto(url);
   await page.getByRole('button', { name: 'Abrir demonstração' }).click();
+  await page.getByRole('heading', { name: 'Início', exact: true }).waitFor();
   await go(page, 'Configurações');
   await page.locator('input[name=backup]').setInputFiles({ name: 'amostra.json', mimeType: 'application/json', buffer: Buffer.from(sampleBackup()) });
   await page.getByRole('button', { name: 'Restaurar dados' }).click();
