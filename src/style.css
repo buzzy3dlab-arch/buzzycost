@@ -919,3 +919,20 @@ button.danger:hover { background: #3a2521; }
 .ready-runs li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .9rem; }
 .order-ready, .sale-ready { display: grid; gap: .2rem; }
 .order-ready small, .sale-ready small { color: var(--muted); }
+.catalog-rise { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .8rem; margin: .6rem 0;
+  padding: .6rem .75rem; border: 1px solid var(--accent-line); border-radius: .55rem; background: var(--accent-panel); }
+.catalog-rise p { margin: 0; flex: 1 1 14rem; font-size: .9rem; }
+.stock-pace { color: var(--muted); font-size: .78rem; }
+.stock-pace[data-soon] { color: var(--accent-text); }
+.supplies-shopping h3 { margin: .8rem 0 .3rem; font-size: .95rem; }
+.month-filament { display: grid; gap: .45rem; margin-bottom: 1rem; }
+.month-filament h3 { margin: 0; font-size: .93rem; }
+.month-filament > p { margin: 0; font-size: .9rem; }
+.month-filament-lost { color: var(--accent-text); }
+.month-filament ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .3rem; }
+.month-filament li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .3rem 0;
+  border-bottom: 1px solid var(--line); }
+.month-filament li .roll-swatch { width: 1.4rem; height: 1.4rem; }
+.month-filament li > span:nth-child(2) { display: grid; min-width: 0; }
+.month-filament li small { color: var(--muted); font-size: .76rem; }
+.failure-roll .roll-swatch { width: 1.6rem; height: 1.6rem; }

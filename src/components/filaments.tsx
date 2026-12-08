@@ -7,7 +7,7 @@ import type { Supply } from '../data';
 import { displayDate, money, today } from '../format';
 import { DEFAULT_FILAMENT_MINIMUM, DEFAULT_ROLL_WEIGHT, DEFAULT_SPOOL_WEIGHT, filamentOnRolls, fixPurchase, latestSupplyPurchase,
   purchaseAsRolls, rollChoices, rollInUse,
-  rollLevel, rollWeight, supplyPurchaseUnitCost, supplyRunningLow, supplyStock } from '../supplies';
+  rollLevel, rollWeight, supplyForecast, supplyPurchaseUnitCost, supplyRunningLow, supplyStock } from '../supplies';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
@@ -37,8 +37,9 @@ function guessColor(name: string) {
 
 export type FilamentValues = { item: Supply; message: string };
 
-export function RollCard({ supply, busy, onWeigh, onBuy, onEdit, onHistory }: {
-  supply: Supply; busy: boolean; onWeigh: () => void; onBuy: () => void; onEdit: () => void; onHistory: () => void;
+export function RollCard({ supply, busy, reserved = 0, forecast = null, onWeigh, onBuy, onEdit, onHistory }: {
+  supply: Supply; busy: boolean; reserved?: number; forecast?: ReturnType<typeof supplyForecast>;
+  onWeigh: () => void; onBuy: () => void; onEdit: () => void; onHistory: () => void;
 }) {
   const level = rollLevel(supply);
   const stock = supplyStock(supply);
@@ -65,6 +66,7 @@ export function RollCard({ supply, busy, onWeigh, onBuy, onEdit, onHistory }: {
     <small className="roll-note">{stock.count
       ? `Pesado em ${displayDate(stock.count.date).slice(0, 5)}${usedSince > 0 ? ` · ${grams(usedSince)} g impressos depois` : ''}`
       : 'Ainda não pesado · saldo estimado'}</small>
+    {!supply.archived && <StockPace unit="g" reserved={reserved} forecast={forecast} />}
     <div className="roll-actions">
       <Button size="small" disabled={busy} onClick={onWeigh}><Scale aria-hidden="true" /> Pesar</Button>
       <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar</Button>
@@ -316,4 +318,12 @@ export function RollPicker({ title, type, grams: need, supplies, onPick, onClose
       <div className="roll-options">{others.map(option)}</div></details> : <div className="roll-options">{others.map(option)}</div>)}
     <div className="row"><Button onClick={() => onPick(null)}>Não descontar filamento</Button></div>
   </CatalogDialog>;
+}
+
+/** Reserved for the queue and how long the stock lasts at the current pace. */
+export function StockPace({ unit, reserved, forecast }: { unit: string; reserved: number; forecast: ReturnType<typeof supplyForecast> }) {
+  const parts = [reserved > 0 && `${grams(reserved)} ${unit} reservados para a fila`,
+    forecast && (forecast.days === 0 ? 'não cobre a fila' : forecast.days <= 90 && `dura ~${forecast.days} ${forecast.days === 1 ? 'dia' : 'dias'}`)]
+    .filter(Boolean);
+  return parts.length ? <small className="stock-pace" data-soon={forecast && forecast.days <= 7 || undefined}>{parts.join(' · ')}</small> : null;
 }

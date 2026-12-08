@@ -1,5 +1,5 @@
-import type { Data, Order, Product, Sale, Supply, SupplyPurchase, SupplyUsage } from './data';
-import { filamentTypes } from './catalog';
+import type { Data, Order, Product, QuoteInputs, Sale, Supply, SupplyPurchase, SupplyUsage } from './data';
+import { FILAMENT_PRICE_PER_KG, filamentPresetPrices, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
 import { itemOrder, orderItems, printUnits } from './orders';
 
 export const supplyBases = ['piece', 'lot'] as const;
@@ -162,6 +162,40 @@ export function rollPricePerKg(supply: Supply) {
   return price >= 0.01 ? price : undefined;
 }
 
+/** Cost per kg a quote uses for a roll: its last purchase, else the preset of its type. */
+export function rollQuotePrice(roll: Supply) {
+  return Math.min(MAX_FILAMENT_PRICE_PER_KG, rollPricePerKg(roll) ??
+    (roll.filamentType && roll.filamentType !== 'other' ? filamentPresetPrices[roll.filamentType] : FILAMENT_PRICE_PER_KG));
+}
+
+/** A saved quote with each color priced by what its roll costs today. */
+export function withCurrentRollPrices(inputs: QuoteInputs, supplies: readonly Supply[]): QuoteInputs {
+  if (!inputs.materials.some(material => material.supplyId)) return inputs;
+  const rollOf = (id?: string) => id ? supplies.find(supply => supply.id === id && supply.filamentType) : undefined;
+  const main = rollOf(inputs.materials[0]?.supplyId);
+  return { ...inputs,
+    filament: main?.filamentType ? { type: inputs.filament?.type ?? main.filamentType, pricePerKg: rollQuotePrice(main) } : inputs.filament,
+    materials: inputs.materials.map((material, index) => {
+      const roll = index > 0 ? rollOf(material.supplyId) : undefined;
+      return roll ? { ...material, pricePerKg: rollQuotePrice(roll) } : material;
+    }) };
+}
+
+/** Rolls of a catalog piece that cost more per kg now than when it was quoted. */
+export function filamentPriceRises(product: Pick<Product, 'inputs'>, supplies: readonly Supply[]) {
+  const inputs = product.inputs;
+  if (!inputs) return [];
+  const rises: { roll: Supply; from: number; to: number }[] = [];
+  inputs.materials.forEach((material, index) => {
+    const roll = material.supplyId ? supplies.find(supply => supply.id === material.supplyId && supply.filamentType) : undefined;
+    const from = index === 0 ? inputs.filament?.pricePerKg : material.pricePerKg;
+    if (!roll || from === undefined || rises.some(rise => rise.roll.id === roll.id)) return;
+    const to = rollQuotePrice(roll);
+    if (to - from >= 0.01) rises.push({ roll, from, to });
+  });
+  return rises;
+}
+
 /**
  * The roll of the main color: the one chosen on the order or sale, else the roll saved with the quote,
  * else the only roll of the quoted type.
@@ -264,6 +298,46 @@ export function orderStockNeeds(order: Order, supplies: readonly Supply[]) {
 export function orderRolls(order: Order, supplies: readonly Supply[]) {
   const needs = orderStockNeeds(order, supplies);
   return supplies.filter(supply => supply.filamentType && needs.has(supply.id));
+}
+
+/** Supplies the orders still waiting to print will take, in the unit of each supply. */
+export function reservedSupplies(orders: readonly Order[], supplies: readonly Supply[]) {
+  const reserved = new Map<string, number>();
+  for (const order of orders) {
+    if (order.status !== 'file' && order.status !== 'queued') continue;
+    for (const [id, quantity] of orderStockNeeds(order, supplies)) reserved.set(id, (reserved.get(id) ?? 0) + quantity);
+  }
+  return reserved;
+}
+
+const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T12:00:00Z`) / 86_400_000);
+
+/**
+ * How fast a supply goes: what left it in the last 30 days (or since the first use, at least a week),
+ * and for how many days what is not reserved lasts at that pace. Null without recent use.
+ */
+export function supplyForecast(supply: Supply, day: string, reserved = 0) {
+  const today = dayNumber(day);
+  const recent = (supply.consumptions ?? []).filter(record => today - dayNumber(record.date) < 30 && dayNumber(record.date) <= today);
+  const used = recent.reduce((total, record) => total + record.quantity, 0);
+  if (used <= 0) return null;
+  const first = Math.min(...(supply.consumptions ?? []).map(record => dayNumber(record.date)));
+  const perDay = used / Math.min(30, Math.max(7, today - first + 1));
+  const free = supplyStock(supply).quantity - reserved;
+  return { perDay, free, days: free <= 0 ? 0 : Math.floor(free / perDay) };
+}
+
+/** Supplies not yet below the minimum that will be soon: what is reserved for the queue takes them there, or they last a week or less. */
+export function supplyRunningOut(supplies: readonly Supply[], day: string, reserved: ReadonlyMap<string, number>) {
+  return supplies.filter(supply => !supply.archived && !supplyRunningLow(supply)).flatMap(supply => {
+    const held = reserved.get(supply.id) ?? 0;
+    const forecast = supplyForecast(supply, day, held);
+    const free = supplyStock(supply).quantity - held;
+    const short = held > 0 && (free < 0 || (supply.minimum !== undefined && free <= supply.minimum));
+    if (!short && !(forecast && forecast.days <= 7)) return [];
+    const target = Math.max(supply.minimum ?? 0, 0) * 2 || 1;
+    return [{ supply, free, reserved: held, days: forecast?.days, missing: Math.max(1, target - free) }];
+  });
 }
 
 /** Supplies used to make `units` pieces of a quote planned for `plan.units`; lot supplies scale up by whole lots. */

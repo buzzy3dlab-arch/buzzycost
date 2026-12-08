@@ -11,7 +11,7 @@ import { orderItems } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN, hasPrintedWeight, profitPerPrintHour, quoteCopySafety } from '../pricing';
 import { proposalSeed, type ProposalSeed } from '../proposals';
-import { readyStocks, totalSupplyCost } from '../supplies';
+import { filamentPriceRises, readyStocks, totalSupplyCost } from '../supplies';
 import { ReadyStockDialog } from './ready-stock';
 import type { Save } from '../use-workspace';
 import type { Focus } from './links';
@@ -31,7 +31,8 @@ const reviewFilters = [
   { id: '', name: 'Todas as situações' },
   { id: 'margin', name: 'Abaixo da margem' },
   { id: 'fees', name: 'Taxas a confirmar' },
-  { id: 'incomplete', name: 'Dados incompletos' }
+  { id: 'incomplete', name: 'Dados incompletos' },
+  { id: 'filament', name: 'Filamento mais caro' }
 ];
 
 export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, createOrder, createProposal, readPhotos, photoRevision, active, reload,
@@ -62,16 +63,21 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
     key.includes(search) && (!activeChannel || activeChannel === product.channel))
     .map(({ product }) => product), [indexed, search, activeChannel]);
   const reviews = useMemo(() => {
-    if (!reviewFilter) return new Map<string, Review>();
+    if (!reviewFilter || reviewFilter === 'filament') return new Map<string, Review>();
     return new Map(matches.map(product => [product.id, reviewCatalogPrice(product, data, reviewPrices && useDefaults)]));
   }, [matches, data, reviewPrices, useDefaults, reviewFilter]);
+  const rises = useMemo(() => new Map(data.products.flatMap(product => {
+    const found = filamentPriceRises(product, data.supplies);
+    return found.length ? [[product.id, found]] : [];
+  })), [data.products, data.supplies]);
   const products = useMemo(() => matches.filter(product => {
+    if (reviewFilter === 'filament') return rises.has(product.id);
     const review = reviews.get(product.id);
     if (reviewFilter === 'incomplete') return review?.kind === 'blocked';
     if (reviewFilter === 'margin') return review?.kind === 'ready' && !review.savedSale.meetsMargin;
     if (reviewFilter === 'fees') return review?.kind === 'ready' ? review.taxPending : catalogTaxPending(product, data);
     return true;
-  }), [matches, reviewFilter, reviews, data]);
+  }), [matches, reviewFilter, reviews, data, rises]);
 
   useEffect(() => {
     if (!active || !pageItems.length) return;
@@ -158,6 +164,11 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
         <Select label="Revisão de preço" value={reviewFilter} options={reviewFilters}
           onChange={event => setReviewFilter(event.target.value)} />
       </div>
+      {rises.size > 0 && reviewFilter !== 'filament' && <div className="catalog-rise" role="status">
+        <p><strong>{rises.size === 1 ? '1 peça' : `${rises.size} peças`}</strong> com filamento mais caro desde a cotação.
+          O lucro delas pode ter caído.</p>
+        <Button size="small" onClick={() => setReviewFilter('filament')}>Ver peças</Button>
+      </div>}
       {reviewPrices && <div className="catalog-review-options">
         <div className="panel-head"><strong>Revisão de preços</strong>
           <Button size="small" onClick={() => setReviewPrices(false)}>Encerrar revisão</Button>
@@ -192,6 +203,8 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
               </>}
               {review?.kind === 'blocked' && <small>{review.reason}</small>}
               {reviewFilter === 'fees' && <small>Taxas a confirmar</small>}
+              {rises.get(product.id)?.map(({ roll, from, to }) => <small key={roll.id} className="catalog-review-warning">
+                {roll.name} subiu: {money(from)} → {money(to)}/kg</small>)}
             </div>,
             <div className="catalog-actions">
               <Button size="small" onClick={() => recalculate(review?.kind === 'ready' ? { ...product, inputs: review.inputs } : product)}>

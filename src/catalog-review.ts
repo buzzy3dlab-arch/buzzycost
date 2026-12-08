@@ -3,6 +3,7 @@ import type { Data, Product, QuoteInputs } from './data';
 import { defaultNuvemshop, nuvemshopRate } from './nuvemshop';
 import { calculateQuote, DEFAULT_MINIMUM_MARGIN, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
 import type { ProposalPricing } from './proposals';
+import { withCurrentRollPrices } from './supplies';
 
 export function quoteRate(inputs: QuoteInputs, data: Data) {
   const rate = channelRate(inputs, data);
@@ -95,7 +96,7 @@ export function reviewCatalogPrice(product: Product, data: Data, useCurrentDefau
   const shop = saved.shop && { ...saved.shop, profile,
     externalConfirmed: saved.shop.externalConfirmed && saved.shop.profile.plan === profile.plan };
   return reviewPricing(product, data, {
-    ...saved, shop,
+    ...withCurrentRollPrices(saved, data.supplies), shop,
     packaging: useCurrentDefaults ? data.settings.defaultPackaging ?? saved.packaging : saved.packaging,
     finishing: useCurrentDefaults ? data.settings.defaultFinishing ?? saved.finishing : saved.finishing
   });

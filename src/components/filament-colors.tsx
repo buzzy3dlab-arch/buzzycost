@@ -1,11 +1,10 @@
 'use client';
 
 import { Plus, X } from 'lucide-react';
-import { FILAMENT_PRICE_PER_KG, filamentNames, filamentPresetPrices, filamentTypes, MAX_FILAMENT_PRICE_PER_KG,
-  quoteFilament, type FilamentType } from '../catalog';
+import { filamentNames, filamentPresetPrices, filamentTypes, MAX_FILAMENT_PRICE_PER_KG, quoteFilament, type FilamentType } from '../catalog';
 import type { QuoteInputs, Supply } from '../data';
 import { money } from '../format';
-import { rollPricePerKg } from '../supplies';
+import { rollQuotePrice } from '../supplies';
 import { Button } from './ui/button';
 import { Numeric, Select } from './ui/form';
 
@@ -13,8 +12,7 @@ import { Numeric, Select } from './ui/form';
 export type ColorFields = Record<string, string | undefined>;
 
 /** Cost per kg of a registered roll: its last purchase, else the preset of its type. */
-export const rollPrice = (roll: Supply) => Math.min(MAX_FILAMENT_PRICE_PER_KG, rollPricePerKg(roll) ??
-  (roll.filamentType && roll.filamentType !== 'other' ? filamentPresetPrices[roll.filamentType] : FILAMENT_PRICE_PER_KG));
+export const rollPrice = rollQuotePrice;
 
 /** Rolls that can be chosen: the active ones and any already saved in `keep`. */
 export function colorRolls(supplies: readonly Supply[], keep: readonly { supplyId?: string }[] = []) {

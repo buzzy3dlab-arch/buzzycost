@@ -96,3 +96,42 @@ test('cadastra vários rolos abertos da mesma cor, pesados um a um, e lacrados j
   assert.equal(rollLevel(rolls).rolls, 2.04);
   assert.doesNotThrow(() => parseData({ ...initial(), supplies: [rolls] }));
 });
+
+test('avisa quando o rolo de uma peça do catálogo ficou mais caro e revisa com o valor de hoje', async () => {
+  const { filamentPriceRises, withCurrentRollPrices } = await import('../src/supplies.ts');
+  const branco = { id: 'branco', name: 'PLA Branco', filamentType: 'pla' as const,
+    purchases: [{ id: 'c1', date: '2026-12-01', quantity: 1000, total: 90 }] };
+  const inputs = { printerId: 'p', channelId: 'direct', minutes: 60, filament: { type: 'pla' as const, pricePerKg: 90 },
+    materials: [{ grams: 50, purge: 0, supplyId: 'branco' }], labor: 0, packaging: 0, extras: 0, waste: 0,
+    mode: 'margin' as const, target: 55, discount: 0 };
+  assert.deepEqual(filamentPriceRises({ inputs }, [branco]), []);
+  const dearer = { ...branco, purchases: [...branco.purchases, { id: 'c2', date: '2026-12-05', quantity: 1000, total: 120 }] };
+  assert.deepEqual(filamentPriceRises({ inputs }, [dearer]).map(({ from, to }) => [from, to]), [[90, 120]]);
+  assert.equal(withCurrentRollPrices(inputs, [dearer]).filament?.pricePerKg, 120);
+  // Mais barato não avisa.
+  const cheaper = { ...branco, purchases: [...branco.purchases, { id: 'c2', date: '2026-12-05', quantity: 1000, total: 80 }] };
+  assert.deepEqual(filamentPriceRises({ inputs }, [cheaper]), []);
+});
+
+test('reserva o filamento da fila e prevê quando o rolo acaba no ritmo atual', async () => {
+  const { reservedSupplies, supplyForecast, supplyRunningOut } = await import('../src/supplies.ts');
+  const day = '2026-12-08';
+  const consumptions = [{ id: 'a', date: '2026-11-20', quantity: 200 }, { id: 'b', date: '2026-12-01', quantity: 100 },
+    { id: 'velho', date: '2026-10-01', quantity: 50 }];
+  const branco: Supply = { id: 'branco', name: 'PLA Branco', filamentType: 'pla', minimum: 100,
+    purchases: [{ id: 'c', date: '2026-10-01', quantity: 1000, total: 100 }], consumptions };
+  // 300 g nos últimos 30 dias = 10 g/dia; sobram 650 g.
+  assert.deepEqual(supplyForecast(branco, day), { perDay: 10, free: 650, days: 65 });
+  const order = { id: 'o', name: 'Vaso', units: 1, total: 50, status: 'queued' as const, updatedAt: '2026-12-08T10:00:00.000Z', payments: [],
+    productionPlan: { units: 1, inputs: { printerId: 'p', channelId: 'direct', minutes: 60, materials: [{ grams: 560, purge: 0, supplyId: 'branco' }],
+      labor: 0, packaging: 0, extras: 0, waste: 0, mode: 'margin' as const, target: 55, discount: 0 } } };
+  const reserved = reservedSupplies([order, { ...order, id: 'p', status: 'printing' as const }], [branco]);
+  assert.deepEqual([...reserved], [['branco', 560]]);
+  assert.equal(supplyForecast(branco, day, 560)?.days, 9);
+  // A fila leva o rolo abaixo do mínimo: entra em "vai acabar logo".
+  const soon = supplyRunningOut([branco], day, reserved);
+  assert.equal(soon.length, 1);
+  assert.equal(soon[0].free, 90);
+  assert.deepEqual(supplyRunningOut([branco], day, new Map()), []);
+  assert.equal(supplyForecast({ ...branco, consumptions: [] }, day), null);
+});

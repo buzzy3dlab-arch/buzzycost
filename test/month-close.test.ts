@@ -41,3 +41,15 @@ test('fechamento soma vendas, recebimentos e despesas e mostra o lucro real', ()
   assert.equal(close.received, 180);
   assert.equal(close.receivable, 120);
 });
+
+test('relatório de filamento do mês separa o que virou peça do que foi perdido em falhas', async () => {
+  const { monthFilament } = await import('../src/month-close.ts');
+  const branco = { id: 'branco', name: 'PLA Branco', filamentType: 'pla' as const,
+    purchases: [{ id: 'c', date: '2026-11-01', quantity: 1000, total: 100 }],
+    consumptions: [{ id: 'a', date: '2026-12-02', orderId: 'o', quantity: 300 }, { id: 'b', date: '2026-12-03', orderId: 'o', quantity: -100 },
+      { id: 'f', date: '2026-12-04', orderId: 'o', failure: true, quantity: 50 }, { id: 'n', date: '2026-11-30', saleId: 's', quantity: 70 }] };
+  const argola = { id: 'argola', name: 'Argola', purchases: [], consumptions: [{ id: 'x', date: '2026-12-02', quantity: 5 }] };
+  const report = monthFilament([branco, argola], '2026-12');
+  assert.equal(report.rows.length, 1);
+  assert.deepEqual({ used: report.used, lost: report.lost, cost: report.cost, lostCost: report.lostCost }, { used: 200, lost: 50, cost: 25, lostCost: 5 });
+});

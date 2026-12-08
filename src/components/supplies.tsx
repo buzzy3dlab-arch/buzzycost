@@ -1,16 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Archive, Copy, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import type { Data, Supply, SupplyPurchase } from '../data';
 import { displayDate, money, number, searchKey, text, today } from '../format';
 import { canDeletePurchase, deletePurchase, filamentGroups, filamentSummary, fixPurchase, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
-  rollWeight, supplyPurchaseUnitCost, supplyReferences, supplyRunningLow, supplyShoppingList, supplyStock, supplyUnit,
-  supplyUnitMoney } from '../supplies';
+  reservedSupplies, rollWeight, supplyForecast, supplyPurchaseUnitCost, supplyReferences, supplyRunningLow, supplyRunningOut, supplyShoppingList,
+  supplyStock, supplyUnit, supplyUnitMoney } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { filamentNames, type FilamentType } from '../catalog';
-import { CardTools, FilamentForm, RollCard, WeighForm, type FilamentValues } from './filaments';
+import { CardTools, FilamentForm, RollCard, StockPace, WeighForm, type FilamentValues } from './filaments';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Numeric, Submit, submitData } from './ui/form';
@@ -36,6 +36,10 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   const [typeFilter, setTypeFilter] = useState<FilamentType | 'all'>('all');
   const [listCopied, setListCopied] = useState('');
   const shopping = supplyShoppingList(data.supplies).filter(({ supply }) => isFilament(supply) === (tab === 'filament'));
+  const day = today();
+  const reserved = useMemo(() => reservedSupplies(data.orders, data.supplies), [data.orders, data.supplies]);
+  const soon = supplyRunningOut(data.supplies, day, reserved).filter(({ supply }) => isFilament(supply) === (tab === 'filament'));
+  const forecast = (item: Supply) => ({ reserved: reserved.get(item.id) ?? 0, forecast: supplyForecast(item, day, reserved.get(item.id) ?? 0) });
   const summary = filamentSummary(data.supplies);
   const list = tab === 'filament' ? filaments : others;
   const active = list.filter(item => !item.archived);
@@ -124,9 +128,9 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   }, isFilament(item) ? 'Peso salvo. Estoque atualizado.' : 'Contagem salva. Estoque atualizado.');
 
   const cards = (items: Supply[]) => items.map(item => isFilament(item)
-    ? <RollCard key={item.id} supply={item} busy={busy} onWeigh={() => open('count', item)} onBuy={() => open('buy', item)}
+    ? <RollCard key={item.id} supply={item} busy={busy} {...forecast(item)} onWeigh={() => open('count', item)} onBuy={() => open('buy', item)}
       onEdit={() => open('rename', item)} onHistory={() => open('history', item)} />
-    : <SupplyCard key={item.id} supply={item} busy={busy} onCount={() => open('count', item)} onBuy={() => open('buy', item)}
+    : <SupplyCard key={item.id} supply={item} busy={busy} {...forecast(item)} onCount={() => open('count', item)} onBuy={() => open('buy', item)}
       onEdit={() => open('rename', item)} onHistory={() => open('history', item)} />);
 
   return <>
@@ -143,16 +147,24 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
             <span className="sr-only">, {lowCount(items)} acabando</span></span>}
         </button>)}
     </div>
-    {shopping.length > 0 && <section className="panel supplies-shopping" aria-label="Lista de compras">
+    {(shopping.length > 0 || soon.length > 0) && <section className="panel supplies-shopping" aria-label="Lista de compras">
       <h2>Lista de compras</h2>
       <ul>{shopping.map(({ supply, quantity, missing }) => <li key={supply.id}>
         <strong>{supply.name}</strong> · {stockUnits(quantity)} {supplyUnit(supply)} em estoque
         {supply.minimum !== undefined && <> (mínimo {stockUnits(supply.minimum)} {supplyUnit(supply)})</>} · comprar {toBuy(supply, missing)}
       </li>)}</ul>
+      {soon.length > 0 && <>
+        <h3>Vai acabar logo</h3>
+        <ul>{soon.map(({ supply, free, reserved: held, days, missing }) => <li key={supply.id}>
+          <strong>{supply.name}</strong> · {held > 0 ? `${stockUnits(held)} ${supplyUnit(supply)} reservados para a fila, ficam ${stockUnits(free)}`
+            : `${stockUnits(free)} ${supplyUnit(supply)} em estoque`}
+          {days !== undefined && days <= 7 && ` · acaba em ${days <= 1 ? 'até 1 dia' : `~${days} dias`} no ritmo atual`} · comprar {toBuy(supply, missing)}
+        </li>)}</ul>
+      </>}
       <div className="row">
         <Button size="small" onClick={() => {
           const content = ['Lista de compras · Buzzy 3D Lab',
-            ...shopping.map(({ supply, missing }) => `- ${supply.name}: ${toBuy(supply, missing)}`)].join('\n');
+            ...[...shopping, ...soon].map(({ supply, missing }) => `- ${supply.name}: ${toBuy(supply, missing)}`)].join('\n');
           void navigator.clipboard.writeText(content).then(() => setListCopied('Lista copiada.'),
             () => setListCopied('Não foi possível copiar. Selecione o texto da lista.'));
         }}><Copy aria-hidden="true" /> Copiar lista</Button>
@@ -241,8 +253,9 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   </>;
 }
 
-function SupplyCard({ supply, busy, onCount, onBuy, onEdit, onHistory }: {
-  supply: Supply; busy: boolean; onCount: () => void; onBuy: () => void; onEdit: () => void; onHistory: () => void;
+function SupplyCard({ supply, busy, reserved, forecast, onCount, onBuy, onEdit, onHistory }: {
+  supply: Supply; busy: boolean; reserved: number; forecast: ReturnType<typeof supplyForecast>;
+  onCount: () => void; onBuy: () => void; onEdit: () => void; onHistory: () => void;
 }) {
   const stock = supplyStock(supply);
   const latest = latestSupplyPurchase(supply);
@@ -256,6 +269,7 @@ function SupplyCard({ supply, busy, onCount, onBuy, onEdit, onHistory }: {
       {supply.minimum !== undefined && <span>mínimo {stockUnits(supply.minimum)}</span>}
       {supply.archived ? <Tag neutral>Arquivado</Tag> : low ? <Tag>Acabando</Tag> : !stock.count && <Tag neutral>Sem contagem</Tag>}</p>
     <small>{latest ? `${supplyUnitMoney(supplyPurchaseUnitCost(latest))} por unidade · compra de ${displayDate(latest.date)}` : 'Sem compras registradas'}</small>
+    {!supply.archived && <StockPace unit="un." reserved={reserved} forecast={forecast} />}
     <div className="supply-card-actions">
       <Button size="small" disabled={busy} onClick={onCount}>Contar</Button>
       <Button size="small" disabled={busy} onClick={onBuy}><ShoppingCart aria-hidden="true" /> Comprar</Button>

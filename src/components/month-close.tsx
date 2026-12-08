@@ -4,16 +4,20 @@ import { useMemo, useState } from 'react';
 import { Plus, Repeat, Trash2 } from 'lucide-react';
 import type { Data, Expense } from '../data';
 import { displayDate, money, number, text, today } from '../format';
-import { monthBounds, monthClose, monthName, monthOf, recentMonths } from '../month-close';
+import { monthBounds, monthClose, monthFilament, monthName, monthOf, recentMonths } from '../month-close';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 
+const grams = new Intl.NumberFormat('pt-BR').format;
+const kilos = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format;
+
 export function MonthClose({ data, busy, save }: { data: Data; busy: boolean; save: Save }) {
   const [month, setMonth] = useState(() => monthOf(today()));
   const [adding, setAdding] = useState(false);
   const close = useMemo(() => monthClose(data, month), [data, month]);
+  const filament = useMemo(() => monthFilament(data.supplies, month), [data.supplies, month]);
   const months = recentMonths(today());
   const { end } = monthBounds(month);
 
@@ -43,6 +47,19 @@ export function MonthClose({ data, busy, save }: { data: Data; busy: boolean; sa
       <div><dt>Recebido no mês</dt><dd>{money(close.received)}<small>Pagamentos e vendas</small></dd></div>
       <div><dt>A receber hoje</dt><dd>{money(close.receivable)}<small>Saldo das encomendas</small></dd></div>
     </dl>
+    {filament.rows.length > 0 && <div className="month-filament">
+      <h3>Filamento de {monthName(month)}</h3>
+      <p>{kilos((filament.used + filament.lost) / 1000)} kg · {money(filament.cost)}
+        {filament.lost > 0 && <> · <span className="month-filament-lost">perdas com falhas {grams(filament.lost)} g ({money(filament.lostCost)},{' '}
+          {Math.round(filament.lost / (filament.used + filament.lost) * 100)}%)</span></>}</p>
+      <ul>{filament.rows.map(({ supply, used, lost, cost }) => <li key={supply.id}>
+        <span className="roll-swatch" style={supply.color ? { background: supply.color } : undefined} data-empty={!supply.color || undefined}
+          aria-hidden="true" />
+        <span><strong>{supply.name}</strong>
+          <small>{grams(used)} g em peças{lost > 0 ? ` · ${grams(lost)} g em falhas` : ''}</small></span>
+        <strong>{money(cost)}</strong>
+      </li>)}</ul>
+    </div>}
     <div className="month-expenses">
       <div className="panel-head">
         <h3>Despesas de {monthName(month)}</h3>
