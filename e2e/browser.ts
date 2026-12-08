@@ -1,7 +1,7 @@
 /**
  * Browser checks for the built app (`out/`): opens the demo with realistic data at phone, tablet and desktop widths,
  * walks every page, opens the windows (dialogs) and looks for layout problems: buttons or text sticking out of cards,
- * cut text, overlapping buttons, sideways scrolling. Also runs a few flows end to end (order details, Desfazer).
+ * cut text, overlapping buttons, sideways scrolling. Also runs a few flows end to end (order details, Desfazer, buying more of a filament color).
  *
  *   npm run build && npm run test:browser            all widths
  *   npm run test:browser -- --quick                  one phone and one desktop width
@@ -163,6 +163,37 @@ async function checkFlows(page: Page, width: number, mobile: boolean) {
   for (let open = await page.locator('dialog[open]').count(); open > 0; open--) await page.keyboard.press('Escape');
 }
 
+/** Buying more of a color already registered: the rolls land on its card, even dated before the last weighing,
+ * and Novo filamento with the same color points to that card instead of creating a second one. */
+async function checkBuyFlow(page: Page, width: number) {
+  const where = `${width} comprar filamento`;
+  await go(page, 'Insumos');
+  const card = (name: string) => page.locator('article.roll-card').filter({ has: page.locator(`[aria-label="Editar ${name}"]`) });
+  const weight = async (name: string) => Number((await card(name).locator('.roll-weight strong').innerText()).replace(/\D/g, ''));
+  const dialog = page.locator('dialog[open]').last();
+  const save = () => dialog.getByRole('button', { name: /Salvar|Registrar/ }).last().click();
+  const before = await weight('Preto PLA');
+  await card('Preto PLA').getByRole('button', { name: 'Comprar' }).click();
+  await dialog.getByLabel('Rolos', { exact: true }).fill('2');
+  await dialog.getByLabel('Data da compra').fill('2026-12-05');
+  if (!await dialog.locator('input[name=includedInCount]').count()) report(where, ['sem a opção "já estavam na balança" para data anterior à pesagem']);
+  report(`${where} › compra`, await audit(page));
+  await save();
+  await page.waitForTimeout(400);
+  if (await weight('Preto PLA') !== before + 2000) report(where, [`saldo ${await weight('Preto PLA')} g, esperado ${before + 2000} g`]);
+  await page.getByRole('button', { name: 'Novo filamento' }).click();
+  await dialog.getByLabel('Nome', { exact: true }).fill('PLA Rosa');
+  const match = dialog.locator('.filament-match');
+  if (!await match.count()) report(where, ['Novo filamento não avisou que a cor Rosa já existe']);
+  report(`${where} › cor repetida`, await audit(page));
+  const rosa = await weight('Rosa');
+  await match.getByRole('button', { name: 'Registrar compra em Rosa' }).click();
+  await save();
+  await page.waitForTimeout(400);
+  if (await weight('Rosa') !== rosa + 1000) report(where, [`Rosa ficou com ${await weight('Rosa')} g, esperado ${rosa + 1000} g`]);
+  for (let open = await page.locator('dialog[open]').count(); open > 0; open--) await page.keyboard.press('Escape');
+}
+
 async function main() {
   try { await stat(join(site, 'index.html')); } catch { throw new Error('Rode npm run build antes: a pasta out/ não existe.'); }
   const { server, url } = await serve();
@@ -180,6 +211,8 @@ async function main() {
         for (const name of pages) await checkDialogs(page, size.width, Boolean(size.mobile), name);
         await checkFlows(page, size.width, Boolean(size.mobile))
           .catch((error: Error) => report(`${size.width} fluxos`, [error.message.split('\n')[0]]));
+        await checkBuyFlow(page, size.width)
+          .catch((error: Error) => report(`${size.width} comprar filamento`, [error.message.split('\n')[0]]));
       }
       report(`${size.width} erros`, errors);
       console.log(`${size.width}px: ${pages.length} páginas${dialogWidths.has(size.width) ? `, ${opened} janelas` : ''} em ${((Date.now() - started) / 1000).toFixed(1)} s`);

@@ -5,7 +5,7 @@ import { Archive, History, Pencil, Plus, Scale, ShoppingCart, Trash2 } from 'luc
 import { filamentNames, filamentTypes, type FilamentType } from '../catalog';
 import type { Supply } from '../data';
 import { displayDate, money, today } from '../format';
-import { DEFAULT_FILAMENT_MINIMUM, DEFAULT_ROLL_WEIGHT, DEFAULT_SPOOL_WEIGHT, filamentOnRolls, fixPurchase, latestSupplyPurchase,
+import { DEFAULT_FILAMENT_MINIMUM, DEFAULT_ROLL_WEIGHT, DEFAULT_SPOOL_WEIGHT, filamentOnRolls, fixPurchase, latestSupplyPurchase, sameFilament,
   purchaseAsRolls, rollChoices, rollInUse,
   rollLevel, rollWeight, supplyForecast, supplyPurchaseUnitCost, supplyRunningLow, supplyStock } from '../supplies';
 import { CatalogDialog } from './catalog-dialog';
@@ -36,6 +36,8 @@ function guessColor(name: string) {
 }
 
 export type FilamentValues = { item: Supply; message: string };
+/** What was typed in Novo filamento, carried to the purchase of the color that already exists. */
+export type BuySeed = { rolls: string; weight: string; price: string; date: string };
 
 export function RollCard({ supply, busy, reserved = 0, forecast = null, onWeigh, onBuy, onEdit, onHistory }: {
   supply: Supply; busy: boolean; reserved?: number; forecast?: ReturnType<typeof supplyForecast>;
@@ -48,6 +50,8 @@ export function RollCard({ supply, busy, reserved = 0, forecast = null, onWeigh,
   const size = rollWeight(supply);
   const usedSince = stock.count ? (supply.consumptions ?? []).slice(stock.count.consumptionCount ?? 0)
     .reduce((total, record) => total + record.quantity, 0) : 0;
+  // Rolls registered after the weighing: what the stock holds beyond the weighed grams and the prints since.
+  const boughtSince = stock.count ? Math.round(stock.quantity - stock.count.quantity + usedSince) : 0;
   const type = supply.filamentType ? filamentNames[supply.filamentType] : 'Filamento';
   const state = supply.archived ? <Tag neutral>Arquivado</Tag> : level.grams <= 0 ? <Tag>Vazio</Tag> : low && <Tag>Acabando</Tag>;
   return <article className="roll-card" data-low={low || undefined}>
@@ -64,7 +68,8 @@ export function RollCard({ supply, busy, reserved = 0, forecast = null, onWeigh,
     <div className="roll-bar" role="meter" aria-label={`Quanto sobrou de ${supply.name}`} aria-valuemin={0} aria-valuemax={100}
       aria-valuenow={Math.round(level.fill * 100)}><span style={{ width: `${level.fill * 100}%` }} /></div>
     <small className="roll-note">{stock.count
-      ? `Pesado em ${displayDate(stock.count.date).slice(0, 5)}${usedSince > 0 ? ` · ${grams(usedSince)} g impressos depois` : ''}`
+      ? `Pesado em ${displayDate(stock.count.date).slice(0, 5)}${boughtSince > 0 ? ` · +${grams(boughtSince)} g comprados depois` : ''}${
+        usedSince > 0 ? ` · ${grams(usedSince)} g impressos depois` : ''}`
       : 'Ainda não pesado · saldo estimado'}</small>
     {!supply.archived && <StockPace unit="g" stock={stock.quantity} reserved={reserved} forecast={forecast} />}
     <div className="roll-actions">
@@ -89,9 +94,10 @@ function StaleNotice({ reload }: { reload: () => void }) {
   </div>;
 }
 
-export function FilamentForm({ supply, busy, reload, onSave, onClose, onArchive, onDelete }: {
-  supply?: Supply; busy: boolean; reload?: () => void; onSave: (values: FilamentValues) => Promise<string>; onClose: () => void;
-  onArchive?: () => void; onDelete?: () => void;
+export function FilamentForm({ supply, existing = [], busy, reload, onSave, onClose, onArchive, onDelete, onUseExisting }: {
+  supply?: Supply; existing?: readonly Supply[]; busy: boolean; reload?: () => void; onSave: (values: FilamentValues) => Promise<string>;
+  onClose: () => void; onArchive?: () => void; onDelete?: () => void;
+  onUseExisting?: (supply: Supply, mode: 'buy' | 'count', seed: BuySeed) => void;
 }) {
   const [name, setName] = useState(supply?.name ?? '');
   const [type, setType] = useState<FilamentType>(supply?.filamentType ?? 'pla');
@@ -113,6 +119,8 @@ export function FilamentForm({ supply, busy, reload, onSave, onClose, onArchive,
   const left = scales.every(value => value !== '') ? weighed.total : null;
   const sealed = Math.max(0, Math.round(Number(sealedToo) || 0));
   const shownColor = color || guessColor(name) || '';
+  // Bought more of a color already registered: the purchase belongs on that filament, not on a second card.
+  const match = !supply && name.trim().length > 1 ? sameFilament(existing, name, type) : null;
 
   async function submit() {
     if (busy) return;
@@ -159,6 +167,18 @@ export function FilamentForm({ supply, busy, reload, onSave, onClose, onArchive,
     <form className="filament-form" onSubmit={submitData(submit)}>
       <Field label="Nome" name="name" maxLength={160} required value={name} onChange={event => setName(event.target.value)}
         placeholder="Ex.: PLA Preto Voolt" autoComplete="off" />
+      {match && <div className="filament-match" role="status">
+        <p><strong>{match.exact ? 'Esta cor já está cadastrada:' : 'Parece uma cor que você já tem:'}</strong>{' '}
+          {match.supply.name} · {grams(Math.max(0, supplyStock(match.supply).quantity))} g{match.supply.archived ? ' · arquivado' : ''}</p>
+        <p>{opened
+          ? 'Para um rolo aberto dessa cor, pese no filamento que já existe: o saldo dele é atualizado.'
+          : 'Comprou mais rolos dela? Registre a compra no filamento que já existe: o saldo e o custo por kg são atualizados nele.'}
+          {!match.exact && ' Se for outra marca ou outro tom, pode cadastrar separado.'}</p>
+        {onUseExisting && <Button size="small" variant="primary" disabled={busy}
+          onClick={() => onUseExisting(match.supply, opened ? 'count' : 'buy', { rolls, weight: full, price, date })}>
+          {opened ? <Scale aria-hidden="true" /> : <ShoppingCart aria-hidden="true" />}
+          {opened ? `Pesar ${match.supply.name}` : `Registrar compra em ${match.supply.name}`}</Button>}
+      </div>}
       <Select label="Tipo" name="filamentType" value={type} onChange={event => setType(event.target.value as FilamentType)}
         options={filamentTypes.map(id => ({ id, name: filamentNames[id] }))} />
       <fieldset className="color-choices">

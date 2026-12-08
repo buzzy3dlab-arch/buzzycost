@@ -122,7 +122,12 @@ function records<S extends z.ZodMiniType<{ id: string }>>(schema: S) {
   return z.array(schema).check(z.maxLength(10_000), z.refine(list => new Set(list.map(record => record.id)).size === list.length));
 }
 
-const supplyPurchase = z.object({ id: text, quantity: units, total: amount, date, includedInCountId: z.optional(text) });
+/**
+ * `includedInCountId`: bought on the day of a count and already in it. `addedAfterCountId`: bought before a count but
+ * registered after it, so not in it (without this mark such a back-dated purchase is a historical record).
+ */
+const supplyPurchase = z.object({ id: text, quantity: units, total: amount, date, includedInCountId: z.optional(text),
+  addedAfterCountId: z.optional(text) });
 const stockQuantity = z.int().check(z.gte(0), z.lte(maxSupplyStock));
 const supplyStockCount = z.object({
   id: text, date, quantity: stockQuantity, previousQuantity: z.int().check(z.gte(0)),

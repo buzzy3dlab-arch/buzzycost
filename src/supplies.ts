@@ -24,8 +24,8 @@ export function supplyPurchaseUnitCost(purchase: SupplyPurchase) {
 export function supplyStock(supply: Supply) {
   const count = supply.stockCounts?.at(-1);
   const bought = supply.purchases.reduce((balance, purchase, index) => {
-    if (!count || purchase.date > count.date || (purchase.date === count.date &&
-        index >= count.purchaseCount && purchase.includedInCountId !== count.id)) {
+    if (!count || purchase.date > count.date || (index >= count.purchaseCount && (purchase.date === count.date
+      ? purchase.includedInCountId !== count.id : purchase.addedAfterCountId === count.id))) {
       return balance + purchase.quantity;
     }
     return balance;
@@ -60,6 +60,26 @@ export function lowStockAlert(supplies: readonly Supply[], seen: readonly string
 }
 
 export const isFilament = (supply: Pick<Supply, 'filamentType'>) => Boolean(supply.filamentType);
+
+/** The words of a filament name that tell the color apart: no type (PLA, PETG), case, accents or word order. */
+const plainName = (name: string) => name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g, ' ');
+function colorWords(name: string) {
+  return plainName(name).split(/[^a-z0-9+]+/)
+    .filter(word => word && !['pla', 'petg', 'filamento', 'de', 'do', 'da'].includes(word)).sort().join(' ');
+}
+
+/**
+ * A filament already registered that a new one would repeat: the same name, or the same color words and type
+ * ("PLA Branco" and "Branco PLA"). Lets the form offer to register the purchase on it instead.
+ */
+export function sameFilament(supplies: readonly Supply[], name: string, type: string) {
+  const rolls = supplies.filter(isFilament);
+  const key = colorWords(name);
+  const exact = rolls.find(supply => plainName(supply.name) === plainName(name));
+  if (exact) return { supply: exact, exact: true };
+  const similar = key ? rolls.find(supply => supply.filamentType === type && colorWords(supply.name) === key) : undefined;
+  return similar ? { supply: similar, exact: false } : null;
+}
 export const supplyUnit = (supply: Pick<Supply, 'filamentType'>) => isFilament(supply) ? 'g' : 'un.';
 
 export const DEFAULT_ROLL_WEIGHT = 1000;

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { initial, parseData, type QuoteInputs, type Supply } from '../src/data.ts';
 import { makePricingInput } from '../src/catalog.ts';
 import { calculateQuote } from '../src/pricing.ts';
-import { latestSupplyPurchase, supplyPurchaseUnitCost, supplySnapshot, supplyStock, totalSupplyCost } from '../src/supplies.ts';
+import { latestSupplyPurchase, sameFilament, supplyPurchaseUnitCost, supplySnapshot, supplyStock, totalSupplyCost } from '../src/supplies.ts';
 
 const ring: Supply = { id: 'ring', name: 'Argola de chaveiro', purchases: [
   { id: '1', date: '2026-12-03', quantity: 100, total: 25 },
@@ -79,4 +79,39 @@ test('soma compras posteriores e evita duplicar compras já incluídas na contag
   assert.equal(supplyStock({ ...audited, purchases }).quantity, 80);
   const clean = parseData(JSON.parse(JSON.stringify({ ...initial(), supplies: [{ ...audited, purchases }] })));
   assert.equal(supplyStock(clean.supplies[0]).quantity, 80);
+});
+
+test('rolos comprados antes da pesagem, mas registrados depois dela, entram no saldo', () => {
+  const white: Supply = { id: 'white', name: 'PLA Branco', filamentType: 'pla', rollWeight: 1000,
+    purchases: [{ id: 'p1', date: '2026-11-10', quantity: 1000, total: 130 }],
+    stockCounts: [{ id: 'c1', date: '2026-12-07', quantity: 620, previousQuantity: 1000, purchaseCount: 1 }] };
+  const bought = (date: string, flags = {}) => ({ ...white, purchases: [...white.purchases, { id: 'p2', date, quantity: 2000, total: 240, ...flags }] });
+  assert.equal(supplyStock(bought('2026-12-08')).quantity, 2620, 'comprado depois da pesagem');
+  assert.equal(supplyStock(bought('2026-12-05', { addedAfterCountId: 'c1' })).quantity, 2620, 'data real anterior, registrado depois');
+  assert.equal(supplyStock(bought('2026-12-07')).quantity, 2620, 'mesmo dia, ainda fora da balança');
+  assert.equal(supplyStock(bought('2026-12-07', { includedInCountId: 'c1' })).quantity, 620, 'mesmo dia, já na balança');
+  assert.equal(supplyStock(bought('2026-12-05')).quantity, 620, 'compra antiga já contada na pesagem');
+  const saved = parseData(JSON.parse(JSON.stringify({ ...initial(), supplies: [bought('2026-12-05', { addedAfterCountId: 'c1' })] })));
+  assert.equal(supplyStock(saved.supplies[0]).quantity, 2620, 'a marca sobrevive ao salvar');
+  // A new weighing covers the purchase: the flag of an older count no longer adds anything.
+  const reweighed = bought('2026-12-05', { addedAfterCountId: 'c1' });
+  reweighed.stockCounts = [...reweighed.stockCounts!, { id: 'c2', date: '2026-12-08', quantity: 2500, previousQuantity: 2620, purchaseCount: 2 }];
+  assert.equal(supplyStock(reweighed).quantity, 2500);
+});
+
+test('reconhece a mesma cor ao cadastrar filamento novo', () => {
+  const supplies: Supply[] = [
+    { id: 'black', name: 'PLA Preto Voolt', filamentType: 'pla', purchases: [] },
+    { id: 'petg', name: 'PETG Branco', filamentType: 'petg', purchases: [] },
+    { id: 'ring', name: 'Argola', purchases: [] }
+  ];
+  assert.equal(sameFilament(supplies, '  pla preto  voolt ', 'pla')?.exact, true);
+  assert.equal(sameFilament(supplies, 'PLA Preto Voolt', 'petg')?.supply.id, 'black', 'mesmo nome é sempre o mesmo item');
+  const reordered = sameFilament(supplies, 'Voolt Preto', 'pla');
+  assert.equal(reordered?.supply.id, 'black');
+  assert.equal(reordered?.exact, false);
+  assert.equal(sameFilament(supplies, 'Filamento Branco', 'petg')?.supply.id, 'petg');
+  assert.equal(sameFilament(supplies, 'PLA Branco', 'pla'), null, 'outro material');
+  assert.equal(sameFilament(supplies, 'PLA Preto', 'pla'), null, 'sem a marca pode ser outro rolo');
+  assert.equal(sameFilament(supplies, 'Argola', 'pla'), null, 'só filamentos: outro insumo com o nome é barrado ao salvar');
 });

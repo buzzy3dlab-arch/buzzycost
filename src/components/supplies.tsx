@@ -10,13 +10,14 @@ import { canDeletePurchase, deletePurchase, filamentGroups, filamentSummary, fix
 import type { Save, Undoable } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { filamentNames, type FilamentType } from '../catalog';
-import { CardTools, FilamentForm, RollCard, StockPace, WeighForm, type FilamentValues } from './filaments';
+import { CardTools, FilamentForm, RollCard, StockPace, WeighForm, type BuySeed, type FilamentValues } from './filaments';
 import { Button } from './ui/button';
 import { PageTitle, Table, Tag } from './ui/display';
 import { Field, Numeric, Submit, submitData } from './ui/form';
 
 type Tab = 'filament' | 'other';
-type Editor = { mode: 'new'; filament?: boolean } | { mode: 'history' | 'buy' | 'rename' | 'count'; id: string; purchaseId?: string };
+type Editor = { mode: 'new'; filament?: boolean }
+  | { mode: 'history' | 'buy' | 'rename' | 'count'; id: string; purchaseId?: string; seed?: BuySeed };
 const stockUnits = new Intl.NumberFormat('pt-BR').format;
 const kilos = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format;
 /** What to buy: whole rolls for filament, units for the rest. */
@@ -112,13 +113,18 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     const rolls = values.has('rolls') ? number(values, 'rolls') : 0;
     const entry: SupplyPurchase = {
       id: purchase?.id ?? crypto.randomUUID(), date,
-      includedInCountId: count?.date === date ? (values.has('includedInCount') ? count.id : undefined) : purchase?.includedInCountId,
+      // On or before the last count, the form asks whether these units were already counted; unchecked, they add to it.
+      ...(count && date <= count.date && (!purchase || item.purchases.indexOf(purchase) >= count.purchaseCount)
+        ? values.has('includedInCount') ? { includedInCountId: count.id } : date < count.date ? { addedAfterCountId: count.id } : {}
+        : purchase ? { includedInCountId: purchase.includedInCountId, addedAfterCountId: purchase.addedAfterCountId } : {}),
       total: rolls ? Math.round(rolls * number(values, 'rollPrice') * 100) / 100 : number(values, 'total'),
       quantity: rolls ? rolls * number(values, 'rollWeight') : number(values, 'quantity')
     };
     const purchases = purchase ? item.purchases.map(record => record.id === purchase.id ? entry : record) : [...item.purchases, entry];
-    return change({ ...item, purchases, ...(rolls ? { rollWeight: number(values, 'rollWeight') } : {}) },
-      purchase ? 'Compra atualizada.' : rolls ? `${rolls === 1 ? 'Rolo registrado' : `${rolls} rolos registrados`}.` : 'Compra registrada.')
+    // Buying an archived item again brings it back.
+    return change({ ...item, purchases, ...(rolls ? { rollWeight: number(values, 'rollWeight') } : {}), ...(item.archived ? { archived: undefined } : {}) },
+      (purchase ? 'Compra atualizada.' : rolls ? `${rolls === 1 ? 'Rolo registrado' : `${rolls} rolos registrados`} em ${item.name}.` : 'Compra registrada.')
+        + (item.archived && !purchase ? ' Reativado.' : ''))
       .then(saved => saved ? '' : 'Não foi possível salvar a compra.');
   }
 
@@ -245,12 +251,14 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
       : <SupplyCountForm selected={selected} busy={busy} reload={reload} onClose={close}
         onSave={(quantity, note) => saveCount(selected, quantity, note)} />)}
     {editor && (editor.mode === 'new' ? editor.filament : editor.mode === 'rename' && selected && isFilament(selected)) &&
-      <FilamentForm key={selected?.id ?? 'new'} supply={selected} busy={busy} reload={reload} onSave={saveFilament} onClose={close}
+      <FilamentForm key={selected?.id ?? 'new'} supply={selected} existing={data.supplies} busy={busy} reload={reload} onSave={saveFilament}
+        onClose={close} onUseExisting={(item, mode, seed) => setEditor({ mode, id: item.id, ...(mode === 'buy' ? { seed } : {}) })}
         onArchive={selected ? () => void archive(selected) : undefined} onDelete={selected ? () => void remove(selected) : undefined} />}
     {editor && editor.mode !== 'history' && editor.mode !== 'count' &&
       (editor.mode === 'new' ? !editor.filament : selected && (editor.mode === 'buy' || !isFilament(selected))) &&
       <SupplyForm key={editor.mode + (selected?.id ?? '') + (purchase?.id ?? '')}
-        mode={editor.mode} selected={selected} purchase={purchase} busy={busy} reload={reload} onSave={onSave} onClose={close}
+        mode={editor.mode} selected={selected} purchase={purchase} seed={editor.mode === 'buy' ? editor.seed : undefined}
+        busy={busy} reload={reload} onSave={onSave} onClose={close}
         onArchive={selected ? () => void archive(selected) : undefined} onDelete={selected ? () => void remove(selected) : undefined}
         onDeletePurchase={selected && purchase && canDeletePurchase(selected, purchase.id)
           ? () => void removePurchase(selected, purchase.id) : undefined} />}
@@ -281,8 +289,8 @@ function SupplyCard({ supply, busy, reserved, forecast, onCount, onBuy, onEdit, 
   </article>;
 }
 
-function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose, onArchive, onDelete, onDeletePurchase }: {
-  mode: 'new' | 'buy' | 'rename'; selected?: Supply; purchase?: SupplyPurchase; busy: boolean; reload?: () => void;
+function SupplyForm({ mode, selected, purchase, seed, busy, reload, onSave, onClose, onArchive, onDelete, onDeletePurchase }: {
+  mode: 'new' | 'buy' | 'rename'; selected?: Supply; purchase?: SupplyPurchase; seed?: BuySeed; busy: boolean; reload?: () => void;
   onSave: (values: FormData) => Promise<string>; onClose: () => void;
   onArchive?: () => void; onDelete?: () => void; onDeletePurchase?: () => void;
 }) {
@@ -291,17 +299,18 @@ function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose, o
   const latest = selected && latestSupplyPurchase(selected);
   const sizeOfRoll = selected ? rollWeight(selected) : 1000;
   const editing = mode === 'rename' ? latest : purchase;
-  const [quantity, setQuantity] = useState(String(editing?.quantity ?? (rollsMode ? 1 : '')));
-  const [weight, setWeight] = useState(String(sizeOfRoll));
-  const [total, setTotal] = useState(String(editing?.total ?? (rollsMode && latest
+  const [quantity, setQuantity] = useState(String(editing?.quantity ?? (rollsMode ? seed?.rolls || 1 : '')));
+  const [weight, setWeight] = useState(String(rollsMode && seed?.weight ? seed.weight : sizeOfRoll));
+  const [total, setTotal] = useState(String(editing?.total ?? (rollsMode && seed?.price ? seed.price : rollsMode && latest
     ? Math.round(supplyPurchaseUnitCost(latest) * sizeOfRoll * 100) / 100 : '')));
-  const [date, setDate] = useState(editing?.date ?? today());
+  const [date, setDate] = useState(editing?.date ?? seed?.date ?? today());
   const [error, setError] = useState('');
   const grams = rollsMode ? Number(quantity) * Number(weight) : Number(quantity);
   const paid = rollsMode ? Number(quantity) * Number(total) : Number(total);
   const unitCost = grams > 0 && total !== '' ? paid / grams : null;
   const lastCount = selected?.stockCounts?.at(-1);
-  const sameDayAsCount = mode === 'buy' && lastCount?.date === date &&
+  // Bought on or before the last weighing/count: ask whether it was already counted (by default it was not).
+  const beforeCount = mode === 'buy' && lastCount !== undefined && date <= lastCount.date &&
     (!purchase || (selected?.purchases.findIndex(item => item.id === purchase.id) ?? -1) >= lastCount.purchaseCount);
   const title = mode === 'new' ? 'Novo insumo' : mode === 'rename' ? 'Editar insumo'
     : purchase ? 'Corrigir compra' : filament ? 'Comprar rolo' : 'Registrar compra';
@@ -342,9 +351,11 @@ function SupplyForm({ mode, selected, purchase, busy, reload, onSave, onClose, o
           <Numeric label="Valor total pago (R$)" name="total" max={1e12} step={0.01} value={total} onChange={event => setTotal(event.target.value)} />
         </div>}
         <Field label="Data da compra" name="date" type="date" value={date} onChange={event => setDate(event.target.value)} max={today()} required />
-        {sameDayAsCount && <label className="check">
-          <input type="checkbox" name="includedInCount" defaultChecked={purchase?.includedInCountId === lastCount.id} />
-          {filament ? 'Este rolo já estava na última pesagem' : 'Esta compra já estava incluída na última contagem'}
+        {beforeCount && lastCount && <label className="check">
+          <input type="checkbox" name="includedInCount" defaultChecked={Boolean(purchase) && (date === lastCount.date
+            ? purchase?.includedInCountId === lastCount.id : purchase?.addedAfterCountId !== lastCount.id)} />
+          {filament ? `Estes rolos já estavam na balança na pesagem de ${displayDate(lastCount.date)}`
+            : `Esta compra já estava incluída na contagem de ${displayDate(lastCount.date)}`}
         </label>}
         {unitCost !== null && <p aria-live="polite">{filament
           ? <>{rollsMode && grams > 0 && <>Entram <strong>{stockUnits(grams)} g</strong> · </>}Custo por kg <strong>{money(unitCost * 1000)}</strong></>
