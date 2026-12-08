@@ -2,6 +2,7 @@ import type { Data, Order, Product, Proposal, ProposalItem } from './data';
 import { displayDate, money } from './format';
 import { DEFAULT_DEPOSIT_PERCENT, initialOrderStage, itemsTitle, spreadTotal } from './orders';
 import { evaluateRevenue, quoteCopySafety } from './pricing';
+import { allocateReadyUnits, readyStocks } from './supplies';
 
 export type ProposalPricing = {
   cost: number;
@@ -148,14 +149,17 @@ export function approveProposal(data: Data, proposalId: string, orderId: string,
   const total = proposalTotal(proposal);
   const pieces = proposalItems(proposal);
   const shares = spreadTotal(pieces.map(itemSubtotal), total);
+  const ready = allocateReadyUnits(pieces, readyStocks(data));
   const items = pieces.map((item, index) => ({ id: item.id, productId: item.productId, name: item.name, units: item.units,
-    total: shares[index], productionPlan: item.productionPlan }));
+    total: shares[index], productionPlan: item.productionPlan, ...(ready[index] ? { readyUnits: ready[index] } : {}) }));
   const order: Order = {
     id: orderId, name: proposal.name, customer: proposal.customer, units: proposal.units, total,
     productId: proposal.productId, dueDate: proposal.dueDate, productionPlan: proposal.productionPlan,
-    ...(items.length > 1 ? { items, productId: undefined, productionPlan: undefined } : {}),
+    ...(items.length > 1 ? { items, productId: undefined, productionPlan: undefined } : ready[0] ? { readyUnits: ready[0] } : {}),
     ...(proposal.description ? { notes: proposal.description } : {}),
-    status: items.every(item => item.productId) ? initialOrderStage(items[0].productId) : 'file', payments: [], updatedAt
+    status: items.every(item => item.readyUnits === item.units) ? 'ready'
+      : items.every(item => item.productId) ? initialOrderStage(items[0].productId) : 'file',
+    payments: [], updatedAt
   };
   return {
     ...data, orders: [...data.orders, order],

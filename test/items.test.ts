@@ -5,7 +5,7 @@ import { syncOrders } from '../src/order-sync.ts';
 import { itemsTitle, orderItems, spreadTotal, withItems } from '../src/orders.ts';
 import { orderPrintMinutes } from '../src/print-queue.ts';
 import { approveProposal, combineSeeds, proposalMessage, proposalTotal, quickProposal } from '../src/proposals.ts';
-import { orderStockNeeds, planFilamentGrams, saleSupplyNeeds, supplyStock } from '../src/supplies.ts';
+import { allocateReadyUnits, countReadyStock, orderStockNeeds, planFilamentGrams, readyStock, readyStocks, saleSupplyNeeds, supplyStock } from '../src/supplies.ts';
 
 const day = '2026-12-07';
 const at = '2026-12-07T10:00:00.000Z';
@@ -256,6 +256,64 @@ test('peças prontas: produzir para estoque desconta agora; venda e encomenda us
   // Excluir a produção devolve o filamento.
   const undone = syncOrders(sold, { ...sold, stockRuns: [] }, day).data;
   assert.equal(supplyStock(undone.supplies[0]).quantity, 980);
+});
+
+test('contagem de peças prontas acerta o saldo sem dar baixa em materiais ou registrar horas de produção', async () => {
+  const { printedHours } = await import('../src/maintenance.ts');
+  const branco = roll('branco', 'pla');
+  const quote = { ...inputs(60, 20), materials: [{ grams: 20, purge: 0, supplyId: 'branco' }],
+    supplies: [{ supplyId: 'argola', name: 'Argola', quantity: 1, basis: 'piece' as const, unitCost: 0.25 }] };
+  const product = { id: 'mini-jesus', name: 'Mini Jesus 3,8 cm', channel: 'Venda direta', units: 1, cost: 2, price: 8, fees: 0,
+    estimated: false, taxPending: false, date: day, inputs: quote };
+  const base: Data = { ...initial(), products: [product], supplies: [branco, { id: 'argola', name: 'Argola',
+    purchases: [{ id: 'compra', date: day, quantity: 100, total: 25 }] }] };
+  const counted = syncOrders(base, countReadyStock(base, product.id, 38, day, 'contagem'), day).data;
+  assert.equal(readyStock(parseData(JSON.parse(JSON.stringify(counted))), product.id), 38);
+  assert.deepEqual(counted.supplies, base.supplies);
+  assert.deepEqual(counted.stockRuns, []);
+  assert.equal(printedHours(counted, base.printers[0]), 0);
+
+  const sale = { id: 's1', name: product.name, units: 5, revenue: 40, cost: 10, fees: 0, date: day,
+    productId: product.id, readyUnits: 5 };
+  const sold = syncOrders(counted, { ...counted, sales: [sale] }, day).data;
+  assert.equal(readyStock(sold, product.id), 33);
+  assert.deepEqual(sold.supplies, base.supplies);
+
+  const order: Order = { id: 'reserva', name: product.name, productId: product.id, units: 3, total: 24,
+    status: 'ready', updatedAt: at, payments: [], readyUnits: 3, productionPlan: { units: 1, inputs: quote } };
+  const reserved = { ...sold, orders: [order] };
+  const empty = countReadyStock(reserved, product.id, 0, day, 'zerou');
+  assert.equal(empty.readyStockCounts?.at(-1)?.previousQuantity, 30);
+  assert.equal(readyStock(empty, product.id), 0);
+  assert.equal(readyStock(empty, product.id, order.id), 3);
+  assert.equal(readyStock({ ...empty, orders: [] }, product.id), 3);
+});
+
+test('reserva peças contadas em encomendas e manda imprimir apenas o que falta', () => {
+  const base = initial();
+  const productId = 'mini-jesus';
+  const counted = countReadyStock(base, productId, 38, day, 'contagem');
+  const stock = readyStocks(counted);
+  assert.deepEqual(allocateReadyUnits([{ productId, units: 1 }], stock), [1]);
+  assert.deepEqual(allocateReadyUnits([{ productId, units: 40 }], stock), [38]);
+  assert.deepEqual(allocateReadyUnits([{ productId, units: 40 }, { productId, units: 2, readyUnits: 2 }], stock), [36, 2]);
+  assert.deepEqual(allocateReadyUnits([{ productId, units: 5, readyUnits: 0 }], stock), [0]);
+
+  const quote = { ...inputs(60, 20), materials: [{ grams: 20, purge: 0, supplyId: 'branco' }] };
+  const approval = (units: number) => {
+    const proposal = { id: 'p1', productId, name: 'Mini Jesus 3,8 cm', customer: 'Cliente', units, unitPrice: 8,
+      issuedOn: day, validUntil: day, dueDate: day, productionPlan: { units: 1, inputs: quote } };
+    return approveProposal({ ...counted, proposals: [proposal] }, proposal.id, 'o1', at)!;
+  };
+  const smaller = approval(5);
+  assert.equal(smaller.orders[0].status, 'ready');
+  assert.equal(readyStock(smaller, productId), 33);
+  const larger = approval(40);
+  assert.equal(larger.orders[0].readyUnits, 38);
+  assert.equal(larger.orders[0].status, 'queued');
+  assert.equal(readyStock(larger, productId), 0);
+  assert.equal(orderPrintMinutes(larger.orders[0], larger), 120);
+  assert.deepEqual([...orderStockNeeds(larger.orders[0], [roll('branco', 'pla')])], [['branco', 40]]);
 });
 
 test('pedido com várias peças paga a tarifa fixa do canal uma vez, no orçamento e na venda', async () => {

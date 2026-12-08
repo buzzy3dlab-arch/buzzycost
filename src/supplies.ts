@@ -398,22 +398,52 @@ export function productNeeds(productId: string, units: number, products: readonl
  * Ready pieces of a catalog product: those printed for stock minus those used by manual sales and orders.
  * `exceptOrder` leaves out what an order being edited takes.
  */
-export function readyStock(data: Pick<Data, 'stockRuns' | 'sales' | 'orders'>, productId: string, exceptOrder?: string) {
+type ReadyStockData = Pick<Data, 'stockRuns' | 'readyStockCounts' | 'sales' | 'orders'>;
+
+export function readyStock(data: ReadyStockData, productId: string, exceptOrder?: string) {
   return readyStocks(data, exceptOrder).get(productId) ?? 0;
 }
 
 /** Ready pieces of every catalog product that has had any. */
-export function readyStocks(data: Pick<Data, 'stockRuns' | 'sales' | 'orders'>, exceptOrder?: string) {
+export function readyStocks(data: ReadyStockData, exceptOrder?: string) {
   const ready = new Map<string, number>();
   const add = (productId: string | undefined, units: number) => {
     if (productId && units) ready.set(productId, (ready.get(productId) ?? 0) + units);
   };
   for (const run of data.stockRuns ?? []) add(run.productId, run.units);
+  for (const count of data.readyStockCounts ?? []) add(count.productId, count.quantity - count.previousQuantity);
   for (const sale of data.sales) if (!sale.orderId) add(sale.productId, -(sale.readyUnits ?? 0));
   for (const order of data.orders) {
     if (order.id !== exceptOrder) for (const item of orderItems(order)) add(item.productId, -(item.readyUnits ?? 0));
   }
   return ready;
+}
+
+/** Saves only the difference so existing reservations and future movements keep their effects. */
+export function countReadyStock(data: Data, productId: string, quantity: number, date: string, id: string): Data {
+  const count = { id, productId, date, quantity, previousQuantity: readyStock(data, productId) };
+  return { ...data, readyStockCounts: [...(data.readyStockCounts ?? []), count] };
+}
+
+/** Respects quantities entered by the user, then fills the remaining lines from the available stock. */
+export function allocateReadyUnits(items: readonly { productId?: string; units: number; readyUnits?: number }[],
+  stock: ReadonlyMap<string, number>) {
+  const remaining = new Map(stock);
+  const quantities = items.map(({ productId, units, readyUnits }) => {
+    if (!productId) return 0;
+    if (readyUnits === undefined) return undefined;
+    const quantity = Math.min(units, readyUnits);
+    remaining.set(productId, (remaining.get(productId) ?? 0) - quantity);
+    return quantity;
+  });
+  return items.map(({ productId, units }, index) => {
+    const manual = quantities[index];
+    if (manual !== undefined || !productId) return manual ?? 0;
+    const available = Math.max(0, remaining.get(productId) ?? 0);
+    const quantity = Math.min(available, units);
+    remaining.set(productId, available - quantity);
+    return quantity;
+  });
 }
 
 /** What an order's production took from a supply so far; `failure` counts the filament lost in failed prints instead. */

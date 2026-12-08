@@ -75,6 +75,12 @@ const orderItem = z.object({ id: text, productId: z.optional(text), name: text, 
   profitReview: z.optional(orderProfitReview) });
 /** Catalog pieces printed ahead to keep ready for sale. */
 const stockRun = z.object({ id: text, productId: text, name: text, units, date, filamentId: z.optional(text) });
+/** A physical count of finished pieces available for sale, excluding reservations. */
+const readyStockCount = z.object({
+  id: text, productId: text, date,
+  quantity: z.int().check(z.gte(0), z.lte(maxSupplyStock)),
+  previousQuantity: z.int()
+});
 /** A print that went wrong: the filament lost comes out of the rolls and its cost is charged to the order. */
 const printFailure = z.object({ id: text, date,
   rolls: z.array(z.object({ supplyId: text, grams: z.int().check(z.gte(1), z.lte(100_000)) })).check(z.maxLength(32)),
@@ -173,7 +179,8 @@ const schema = z.object({
   supplies: z._default(records(supply), []),
   customers: z._default(records(customer), []),
   expenses: z._default(records(expense), []),
-  stockRuns: z._default(records(stockRun), [])
+  stockRuns: z._default(records(stockRun), []),
+  readyStockCounts: z.optional(records(readyStockCount))
 });
 
 export type Data = z.infer<typeof schema>;

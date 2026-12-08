@@ -243,7 +243,7 @@ function SaleFields({ product, supplies, ready }: { product?: Product; supplies:
     {product && ready > 0 && <div className="sale-ready">
       <Numeric label={`Peças prontas usadas (${ready} em estoque)`} name="readyUnits" value={readyUnits} min={0}
         max={Math.min(ready, quantity || 1)} step={1} required={false} onChange={event => setReadyUnits(event.target.value)} />
-      <small>Peças prontas já tiveram os insumos descontados quando foram produzidas.</small>
+      <small>Usar peças prontas reduz apenas o saldo de pronta-entrega.</small>
     </div>}
     {product && usesStock(product) && quantity - fromStock > 0 ? <div className="sale-supplies">
       <label className="check">

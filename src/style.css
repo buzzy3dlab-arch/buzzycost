@@ -910,6 +910,8 @@ button.danger:hover { background: #3a2521; }
 /* Peças prontas */
 .catalog-ready { justify-self: start; padding: .05rem .4rem; border-radius: .3rem; background: var(--accent-panel); color: var(--accent-text); }
 .ready-count { margin: 0 0 .75rem; font-size: 1.05rem; }
+.ready-modes { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.ready-modes button { flex: 1 1 auto; min-height: 44px; }
 .ready-form { display: grid; gap: .75rem; }
 .ready-form > p { margin: 0; color: var(--muted); font-size: .9rem; }
 .needs-preview { margin: 0; padding-left: 1.1rem; font-size: .9rem; }

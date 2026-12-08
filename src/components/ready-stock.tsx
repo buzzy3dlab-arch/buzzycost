@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { Data, Product, StockRun, Supply } from '../data';
 import { displayDate, today } from '../format';
-import { NO_FILAMENT, planFilamentGrams, planMainRoll, productNeeds, readyStock, rollChoices, supplyStock, supplyUnit } from '../supplies';
+import { countReadyStock, maxSupplyStock, NO_FILAMENT, planFilamentGrams, planMainRoll, productNeeds, readyStock, rollChoices, supplyStock, supplyUnit } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
@@ -37,17 +37,33 @@ export function NeedsPreview({ needs, supplies }: { needs: Map<string, number>; 
   })}</ul>;
 }
 
-/** Prints catalog pieces ahead for the ready stock: supplies leave stock now, the sale or order later takes the pieces. */
+/** Keeps physical counts and new production separate in the ready stock. */
 export function ReadyStockDialog({ product, data, busy, save, onClose }: {
   product: Product; data: Data; busy: boolean; save: Save; onClose: () => void;
 }) {
+  const [mode, setMode] = useState<'count' | 'production'>('count');
+  const [counted, setCounted] = useState('');
   const [units, setUnits] = useState(String(product.units));
   const { roll, select } = useMainRoll(product, data.supplies);
   const [error, setError] = useState('');
   const ready = readyStock(data, product.id);
   const runs = (data.stockRuns ?? []).filter(run => run.productId === product.id).slice(-5).reverse();
+  const counts = (data.readyStockCounts ?? []).filter(count => count.productId === product.id).slice(-5).reverse();
   const quantity = Number(units);
   const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= 1e6;
+
+  async function saveCount() {
+    if (busy) return;
+    const available = Number(counted);
+    if (!counted || !Number.isSafeInteger(available) || available < 0 || available > maxSupplyStock) {
+      setError('Informe a quantidade de peças disponíveis, inclusive zero.');
+      return;
+    }
+    setError('');
+    if (await save(countReadyStock(data, product.id, available, today(), crypto.randomUUID()),
+      `Contagem salva. ${available === 1 ? '1 peça disponível' : `${available} peças disponíveis`} para pronta-entrega.`)) onClose();
+    else setError('Não foi possível salvar a contagem.');
+  }
 
   async function register() {
     if (busy || !valid) return;
@@ -60,18 +76,36 @@ export function ReadyStockDialog({ product, data, busy, save, onClose }: {
   }
 
   return <CatalogDialog title={`Peças prontas · ${product.name}`} onClose={onClose}>
-    <p className="ready-count"><strong>{ready}</strong> {ready === 1 ? 'peça pronta' : 'peças prontas'} em estoque</p>
-    <form className="ready-form" onSubmit={submitData(register)}>
-      <p>Imprimiu um lote para ter a pronta-entrega? Registre aqui: o filamento e os insumos saem do estoque agora.
-        Depois, a venda ou a encomenda desta peça usa as prontas sem descontar de novo.</p>
-      <Numeric label="Quantas peças ficaram prontas?" name="units" value={units} min={1} max={1e6} step={1}
-        onChange={event => setUnits(event.target.value)} />
-      {select}
-      {valid && <NeedsPreview needs={productNeeds(product.id, quantity, data.products, data.supplies, roll)} supplies={data.supplies} />}
-      {!product.inputs && <p>Esta peça não tem os dados da impressão. Recalcule para descontar os insumos.</p>}
+    <p className="ready-count"><strong>{ready}</strong> {ready === 1 ? 'peça disponível' : 'peças disponíveis'} para pronta-entrega</p>
+    <div className="ready-modes" role="group" aria-label="Movimento de peças prontas">
+      <Button variant={mode === 'count' ? 'primary' : 'secondary'} aria-pressed={mode === 'count'} disabled={busy}
+        onClick={() => { setError(''); setMode('count'); }}>Conferir estoque</Button>
+      <Button variant={mode === 'production' ? 'primary' : 'secondary'} aria-pressed={mode === 'production'} disabled={busy}
+        onClick={() => { setError(''); setMode('production'); }}>Registrar produção</Button>
+    </div>
+    {mode === 'count' ? <form key="count" className="ready-form" onSubmit={submitData(saveCount)}>
+      <p>Informe o total de peças prontas que você tem para vender, deixando de fora as já reservadas.
+        A contagem só ajusta o saldo de peças.</p>
+      <Numeric label="Quantidade disponível para vender" name="counted" value={counted} max={maxSupplyStock} step={1}
+        onChange={event => setCounted(event.target.value)} />
       {error && <p className="status error" role="alert">{error}</p>}
-      <Submit busy={busy}>Registrar peças prontas</Submit>
-    </form>
+      <Submit busy={busy}>Salvar contagem</Submit>
+    </form> : <form key="production" className="ready-form" onSubmit={submitData(register)}>
+        <p>Registre um novo lote impresso. O sistema acrescenta as peças e desconta o filamento e os insumos usados.</p>
+        <Numeric label="Quantas peças ficaram prontas?" name="units" value={units} min={1} max={1e6} step={1}
+          onChange={event => setUnits(event.target.value)} />
+        {select}
+        {valid && <NeedsPreview needs={productNeeds(product.id, quantity, data.products, data.supplies, roll)} supplies={data.supplies} />}
+        {!product.inputs && <p>Esta peça não tem os dados da impressão. Recalcule para descontar os insumos.</p>}
+        {error && <p className="status error" role="alert">{error}</p>}
+        <Submit busy={busy}>Registrar peças prontas</Submit>
+      </form>}
+    {counts.length > 0 && <div className="ready-runs">
+      <h3>Contagens recentes</h3>
+      <ul>{counts.map(count => <li key={count.id}>
+        <span>{displayDate(count.date)} · de {count.previousQuantity} para {count.quantity} un.</span>
+      </li>)}</ul>
+    </div>}
     {runs.length > 0 && <div className="ready-runs">
       <h3>Produções recentes</h3>
       <ul>{runs.map(run => <li key={run.id}>

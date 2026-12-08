@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { Data, Order, OrderItem, Product } from '../data';
 import { money, text, today } from '../format';
 import { proposalDates } from '../proposals';
 import { orderItems, withItems } from '../orders';
-import { NO_FILAMENT, planFilamentGrams, planMainRoll, readyStocks } from '../supplies';
+import { allocateReadyUnits, NO_FILAMENT, planFilamentGrams, planMainRoll, readyStocks } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { CustomerOptions } from './customers';
@@ -16,7 +16,7 @@ import { Field, Select, Submit, submitData } from './ui/form';
 type Row = {
   id: string; name: string; units: string; total: string | null; productId?: string;
   productionPlan?: OrderItem['productionPlan']; unitPrice?: number; profitReview?: OrderItem['profitReview'];
-  /** Pieces taken from the ready stock. */
+  /** An explicit allocation; otherwise the form suggests as many ready pieces as fit. */
   ready?: string;
 };
 
@@ -41,19 +41,19 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
   onClose: () => void; onCreated?: (id: string) => void; reload?: () => void;
 }) {
   const [defaultDue] = useState(() => order ? order.dueDate : proposalDates(data.settings, today()).dueDate);
-  const [stock] = useState(() => readyStocks(data, order?.id));
-  /** Ready pieces still free for a row: the stock minus what the other rows of this order take. */
-  const freeFor = (row: Row, all: readonly Row[]) => row.productId ? (stock.get(row.productId) ?? 0) - all
-    .filter(other => other.id !== row.id && other.productId === row.productId).reduce((sum, other) => sum + (Number(other.ready) || 0), 0) : 0;
-  /** A catalog piece added to the order uses its ready pieces first. */
-  const fromCatalog = (chosen: Product, all: readonly Row[]): Row => {
-    const row = productRow(chosen);
-    const free = Math.min(chosen.units, freeFor(row, all));
-    return free > 0 ? { ...row, ready: String(free) } : row;
-  };
-  const [rows, setRows] = useState<Row[]>(() => order ? orderItems(order).map(itemRow)
-    : items?.length ? items.map(itemRow) : product ? [fromCatalog(product, [])]
+  const stock = useMemo(() => readyStocks(data, order?.id), [data, order?.id]);
+  const [rows, setRows] = useState<Row[]>(() => order ? orderItems(order).map(item => ({ ...itemRow(item), ready: String(item.readyUnits ?? 0) }))
+    : items?.length ? items.map(itemRow) : product ? [productRow(product)]
     : [{ id: crypto.randomUUID(), name: '', units: '1', total: null }]);
+  const readyQuantities = allocateReadyUnits(rows.map(row => ({
+    productId: row.productId, units: Math.max(0, Math.floor(Number(row.units) || 0)),
+    readyUnits: row.ready === undefined ? undefined : Math.max(0, Math.round(Number(row.ready) || 0))
+  })), stock);
+  const freeFor = (row: Row) => {
+    const inOtherRows = rows.reduce((sum, other, index) =>
+      other.id !== row.id && other.productId === row.productId ? sum + readyQuantities[index] : sum, 0);
+    return row.productId ? Math.max(0, (stock.get(row.productId) ?? 0) - inOtherRows) : 0;
+  };
   const [error, setError] = useState('');
   const rolls = data.supplies.filter(supply => supply.filamentType && !supply.archived);
   const firstPlan = rows.find(row => planFilamentGrams(row.productionPlan, 1) > 0)?.productionPlan;
@@ -73,15 +73,15 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
       return;
     }
     const pieces: OrderItem[] = [];
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
       const name = row.name.trim().replace(/\s+/g, ' ');
       const units = Number(row.units);
       const total = Number(rowTotal(row));
       if (!name) return setError(several ? 'Informe o nome de todas as peças.' : 'Informe o nome da peça.');
       if (!Number.isSafeInteger(units) || units < 1 || units > 1e6) return setError(`Confira a quantidade de ${name}.`);
       if (!Number.isFinite(total) || total < 0 || total > 1e12) return setError(`Confira o valor de ${name}.`);
-      const ready = Math.min(units, Math.max(0, Math.round(Number(row.ready) || 0)));
-      if (ready > Math.max(0, freeFor(row, rows))) return setError(`Só há ${Math.max(0, freeFor(row, rows))} peças prontas de ${name}.`);
+      const ready = readyQuantities[index];
+      if (ready > freeFor(row)) return setError(`Só há ${freeFor(row)} peças prontas de ${name}.`);
       pieces.push({ id: row.id, name, units, total: Math.round(total * 100) / 100, productId: row.productId, productionPlan: row.productionPlan,
         ...(ready > 0 ? { readyUnits: ready } : {}), ...(row.profitReview ? { profitReview: row.profitReview } : {}) });
     }
@@ -120,9 +120,9 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
             <Field label={several ? `Valor da peça ${index + 1} (R$)` : 'Valor total combinado (R$)'} type="number" inputMode="decimal"
               min={0} max={1e12} step={0.01} required value={rowTotal(row)} onChange={event => update(row.id, { total: event.target.value })} />
           </div>
-          {row.productId && (freeFor(row, rows) > 0 || Number(row.ready) > 0) && <div className="order-ready">
-            <Field label={`Peças prontas do estoque (${Math.max(0, freeFor(row, rows))} disponíveis)`} type="number" inputMode="numeric"
-              min={0} max={Math.max(0, freeFor(row, rows))} step={1} value={row.ready ?? '0'} required={false}
+          {row.productId && (freeFor(row) > 0 || readyQuantities[index] > 0) && <div className="order-ready">
+            <Field label={`Peças prontas do estoque (${freeFor(row)} disponíveis)`} type="number" inputMode="numeric"
+              min={0} max={freeFor(row)} step={1} value={row.ready === '' ? '' : readyQuantities[index]} required={false}
               onChange={event => update(row.id, { ready: event.target.value })} />
             <small>Prontas não descontam filamento nem insumos de novo.</small>
           </div>}
@@ -135,7 +135,7 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
           <Plus aria-hidden="true" /> Adicionar peça</Button>
         {products.length > 0 && <Select label="Adicionar do catálogo" value="" onChange={event => {
           const chosen = data.products.find(item => item.id === event.target.value);
-          if (chosen) setRows(current => [...current, fromCatalog(chosen, current)]);
+          if (chosen) setRows(current => [...current, productRow(chosen)]);
         }} options={[{ id: '', name: 'Escolha uma peça…' }, ...products.map(item => ({ id: item.id, name: `${item.name} · ${money(item.price)}` }))]} />}
       </div>
       {several && <p className="order-sum">Total da encomenda <strong>{money(sum)}</strong></p>}

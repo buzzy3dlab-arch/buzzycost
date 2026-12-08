@@ -89,6 +89,8 @@ Quando uma impressão dá errado, toque em **Falhou** nos detalhes da encomenda 
 
 No Catálogo, em **Mais ações → Peças prontas**, registre um lote impresso para ter a pronta-entrega. O filamento e os insumos saem do estoque na hora e as horas contam na impressora. O catálogo mostra quantas peças prontas cada peça tem. Em **Registrar venda** e em **Nova encomenda**, as prontas são usadas primeiro (dá para mudar a quantidade): só as peças que faltam imprimir descontam filamento e insumos e entram na fila. Uma encomenda feita toda com peças prontas já nasce em **Pronta**. Excluir uma produção devolve os insumos.
 
+Na mesma janela, **Conferir estoque** acerta o saldo para a quantidade de peças que você contou e ainda pode vender, inclusive zero. Deixe de fora as unidades reservadas para encomendas. A contagem fica no histórico e ajusta apenas o saldo de peças prontas. Use **Registrar produção** para lotes recém-impressos. A aprovação de um orçamento também reserva as peças prontas disponíveis.
+
 ### Previsão do estoque e relatório
 
 Cada cartão de insumo mostra quanto está **reservado** para as encomendas ainda não iniciadas e quantos dias o estoque dura no ritmo dos últimos 30 dias. A lista de compras ganha **Vai acabar logo**: itens que a fila leva abaixo do mínimo ou que duram uma semana ou menos. Em **Vendas → Fechamento do mês**, **Filamento do mês** mostra quanto foi usado de cada cor, o custo e as perdas com falhas.
