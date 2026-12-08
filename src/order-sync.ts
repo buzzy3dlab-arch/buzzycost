@@ -3,15 +3,24 @@ import type { Data, Order, Sale } from './data';
 import { addCustomerNames } from './customers';
 import { calculateOrderProfit, savedOrderProfit } from './order-profit';
 import { itemOrder } from './orders';
-import { orderConsumption, orderStockNeeds, saleSupplyNeeds } from './supplies';
+import { failureNeeds, orderConsumption, orderFailures, orderStockNeeds, saleSupplyNeeds } from './supplies';
 
 const consumingStages = new Set<Order['status']>(['printing', 'ready', 'delivered']);
 const cents = (value: number) => Math.round(value * 100) / 100;
 
-/** Cost and fees of a delivered order: the saved profit review first, then the quote, then the catalog price. */
+/**
+ * Cost and fees of a delivered order: the saved profit review first, then the quote, then the catalog price.
+ * The filament lost in failed prints adds to the cost.
+ */
 export function estimateOrderSale(order: Order, data: Data): { cost: number; fees: number; estimated: boolean } {
+  const estimate = estimatePieces(order, data);
+  const lost = orderFailures(order).cost;
+  return lost ? { ...estimate, cost: estimate.cost + lost } : estimate;
+}
+
+function estimatePieces(order: Order, data: Data): { cost: number; fees: number; estimated: boolean } {
   if (order.items?.length) {
-    return order.items.map(item => estimateOrderSale(itemOrder(order, item), data))
+    return order.items.map(item => estimatePieces(itemOrder(order, item), data))
       .reduce((total, part) => ({ cost: total.cost + part.cost, fees: total.fees + part.fees, estimated: true }),
         { cost: 0, fees: 0, estimated: true });
   }
@@ -81,7 +90,20 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
       notes.add('A venda da encomenda saiu de Vendas.');
     }
 
-    const tracked = supplies.some(supply => supply.consumptions?.some(record => record.orderId === order.id));
+    // Filament lost in failed prints stays out of stock whatever the stage; removing the failure returns it.
+    const lost = failureNeeds(order);
+    if (lost.size || failureNeeds(old ?? {}).size) {
+      supplies = supplies.map(supply => {
+        const delta = (lost.get(supply.id) ?? 0) - orderConsumption(supply, order.id, true);
+        if (delta === 0) return supply;
+        notes.add('Estoque de insumos atualizado.');
+        return { ...supply, consumptions: [...(supply.consumptions ?? []), {
+          id: newId(), date: day, orderId: order.id, failure: true, quantity: delta, note: `Falha · ${order.name}`
+        }] };
+      });
+    }
+
+    const tracked = supplies.some(supply => supply.consumptions?.some(record => record.orderId === order.id && !record.failure));
     const stageChanged = (old ? consumingStages.has(old.status) : false) !== consumingStages.has(order.status);
     const rollChanged = old !== undefined && old.filamentId !== order.filamentId && consumingStages.has(order.status);
     if (!tracked && !stageChanged && !rollChanged) continue;

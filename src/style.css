@@ -233,7 +233,8 @@ body {
 .order-deadline[data-deadline="late"] { background: #3a2521; color: #ffb6a9; }
 .order-card select { min-height: 2.2rem; padding: .35rem .5rem; }
 .order-profit-button { justify-self: start; }
-@media (min-width: 366px) { .order-profit-form .order-profit-material { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
+.order-profit-form .quote-color-add small { display: none; }
+.order-profit-form :is(.quote-material) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: end; }
 .order-profit-form .order-profit-channel label:only-child { grid-column: 1 / -1; }
 .order-profit-form > p { margin: 0; }
 .order-profit-form details > .fields { margin-top: .65rem; }
@@ -895,3 +896,14 @@ button.danger:hover { background: #3a2521; }
 .quote-color-remove svg { width: 1rem; height: 1rem; }
 .quote-color-add { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
 .quote-color-add small { flex: 1 1 14rem; color: var(--muted); }
+/* Falhas de impressão */
+.failure-list { margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.failure-list ul { display: grid; gap: .4rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+.failure-list li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .9rem; }
+.failure-list li small { display: block; color: var(--muted); }
+.failure-form { display: grid; gap: .75rem; }
+.failure-form > p { margin: 0; color: var(--muted); font-size: .9rem; }
+.failure-roll { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: .2rem .6rem; }
+.failure-roll .roll-swatch { margin-bottom: .7rem; }
+.failure-roll small { grid-column: 2; color: var(--muted); }
+.order-failures { justify-self: start; color: var(--accent-text); font-size: .85rem; }

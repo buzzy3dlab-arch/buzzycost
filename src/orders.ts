@@ -108,7 +108,7 @@ export function orderItems(order: Order): OrderItem[] {
 /** The order as if it had only this piece, so per-piece rules (time, supplies, cost) can run on it. */
 export function itemOrder(order: Order, item: OrderItem): Order {
   if (!order.items?.length) return order;
-  return { ...order, ...item, id: order.id, items: undefined, profitReview: undefined,
+  return { ...order, ...item, id: order.id, items: undefined, profitReview: undefined, failures: undefined,
     productId: item.productId, productionPlan: item.productionPlan };
 }
 

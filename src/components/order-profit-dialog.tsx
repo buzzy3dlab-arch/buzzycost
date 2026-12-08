@@ -1,12 +1,14 @@
 'use client';
 
 import { useState, type ChangeEvent } from 'react';
-import { defaultDirect, filamentNames, filamentPresetPrices, filamentTypes, quoteFilament, withTax, type FilamentType } from '../catalog';
+import { defaultDirect, withTax, type FilamentType } from '../catalog';
 import type { Data, Order, OrderProfitReview, QuoteInputs, SupplyUsage } from '../data';
 import { decimal, money } from '../format';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
 import { calculateOrderProfit, prepareOrderProfit } from '../order-profit';
-import { printingMinutes } from '../pricing';
+import { hasPrintedWeight, printingMinutes } from '../pricing';
+import { orderFailures } from '../supplies';
+import { colorFields, colorInputs, colorRolls, FilamentColors } from './filament-colors';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
@@ -32,21 +34,22 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
   const [externalConfirmed, setExternalConfirmed] = useState(sourceShop?.externalConfirmed ?? false);
   const [shopChanged, setShopChanged] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [rows, setRows] = useState(() => (source.materials ?? [{ grams: 0, purge: 0 }]).map((_, index) => String(index)));
+  const [colors, setColors] = useState<Record<string, string | undefined>>(() => source.materials
+    ? colorFields(source.materials, source.materials.map((_, index) => String(index)))
+    : { 'grams-0': source.grams === undefined ? '' : String(Number(source.grams.toFixed(4))),
+      filamentPrice: source.filament.type === 'other' ? String(source.filament.pricePerKg) : '' });
+  const rolls = colorRolls(data.supplies, source.materials);
+  const lost = orderFailures(order);
   const [fields, setFields] = useState({
-    grams: source.grams === undefined ? '' : String(Number(source.grams.toFixed(4))),
     hours: source.minutes === undefined ? '' : String(Math.floor(source.minutes / 60)),
     minutes: source.minutes === undefined ? '' : String(source.minutes % 60),
-    filamentPrice: source.filament.type === 'other' ? String(source.filament.pricePerKg) : '',
     labor: String(inputs?.labor ?? 0), packaging: String(inputs?.packaging ?? data.settings.defaultPackaging ?? 0),
     finishing: String(inputs?.finishing ?? data.settings.defaultFinishing ?? 0), extras: String(inputs?.extras ?? 0),
     installment: String(sourceShop?.payment === 'card' ? sourceShop.additional : 0),
     'external-percent': sourceShop?.payment === 'external' ? String(sourceShop.additional) : '',
     'external-fixed': sourceShop?.payment === 'external' ? String(sourceShop.fixed) : ''
   });
-  const filamentOptions = filamentTypes.map(id => ({
-    id, name: id === 'other' ? 'Outro'
-      : `${filamentNames[id]} · R$ ${decimal(id === source.filament.type ? source.filament.pricePerKg : filamentPresetPrices[id])}/kg`
-  }));
 
   const printers = data.printers.filter(item => !item.archived || item.id === source.printerId);
   if (reviewed && !printers.some(item => item.id === reviewed.printer.id)) printers.push(reviewed.printer);
@@ -80,7 +83,9 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
   }
 
   function estimate() {
-    if (!printer || !selectedChannel || !fields.grams || (!fields.hours && !fields.minutes)) return null;
+    if (!printer || !selectedChannel || !colors['grams-0'] || (!fields.hours && !fields.minutes)) return null;
+    const { filament, materials } = colorInputs(rows, colors, rolls, filamentType, source.filament);
+    if (!hasPrintedWeight(materials)) throw new Error('Informe um peso maior que zero.');
     const minutes = printingMinutes(fields.hours, fields.minutes);
     const shop: QuoteInputs['shop'] = selectedChannel === 'nuvemshop' ? {
       profile, payment: method,
@@ -104,8 +109,7 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
     const review: OrderProfitReview = {
       units: order.units, printer, energy: reviewed?.energy ?? data.settings.energy, rate,
       inputs: {
-        printerId: printer.id, channelId: selectedChannel, minutes, materials: [{ grams: Number(fields.grams), purge: 0 }],
-        filament: filamentType !== 'other' && filamentType === source.filament.type ? source.filament : quoteFilament(filamentType, fields.filamentPrice),
+        printerId: printer.id, channelId: selectedChannel, minutes, materials, filament,
         labor: Number(fields.labor), extras: Number(fields.extras),
         ...(inputs?.laborMinutes && inputs.laborRate ? { laborMinutes: inputs.laborMinutes, laborRate: inputs.laborRate } : {}),
         packaging: Number(fields.packaging), finishing: Number(fields.finishing),
@@ -138,12 +142,9 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
       {reviewed && reviewed.units !== order.units
         ? <p className="order-profit-notice">A quantidade mudou desde a última conferência. Revise o peso e o tempo do lote.</p>
         : source.scaled && <p className="order-profit-notice">Peso e tempo sugeridos para esta quantidade. Confira o consumo do lote.</p>}
-      <div className="fields order-profit-material">
-        <Numeric label="Peso total usado (g)" {...field('grams')} max={1e12} />
-        <Select label="Filamento" value={filamentType} options={filamentOptions}
-          onChange={event => setFilamentType(event.target.value as FilamentType)} />
-      </div>
-      {filamentType === 'other' && <Numeric label="Valor do filamento (R$/kg)" {...field('filamentPrice')} min={0.01} step={0.01} />}
+      <FilamentColors rows={rows} fields={colors} rolls={rolls} type={filamentType} onType={setFilamentType} onRows={setRows}
+        firstLabel="Peso total usado (g)" hint={false}
+        onField={(name, value) => setColors(({ [name]: _old, ...current }) => value === undefined ? current : { ...current, [name]: value })} />
       <fieldset className="quote-duration">
         <legend>Tempo total de impressão</legend>
         <div className="fields">
@@ -151,7 +152,7 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
           <Numeric label="Minutos" {...field('minutes')} step={1} max={59} required={false} />
         </div>
       </fieldset>
-      <p>Inclua no peso e no tempo os suportes, a purga e as reimpressões.</p>
+      <p>Inclua no peso e no tempo os suportes e a purga. As falhas registradas em <strong>Falhou</strong> entram à parte, abaixo.</p>
       <div className="fields order-profit-channel">
         <Select label="Canal da venda" value={selectedChannel} required
           options={selectedChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}
@@ -167,11 +168,13 @@ export function OrderProfitDialog({ order, data, busy, save, onClose, reload }: 
       {estimateResult ? <div className="order-profit-summary" aria-live="polite">
         <dl>
           <div><dt>Custo de produção</dt><dd>{money(estimateResult.result.cost)}</dd></div>
+          {lost.count > 0 && <div><dt>Perdas com falhas</dt><dd>{money(lost.cost)}</dd></div>}
           <div><dt>Taxas da venda</dt><dd>{money(estimateResult.result.fees)}</dd></div>
-          <div className={estimateResult.result.profit < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
-            <dt>Lucro estimado</dt><dd>{money(estimateResult.result.profit)}</dd>
+          <div className={estimateResult.result.profit - lost.cost < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
+            <dt>Lucro estimado</dt><dd>{money(estimateResult.result.profit - lost.cost)}</dd>
           </div>
-          <div><dt>Margem</dt><dd>{estimateResult.result.revenue > 0 ? `${decimal(estimateResult.result.margin)}%` : '—'}</dd></div>
+          <div><dt>Margem</dt><dd>{estimateResult.result.revenue > 0
+            ? `${decimal((estimateResult.result.profit - lost.cost) / estimateResult.result.revenue * 100)}%` : '—'}</dd></div>
         </dl>
         <div className="row">
           {!estimateResult.review.rate.confirmed && <Tag>Taxas a confirmar · {feeLabel(estimateResult.review.rate)}</Tag>}

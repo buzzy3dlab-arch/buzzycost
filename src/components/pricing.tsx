@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Check, ClipboardList, Copy, FileText, ImagePlus, MessageCircle, Package, Plus, X } from 'lucide-react';
-import type { Data, OrderItem, Product, QuoteInputs, Supply, SupplyUsage } from '../data';
-import { defaultDirect, FILAMENT_PRICE_PER_KG, filamentNames, filamentPresetPrices, filamentTypes, laborCost, makePricingInput,
-  MAX_FILAMENT_PRICE_PER_KG, quoteFilament, registerQuote, withTax, type FilamentType } from '../catalog';
+import type { Data, OrderItem, Product, QuoteInputs, SupplyUsage } from '../data';
+import { defaultDirect, filamentNames, laborCost, makePricingInput, registerQuote, withTax, type FilamentType } from '../catalog';
 import { decimal, displayDate, money, text, today } from '../format';
 import { calculateQuote, evaluateSale, hasPrintedWeight, printingMinutes, profitPerPrintHour, quoteCopySafety, type PricingResult } from '../pricing';
 import { defaultNuvemshop, nuvemshopRate, type NuvemshopPayment, type NuvemshopProfile } from '../nuvemshop';
@@ -17,7 +16,7 @@ import { allowQuoteCopy, CopyQuote } from './copy-quote';
 import { feeLabel, NuvemshopFees, nuvemshopPaymentOptions } from './nuvemshop-fees';
 import { QuoteInsights } from './quote-insights';
 import { SupplyUsageFields } from './supply-usage';
-import { rollPricePerKg } from '../supplies';
+import { colorFields, colorInputs, colorRolls, FilamentColors } from './filament-colors';
 import type { Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
@@ -29,12 +28,6 @@ const legacyShopPayments = new Map<string, NuvemshopPayment>([
   ['Nuvemshop · Cartão', 'card'], ['Nuvemshop · Pix', 'pix'], ['Nuvemshop · Boleto', 'boleto'],
   ['Nuvemshop · Outro pagamento', 'external']
 ]);
-const filamentOptions = filamentTypes.map(id => ({
-  id, name: id === 'other' ? filamentNames[id] : `${filamentNames[id]} · R$ ${filamentPresetPrices[id]}/kg`
-}));
-/** Cost per kg of a registered roll: its last purchase, else the preset of its type. */
-const rollPrice = (roll: Supply) => Math.min(MAX_FILAMENT_PRICE_PER_KG, rollPricePerKg(roll) ??
-  (roll.filamentType && roll.filamentType !== 'other' ? filamentPresetPrices[roll.filamentType] : FILAMENT_PRICE_PER_KG));
 const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
@@ -89,10 +82,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     installment: String(restoredShop?.payment === 'card' ? restoredShop.additional : 0),
     'external-percent': restoredShop?.payment === 'external' ? String(restoredShop.additional) : '',
     'external-fixed': restoredShop?.payment === 'external' ? String(restoredShop.fixed) : '',
-    ...Object.fromEntries((restored?.materials ?? [{ grams: '', purge: 0 }]).flatMap((material, index) => [
-      [`grams-${index}`, String(material.grams)], [`purge-${index}`, String(material.purge)],
-      ...('supplyId' in material && material.supplyId ? [[`roll-${index}`, material.supplyId]] : [])
-    ]))
+    ...(restored ? colorFields(restored.materials, restored.materials.map((_, index) => String(index))) : { 'grams-0': '', 'purge-0': '0' })
   }));
   const [externalConfirmed, setExternalConfirmed] = useState(restoredDraft?.externalConfirmed ?? restoredShop?.externalConfirmed ?? false);
   const channels = [{ id: 'direct', name: 'Venda direta' }, { id: 'nuvemshop', name: 'Nuvemshop' },
@@ -112,18 +102,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     finishing: String(data.settings.defaultFinishing ?? 0)
   };
   const laborRate = data.settings.laborRate ?? 0;
-  const filamentRolls = data.supplies.filter(supply => supply.filamentType &&
-    (!supply.archived || restored?.materials.some(material => material.supplyId === supply.id)));
-  const rollLabel = (roll: (typeof filamentRolls)[number]) => {
-    const price = rollPrice(roll);
-    return `${roll.name}${roll.archived ? ' (arquivado)' : ''} · ${money(price)}/kg`;
-  };
-  const mainRoll = rollOf(rows[0]);
-  const mainOptions = [...filamentRolls.map(roll => ({ id: roll.id, name: rollLabel(roll) })),
-    ...filamentOptions.map(option => ({ id: `type:${option.id}`,
-      name: filamentRolls.length && option.id !== 'other' ? option.name.replace(filamentNames[option.id], `${filamentNames[option.id]} genérico`) : option.name }))];
-  const colorOptions = [{ id: '', name: 'Mesmo filamento da cor 1' }, ...filamentRolls.map(roll => ({ id: roll.id, name: rollLabel(roll) }))];
-  const several = rows.length > 1;
+  const filamentRolls = colorRolls(data.supplies, restored?.materials);
   const [storedSave, setSaveState] = useState<SaveState | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [quoteName, setQuoteName] = useState(restoredDraft?.name ?? repriceProduct?.name ?? '');
@@ -158,18 +137,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     return { name, value: fields[name] ?? defaults[name] ?? '0', onChange: updateField };
   }
 
-  /** The filament roll chosen for a color, when it is still registered. */
-  function rollOf(row: string) {
-    const id = fields[`roll-${row}`];
-    return id ? filamentRolls.find(roll => roll.id === id) : undefined;
-  }
-
-  function chooseRoll(row: string, value: string) {
+  function changeColorField(name: string, value: string | undefined) {
     resetActions();
-    const roll = filamentRolls.find(item => item.id === value);
-    if (row === rows[0] && !roll && value.startsWith('type:')) setFilamentType(value.slice(5) as FilamentType);
-    if (row === rows[0] && roll?.filamentType) setFilamentType(roll.filamentType);
-    setFields(current => ({ ...current, [`roll-${row}`]: roll ? roll.id : '' }));
+    setFields(({ [name]: _old, ...current }) => value === undefined ? current : { ...current, [name]: value });
   }
 
   function estimateShop() {
@@ -189,12 +159,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const target = fields.target ?? defaults.target;
     if (!printer || !activeChannel || !fields['grams-0'] || !fields.units || !target ||
         (!fields.hours && !fields.minutes)) return null;
-    const materials = rows.map((id, index) => {
-      const roll = rollOf(id);
-      const price = roll && rollPrice(roll);
-      return { grams: Number(fields[`grams-${id}`] ?? 0), purge: Number(fields[`purge-${id}`] ?? 0),
-        ...(roll ? { supplyId: roll.id } : {}), ...(index > 0 && price ? { pricePerKg: price } : {}) };
-    });
+    const { filament, materials } = colorInputs(rows, fields, filamentRolls, filamentType);
     if (!hasPrintedWeight(materials)) throw new Error('Informe um peso maior que zero para calcular.');
     const minutes = printingMinutes(fields.hours, fields.minutes);
     const shop = activeChannel === 'nuvemshop' ? estimateShop() : undefined;
@@ -207,8 +172,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     const inputs: QuoteInputs = {
       printerId: printer.id, channelId: activeChannel,
       minutes,
-      filament: mainRoll?.filamentType ? { type: mainRoll.filamentType, pricePerKg: rollPrice(mainRoll) }
-        : quoteFilament(filamentType, fields.filamentPrice),
+      filament,
       materials,
       mode: fields.mode === 'markup' ? 'markup' : 'margin',
       labor: Number(fields.labor), packaging: Number(fields.packaging ?? defaults.packaging),
@@ -383,35 +347,9 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
         {/* Enter in a field saves to the catalog instead of triggering the first visible action. */}
         <button type="submit" value="save" hidden tabIndex={-1} aria-hidden="true" />
         <section className="panel pricing-quick" aria-label="Dados da impressão">
-          <div className="fields quote-material">
-            <Numeric label={several ? 'Peso da cor 1 (g)' : 'Peso do lote (g)'} {...bind('grams-0')} />
-            <Select label={several ? 'Filamento da cor 1' : 'Filamento'} value={mainRoll?.id ?? `type:${filamentType}`} options={mainOptions}
-              onChange={event => chooseRoll(rows[0], event.target.value)} />
-          </div>
-          {!mainRoll && filamentType === 'other' && <Numeric label="Valor do filamento (R$/kg)" {...bind('filamentPrice')}
-            min={0.01} max={MAX_FILAMENT_PRICE_PER_KG} step={0.01} />}
-          {rows.slice(1).map((id, i) => <div className="quote-color" key={id}>
-            <div className="fields quote-material">
-              <Numeric label={`Peso da cor ${i + 2} (g)`} {...bind(`grams-${id}`)} required={false} />
-              <Select label={`Filamento da cor ${i + 2}`} value={rollOf(id)?.id ?? ''} options={colorOptions}
-                onChange={event => chooseRoll(id, event.target.value)} />
-            </div>
-            {Number(fields[`purge-${id}`]) > 0 && <Numeric label={`Purga da cor ${i + 2} (g)`} {...bind(`purge-${id}`)} required={false} />}
-            <button type="button" className="quote-color-remove" aria-label={`Remover cor ${i + 2}`} onClick={() => {
-              setRows(current => current.filter(item => item !== id));
-              setFields(({ [`grams-${id}`]: _grams, [`purge-${id}`]: _purge, [`roll-${id}`]: _roll, ...remaining }) => remaining);
-              resetActions();
-            }}><X aria-hidden="true" /></button>
-          </div>)}
-          <div className="quote-color-add">
-            <Button size="small" disabled={rows.length >= 32} onClick={() => {
-              resetActions();
-              setRows(current => [...current, crypto.randomUUID()]);
-            }}><Plus aria-hidden="true" /> Outra cor</Button>
-            <small>{several ? 'Informe o peso de cada cor como o fatiador mostra, com a purga.'
-              : 'Peça com várias cores? Informe o peso de cada uma.'}
-              {mainRoll ? ' O estoque de cada rolo baixa quando a encomenda entra em produção.' : ''}</small>
-          </div>
+          <FilamentColors rows={rows} fields={fields} rolls={filamentRolls} type={filamentType}
+            onType={type => { resetActions(); setFilamentType(type); }} onField={changeColorField}
+            onRows={next => { resetActions(); setRows(next); }} />
           <div className="fields quote-inputs">
             <fieldset className="quote-duration">
               <legend>Tempo do lote</legend>

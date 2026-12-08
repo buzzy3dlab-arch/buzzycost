@@ -69,6 +69,12 @@ const orderPayment = z.object({
 });
 const orderItem = z.object({ id: text, productId: z.optional(text), name: text, units, total: amount,
   productionPlan: z.optional(productionPlan) });
+/** A print that went wrong: the filament lost comes out of the rolls and its cost is charged to the order. */
+const printFailure = z.object({ id: text, date,
+  rolls: z.array(z.object({ supplyId: text, grams: z.int().check(z.gte(1), z.lte(100_000)) })).check(z.maxLength(32)),
+  /** Filament cost of the loss when it was registered. */
+  cost: amount,
+  minutes: z.optional(z.int().check(z.gte(0), z.lte(100_000))), printerId: z.optional(text), note: z.optional(text) });
 const uniqueItems = <T extends { id: string }>(list: T[]) => new Set(list.map(item => item.id)).size === list.length;
 const note = z.string().check(z.maxLength(1000));
 const link = z.string().check(z.maxLength(500), z.regex(/^https?:\/\/\S+$/i));
@@ -82,7 +88,8 @@ const order = z.object({
   checklist: z.optional(z.object({ file: z.optional(z.boolean()), sliced: z.optional(z.boolean()), printed: z.optional(z.boolean()),
     finished: z.optional(z.boolean()), packed: z.optional(z.boolean()) })),
   payments: z.optional(z.array(orderPayment).check(z.maxLength(100),
-    z.refine(list => new Set(list.map(item => item.id)).size === list.length)))
+    z.refine(list => new Set(list.map(item => item.id)).size === list.length))),
+  failures: z.optional(z.array(printFailure).check(z.maxLength(100), z.refine(uniqueItems)))
 });
 const proposalItem = z.object({ id: text, productId: z.optional(text), name: text, units, unitPrice: amount,
   productionPlan: z.optional(productionPlan) });
@@ -109,6 +116,8 @@ const supplyStockCount = z.object({
 });
 const supplyConsumption = z.object({
   id: text, date, orderId: z.optional(text), saleId: z.optional(text), note: z.optional(text),
+  /** Filament lost in a failed print of the order, kept apart from what production uses. */
+  failure: z.optional(z.boolean()),
   quantity: z.int().check(z.gte(-maxSupplyStock), z.lte(maxSupplyStock), z.refine(value => value !== 0))
 });
 const supply = z.object({
@@ -173,6 +182,7 @@ export type OrderProfitReview = z.infer<typeof orderProfitReview>;
 export type Customer = z.infer<typeof customer>;
 export type Expense = z.infer<typeof expense>;
 export type OrderItem = z.infer<typeof orderItem>;
+export type PrintFailure = z.infer<typeof printFailure>;
 export type ProposalItem = z.infer<typeof proposalItem>;
 export type MaintenanceTask = z.infer<typeof maintenanceTask>;
 export type Profile = z.infer<typeof profile>;

@@ -12,10 +12,11 @@ export const maintenanceSuggestions = [
   { name: 'Conferir correias e parafusos', everyHours: 200 }
 ];
 
-/** Hours a printer has worked: the hours informed before plus the prints of orders and manual catalog sales. */
+/** Hours a printer has worked: the hours informed before plus the prints of orders (failed ones included) and manual catalog sales. */
 export function printedHours(data: Pick<Data, 'orders' | 'sales' | 'products' | 'printers'>, printer: Printer) {
   let minutes = 0;
   for (const order of data.orders) {
+    for (const failure of order.failures ?? []) if (failure.printerId === printer.id) minutes += failure.minutes ?? 0;
     if (!printedStages.has(order.status)) continue;
     for (const item of orderItems(order)) {
       const piece = itemOrder(order, item);

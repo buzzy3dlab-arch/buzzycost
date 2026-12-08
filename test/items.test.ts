@@ -180,3 +180,34 @@ test('peça do catálogo com o peso de cada cor: baixa cada rolo só quando a en
   const archived = supplies.map(item => item.id === 'preto' ? { ...item, archived: true } : item);
   assert.deepEqual([...orderStockNeeds(order, archived)], [['branco', 111]]);
 });
+
+test('falha de impressão tira o filamento perdido, entra no custo e conta nas horas da impressora', async () => {
+  const { orderFailures, filamentCost } = await import('../src/supplies.ts');
+  const { estimateOrderSale } = await import('../src/order-sync.ts');
+  const { printedHours } = await import('../src/maintenance.ts');
+  const branco = { ...roll('branco', 'pla'), name: 'PLA Branco' };
+  assert.equal(filamentCost(branco, 50), 6);
+  const order: Order = { id: 'o', name: 'Vaso', units: 1, total: 50, status: 'printing', updatedAt: at, payments: [],
+    productionPlan: { units: 1, inputs: inputs(60, 100) } };
+  const data: Data = { ...initial(), orders: [order], supplies: [branco] };
+  const printing = syncOrders({ ...data, orders: [{ ...order, status: 'queued' }] }, data, day).data;
+  assert.equal(supplyStock(printing.supplies[0]).quantity, 898);
+  const printer = initial().printers[0];
+  const failed = { ...printing.orders[0], failures: [{ id: 'f1', date: day, rolls: [{ supplyId: 'branco', grams: 50 }], cost: 6,
+    minutes: 30, printerId: printer.id, note: 'Descolou' }] };
+  assert.doesNotThrow(() => parseData(JSON.parse(JSON.stringify({ ...printing, orders: [failed] }))));
+  const lost = syncOrders(printing, { ...printing, orders: [failed] }, day).data;
+  assert.equal(supplyStock(lost.supplies[0]).quantity, 848);
+  assert.deepEqual(orderFailures(failed), { count: 1, grams: 50, cost: 6 });
+  const hours = (orders: Order[]) => printedHours({ ...lost, orders }, printer);
+  assert.equal(hours(lost.orders) - hours([{ ...failed, failures: undefined }]), 0.5);
+  // Voltar para A produzir devolve só o que a produção usou; o perdido continua fora.
+  const back = syncOrders(lost, { ...lost, orders: [{ ...failed, status: 'queued' }] }, day).data;
+  assert.equal(supplyStock(back.supplies[0]).quantity, 950);
+  // Na entrega, o custo da venda inclui a perda.
+  const plain = estimateOrderSale({ ...failed, failures: undefined }, lost).cost;
+  assert.equal(Math.round((estimateOrderSale(failed, lost).cost - plain) * 100) / 100, 6);
+  // Excluir a falha devolve o filamento.
+  const undone = syncOrders(lost, { ...lost, orders: [{ ...failed, failures: undefined }] }, day).data;
+  assert.equal(supplyStock(undone.supplies[0]).quantity, 898);
+});

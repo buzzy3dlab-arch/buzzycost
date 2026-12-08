@@ -287,8 +287,33 @@ export function saleSupplyNeeds(sale: Pick<Sale, 'units' | 'productId' | 'orderI
   return addPlanNeeds(new Map(), supplies, plan, sale.units, sale.filamentId);
 }
 
-export function orderConsumption(supply: Supply, orderId: string) {
-  return (supply.consumptions ?? []).reduce((total, record) => record.orderId === orderId ? total + record.quantity : total, 0);
+/** What an order's production took from a supply so far; `failure` counts the filament lost in failed prints instead. */
+export function orderConsumption(supply: Supply, orderId: string, failure = false) {
+  return (supply.consumptions ?? []).reduce((total, record) =>
+    record.orderId === orderId && Boolean(record.failure) === failure ? total + record.quantity : total, 0);
+}
+
+/** Grams of each roll lost in the failed prints of an order. */
+export function failureNeeds(order: Pick<Order, 'failures'>) {
+  const needs = new Map<string, number>();
+  for (const failure of order.failures ?? []) {
+    for (const { supplyId, grams } of failure.rolls) needs.set(supplyId, (needs.get(supplyId) ?? 0) + grams);
+  }
+  return needs;
+}
+
+/** Filament cost of losing `grams` of a roll, at its last purchase. */
+export function filamentCost(supply: Supply, grams: number) {
+  const purchase = latestSupplyPurchase(supply);
+  return purchase ? Math.round(supplyPurchaseUnitCost(purchase) * grams * 100) / 100 : 0;
+}
+
+/** Failed prints of an order: how many, grams lost and their cost. */
+export function orderFailures(order: Pick<Order, 'failures'>) {
+  const failures = order.failures ?? [];
+  return { count: failures.length,
+    grams: failures.reduce((total, failure) => total + failure.rolls.reduce((sum, roll) => sum + roll.grams, 0), 0),
+    cost: Math.round(failures.reduce((total, failure) => total + failure.cost, 0) * 100) / 100 };
 }
 
 export function supplySnapshot(supply: Supply, purchase: SupplyPurchase): SupplyUsage {

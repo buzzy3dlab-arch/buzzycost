@@ -15,6 +15,9 @@ export function prepareOrderProfit(order: Order, data: Data) {
   return {
     inputs, scaled: scale !== 1,
     grams: totalGrams && totalGrams <= 1e12 ? totalGrams : undefined,
+    /** Weight of each color for this quantity, purge included, with its roll. */
+    materials: inputs?.materials.map(material => ({ grams: Number(((material.grams + material.purge) * scale).toFixed(4)), purge: 0,
+      ...(material.supplyId ? { supplyId: material.supplyId } : {}) })),
     minutes: totalMinutes && totalMinutes <= 60_000_000_059 ? totalMinutes : undefined,
     printerId: inputs?.printerId ?? printer?.id ?? '',
     channelId: inputs?.channelId ?? (order.productId ? '' : 'direct'),

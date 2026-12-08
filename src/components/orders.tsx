@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, ClipboardList, Link2, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
+import { AlertOctagon, CalendarDays, Check, ClipboardList, Link2, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
 import { orderSupplyShortage, supplyShortages } from '../attention';
 import { proposalNumber } from '../proposals';
 import type { Focus, Links } from './links';
@@ -16,7 +16,8 @@ import {
   checklistDone, checklistSteps, groupOrders, moveOrder, orderDeadline, orderPayment, orderStageNames, orderStages, paymentStatusNames,
   readyToPrint, toggleChecklist, weekAgenda, type OrderStage
 } from '../orders';
-import { NO_FILAMENT, orderRolls, rollToChoose } from '../supplies';
+import { NO_FILAMENT, orderFailures, orderRolls, rollToChoose } from '../supplies';
+import { FailureDialog } from './order-failures';
 import { RollPicker } from './filaments';
 import { MessagesDialog } from './order-messages';
 import { PaymentDialog } from './order-payments';
@@ -39,6 +40,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     orderStages.find(stage => stage !== 'delivered' && data.orders.some(order => order.status === stage)) ?? 'file');
   const [paying, setPaying] = useState<string | null>(null);
   const [messaging, setMessaging] = useState<string | null>(null);
+  const [failing, setFailing] = useState<string | null>(null);
+  const failingOrder = data.orders.find(order => order.id === failing);
   const payingOrder = data.orders.find(order => order.id === paying);
   const messagingOrder = data.orders.find(order => order.id === messaging);
   const [visible, setVisible] = useState<Partial<Record<OrderStage, number>>>({});
@@ -236,6 +239,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
             const inCatalog = order.productId && catalogIds.has(order.productId);
             const payment = orderPayment(order);
             const rolls = orderRolls(order, data.supplies);
+            const failures = orderFailures(order);
             const estimate = !profit && order.items ? estimateOrderSale(order, data) : null;
             return <article key={order.id} data-order={order.id}
               className={highlight === order.id ? 'order-card order-card-focus' : 'order-card'} aria-label={order.name}
@@ -294,11 +298,16 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
                 <Button size="small" disabled={busy} onClick={() => setPaying(order.id)}>
                   <Wallet aria-hidden="true" /> {payment.status === 'paid' ? 'Pagamentos' : 'Receber'}</Button>
                 <Button size="small" onClick={() => setMessaging(order.id)}><MessageCircle aria-hidden="true" /> Mensagens</Button>
+                {order.status === 'printing' && <Button size="small" disabled={busy} onClick={() => setFailing(order.id)}>
+                  <AlertOctagon aria-hidden="true" /> Falhou</Button>}
               </div>
+              {failures.count > 0 && <button type="button" className="link-button order-failures" onClick={() => setFailing(order.id)}>
+                <AlertOctagon aria-hidden="true" />{failures.count === 1 ? '1 falha' : `${failures.count} falhas`} · {decimal(failures.grams)} g · {money(failures.cost)}
+              </button>}
               <Select label="Status" options={stageOptions}
                 value={order.status} disabled={busy} onChange={event => changeStatus(order.id, event.target.value as OrderStage)} />
-              {profit ? <p className={profit.profit < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
-                Lucro estimado <strong>{money(profit.profit)}</strong>
+              {profit ? <p className={profit.profit - failures.cost < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
+                Lucro estimado <strong>{money(profit.profit - failures.cost)}</strong>
               </p> : estimate ? <p className={order.total - estimate.cost - estimate.fees < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
                 Lucro estimado pelas cotações <strong>{money(order.total - estimate.cost - estimate.fees)}</strong>
               </p> : order.profitReview && <p className="order-profit-notice">Revise a conferência do lote.</p>}
@@ -317,6 +326,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
       grams={rollPick.grams} supplies={data.supplies} onClose={() => setRollPick(null)}
       onPick={roll => { setRollPick(null); changeStatus(rollPick.id, rollPick.status, roll ?? NO_FILAMENT); }} />}
     {payingOrder && <PaymentDialog key={payingOrder.id} order={payingOrder} data={data} busy={busy} save={save} onClose={() => setPaying(null)} />}
+    {failingOrder && <FailureDialog key={failingOrder.id} order={failingOrder} data={data} busy={busy} save={save}
+      onClose={() => setFailing(null)} />}
     {messagingOrder && <MessagesDialog key={messagingOrder.id} order={messagingOrder} data={data} onClose={() => setMessaging(null)} />}
   </>;
 }
