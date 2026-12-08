@@ -40,7 +40,7 @@ test('reserva os insumos pela ordem dos prazos e aponta quem fica sem estoque', 
 test('lista as pendências por urgência e conta as que aparecem no menu', () => {
   const items = attentionItems(data(), day);
   assert.deepEqual(items.map(item => item.id), [
-    'late-a', 'supply-b', 'ready-c', 'proposal-p', 'estimated-sales'
+    'late-a', 'supply-b', 'ready-c', 'proposal-p', 'estimated-sales', 'backup'
   ]);
   assert.deepEqual(items[0].target, { type: 'order', id: 'a' });
   assert.match(items[0].detail, /05\/12\/2026 · Ana/);
@@ -54,4 +54,16 @@ test('aponta o estoque baixo depois que a produção consome os insumos', () => 
   const items = attentionItems(current, day);
   assert.ok(items.some(item => item.id === 'low-ring'));
   assert.equal(attentionItems({ ...initial() }, day).length, 0);
+});
+
+test('lembra de baixar o backup quando nunca baixou ou faz 30 dias', () => {
+  const backup = (current: Data) => attentionItems(current, day).find(item => item.id === 'backup');
+  assert.equal(backup(data())?.title, 'Nenhum backup baixado ainda');
+  assert.deepEqual(backup(data())?.target, { type: 'page', page: 'settings' });
+  const recent = data();
+  recent.settings = { ...recent.settings, backupDownloadedAt: '2026-11-10' };
+  assert.equal(backup(recent), undefined);
+  const old = data();
+  old.settings = { ...old.settings, backupDownloadedAt: '2026-11-06' };
+  assert.equal(backup(old)?.title, 'Último backup baixado há 30 dias');
 });

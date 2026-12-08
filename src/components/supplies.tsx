@@ -7,7 +7,7 @@ import { displayDate, money, number, searchKey, text, today } from '../format';
 import { canDeletePurchase, deletePurchase, filamentGroups, filamentSummary, fixPurchase, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
   reservedSupplies, rollWeight, supplyForecast, supplyPurchaseUnitCost, supplyReferences, supplyRunningLow, supplyRunningOut, supplyShoppingList,
   supplyStock, supplyUnit, supplyUnitMoney } from '../supplies';
-import type { Save } from '../use-workspace';
+import type { Save, Undoable } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { filamentNames, type FilamentType } from '../catalog';
 import { CardTools, FilamentForm, RollCard, StockPace, WeighForm, type FilamentValues } from './filaments';
@@ -54,11 +54,11 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   const close = () => setEditor(null);
   const open = (mode: 'history' | 'buy' | 'rename' | 'count', item: Supply) => setEditor({ mode, id: item.id });
 
-  const change = (item: Supply, message: string) => save({
+  const change = (item: Supply, message: string, options?: Undoable) => save({
     ...data, supplies: data.supplies.some(supply => supply.id === item.id)
       ? data.supplies.map(supply => supply.id === item.id ? item : supply)
       : [...data.supplies, item]
-  }, message);
+  }, message, undefined, options);
 
   async function archive(item: Supply) {
     if (await change({ ...item, archived: !item.archived }, item.archived ? 'Insumo reativado.' : 'Insumo arquivado.')) close();
@@ -73,12 +73,14 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
         'Se ainda vai usar o item, prefira Arquivar. Excluir mesmo assim?'
       : `Excluir ${item.name} e todo o histórico de compras e contagens?`;
     if (!window.confirm(message)) return;
-    if (await save({ ...data, supplies: data.supplies.filter(supply => supply.id !== item.id) }, 'Insumo excluído.')) close();
+    if (await save({ ...data, supplies: data.supplies.filter(supply => supply.id !== item.id) }, `${item.name} excluído.`, undefined,
+      { undoable: true })) close();
   }
 
   async function removePurchase(item: Supply, purchaseId: string) {
-    if (!window.confirm('Excluir esta compra? O estoque e o custo de referência serão recalculados.')) return;
-    if (await change(deletePurchase(item, purchaseId), 'Compra excluída.')) setEditor({ mode: 'history', id: item.id });
+    if (await change(deletePurchase(item, purchaseId), 'Compra excluída. Estoque e custo recalculados.', { undoable: true })) {
+      setEditor({ mode: 'history', id: item.id });
+    }
   }
 
   const nameTaken = (name: string, id?: string) => data.supplies.some(item => item.id !== id && searchKey(item.name) === searchKey(name));

@@ -26,7 +26,7 @@ export function piecesWithoutTime(order: Order, data: Data) {
   return (order.items ?? []).flatMap((item, index) => orderPrintMinutes(itemOrder(order, item), data) === null ? [index] : []);
 }
 
-type QueueEntry = { minutes: number | null; finishOn: string | null; late: boolean;
+export type QueueEntry = { minutes: number | null; finishOn: string | null; late: boolean;
   /** Pieces still without time: the forecast leaves them out and has to be confirmed. */
   missing: number[] };
 

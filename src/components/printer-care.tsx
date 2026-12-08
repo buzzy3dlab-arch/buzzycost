@@ -5,7 +5,7 @@ import { Check, Plus, Trash2 } from 'lucide-react';
 import type { Data, MaintenanceTask, Printer } from '../data';
 import { decimal, displayDate, number, text, today } from '../format';
 import { maintenanceStatus, maintenanceSuggestions, printedHours } from '../maintenance';
-import type { Save } from '../use-workspace';
+import type { Save, Undoable } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
@@ -19,8 +19,8 @@ export function PrinterCare({ printer, data, busy, save, onClose }: {
   const tasks = printer.maintenance ?? [];
   const missing = maintenanceSuggestions.filter(item => !tasks.some(task => task.name === item.name));
 
-  const update = (next: Printer, message: string) =>
-    save({ ...data, printers: data.printers.map(item => item.id === printer.id ? next : item) }, message);
+  const update = (next: Printer, message: string, options?: Undoable) =>
+    save({ ...data, printers: data.printers.map(item => item.id === printer.id ? next : item) }, message, undefined, options);
   const addTask = (name: string, everyHours: number) => {
     if (tasks.length >= 20) return Promise.resolve(false);
     const task: MaintenanceTask = { id: crypto.randomUUID(), name, everyHours, doneAtHours: hours, doneOn: today() };
@@ -43,8 +43,8 @@ export function PrinterCare({ printer, data, busy, save, onClose }: {
               ? { ...item, doneAtHours: hours, doneOn: today() } : item) }, `${task.name}: registrado como feito.`)}>
             <Check aria-hidden="true" /> Feito</Button>
           <Button size="small" disabled={busy} aria-label={`Tirar ${task.name}`}
-            onClick={() => window.confirm(`Tirar ${task.name} da manutenção?`) && void update({ ...printer,
-              maintenance: tasks.filter(item => item.id !== task.id) }, 'Manutenção removida.')}><Trash2 aria-hidden="true" /></Button>
+            onClick={() => void update({ ...printer, maintenance: tasks.filter(item => item.id !== task.id) },
+              `${task.name}: tirada da manutenção.`, { undoable: true })}><Trash2 aria-hidden="true" /></Button>
         </span>
       </li>;
     })}</ul> : <p className="empty">Nenhuma manutenção cadastrada. Use as sugestões abaixo ou crie a sua.</p>}

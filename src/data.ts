@@ -165,6 +165,7 @@ const schema = z.object({
     leadDays: z.optional(z.int().check(z.gte(0), z.lte(365))),
     validityDays: z.optional(z.int().check(z.gte(1), z.lte(365))),
     setupDismissed: z.optional(z.boolean()),
+    backupDownloadedAt: z.optional(date),
     marginVersion: z.optional(z.literal(1)), nuvemshop: z.optional(nuvemshop) }),
   printers: records(printer), filaments: records(filament), channels: records(channel),
   products: records(product), sales: records(sale),

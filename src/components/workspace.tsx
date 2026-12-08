@@ -13,6 +13,7 @@ import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft
 import { emptyBasket, readBasket, writeBasket, type Basket } from '../basket';
 import { useWorkspace } from '../use-workspace';
 import { AttentionStrip } from './attention-strip';
+import { UndoToast } from './undo-toast';
 import { LowStockAlert } from './low-stock-alert';
 import { SetupGuide } from './setup-guide';
 import { Pricing } from './pricing';
@@ -231,12 +232,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     window.scrollTo({ top: 0 });
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="grams-0"]')?.focus({ preventScroll: true }));
   }
-  function point(type: keyof typeof focus, id: string, page: Page) {
-    setFocus(current => ({ ...current, [type]: { id, nonce: (current[type]?.nonce ?? 0) + 1 } }));
+  function point(type: keyof typeof focus, id: string, page: Page, details?: boolean) {
+    setFocus(current => ({ ...current, [type]: { id, nonce: (current[type]?.nonce ?? 0) + 1, details } }));
     navigate(page);
   }
   const links: Links = {
-    openOrder: id => { setProposalId(null); point('order', id, 'orders'); },
+    openOrder: (id, details = true) => { setProposalId(null); point('order', id, 'orders', details); },
     openCustomer: name => {
       const customer = findCustomer(data.customers, name);
       setProposalId(null);
@@ -276,6 +277,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
       </header>
       <main className="content" id="main" tabIndex={-1}>
         <Status model={model} />
+        {model.undo && <UndoToast key={model.undo.version} message={model.undo.message} onUndo={() => void model.undoLast()}
+          onDone={model.settleUndo} />}
         <LowStockAlert key={userId ?? 'demo'} supplies={data.supplies} userId={userId} hidden={page === 'supplies'}
           onOpen={() => navigate('supplies')} />
         {model.conflict && <Button onClick={model.reload} className="reload-button" disabled={model.loading || model.busy}>
@@ -291,10 +294,8 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             createOrder={(product, customer) => setOrderEditor({ product, customer })} openProposal={links.openProposal}
             basket={basket} onBasket={setBasket} nextPiece={nextPiece}
             createBasketOrder={(items, customer) => setOrderEditor({ items, customer })}
-            notice={<>
-              <SetupGuide {...context} open={navigate} />
-              <AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />
-            </>} />
+            notice={<AttentionStrip items={attention} onOpen={openTarget} onShowAll={() => navigate('dashboard')} />}
+            footer={<SetupGuide {...context} open={navigate} />} />
         </div>
         {catalogVisited && <div hidden={page !== 'products'}>
           <Catalog {...context} active={page === 'products'} openPhoto={setPhotoProduct} readPhotos={model.readCatalogPhotos}
@@ -311,13 +312,14 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}
+          autoBackups={model.autoBackups} restoreAutoBackup={model.restoreAutoBackup}
           onPhotosRestored={() => setPhotoRevision(revision => revision + 1)} />}
         {photoProduct && <ProductPhoto key={photoProduct.id} product={photoProduct}
           read={model.readPhoto} write={writePhoto} onClose={() => setPhotoProduct(null)} />}
         {orderEditor && <OrderDialog {...context} {...orderEditor} onClose={() => setOrderEditor(null)}
           onCreated={id => {
             if (orderEditor.items && basket.items.length) setBasket(emptyBasket(basket.customer));
-            if (page !== 'orders') links.openOrder(id);
+            if (page !== 'orders') links.openOrder(id, false);
           }} reload={reload} />}
         {profitOrder && <OrderProfitDialog key={profitOrder.id} {...context} order={profitOrder} piece={profitTarget?.piece}
           onClose={() => setProfitTarget(null)}

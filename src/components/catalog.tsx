@@ -292,8 +292,9 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
             : linked ? 'Encomendas e orçamentos desta peça continuam salvos, sem a foto. Excluir esta cotação do catálogo?'
             : 'Excluir esta cotação e a foto do catálogo?')) return;
           closeMenu();
-          void save({ ...data, products: data.products.filter(product => product.id !== removed.id) }, 'Produto excluído.')
-            .then(saved => saved ? removePhoto(removed.id).catch(() => undefined) : undefined);
+          // The photo goes only once Desfazer is no longer offered, so undoing brings it back too.
+          void save({ ...data, products: data.products.filter(product => product.id !== removed.id) }, `${removed.name} excluído do catálogo.`,
+            undefined, { undoable: true, onExpire: () => void removePhoto(removed.id).catch(() => undefined) });
         }}><Trash2 aria-hidden="true" /> Excluir cotação</Button>
       </div>
     </CatalogDialog>}

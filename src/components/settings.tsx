@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download } from 'lucide-react';
-import { createBackup, parseBackup } from '../backup';
+import { Download, History } from 'lucide-react';
+import { BACKUP_REMINDER_DAYS, backupDue, createBackup, parseBackup } from '../backup';
 import { csv, type Data, type Profile } from '../data';
-import { csvMoney, download, number, text, today } from '../format';
+import { csvMoney, displayDate, download, number, text, today } from '../format';
 import { DEFAULT_DEPOSIT_PERCENT } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
 import { DEFAULT_MINIMUM_MARGIN } from '../pricing';
 import { DEFAULT_PRINT_HOURS_PER_DAY } from '../print-queue';
 import { compactHistory, historySize } from '../history';
-import type { Notify, Save } from '../use-workspace';
+import type { AutoBackups, Notify, Save } from '../use-workspace';
 import { Button } from './ui/button';
 import { PageTitle } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
@@ -18,10 +18,15 @@ import { Field, Numeric, Select, Submit, submitData } from './ui/form';
 const kilobytes = (bytes: number) => bytes < 1_000_000
   ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 
-export function Settings({ data, busy, save, notify, installApp, readPhotos, onPhotosRestored }: {
+export function Settings({ data, busy, save, notify, installApp, readPhotos, onPhotosRestored, autoBackups, restoreAutoBackup }: {
   data: Data; busy: boolean; save: Save; notify: Notify; installApp?: () => Promise<void>;
   readPhotos: ReadCatalogPhotos; onPhotosRestored: () => void;
+  autoBackups: AutoBackups; restoreAutoBackup: (id: number, label: string) => Promise<boolean>;
 }) {
+  const latest = useRef(data);
+  latest.current = data;
+  const backupAge = backupDue(data, today());
+  const lastBackup = data.settings.backupDownloadedAt;
   const [backupBusy, setBackupBusy] = useState(false);
   const [preparedBackup, setPreparedBackup] = useState<Blob | null>(null);
   const exportRequest = useRef<AbortController | null>(null);
@@ -31,8 +36,13 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
 
   useEffect(() => () => exportRequest.current?.abort(), []);
 
-  function downloadBackup(file: Blob) {
-    return download(`buzzy-backup-${today()}.json`, file, 'application/json');
+  async function downloadBackup(file: Blob) {
+    await download(`buzzy-backup-${today()}.json`, file, 'application/json');
+    // Remember the day, so the reminder in Pendências waits another month.
+    const current = latest.current;
+    if (current.settings.backupDownloadedAt !== today()) {
+      void save({ ...current, settings: { ...current.settings, backupDownloadedAt: today() } }, 'Backup baixado. Guarde o arquivo fora da conta.');
+    }
   }
 
   async function exportBackup() {
@@ -161,7 +171,13 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
         </form>
       </section>
       <section className="panel"><h2>Exportação e backup</h2>
-        <p>O backup em JSON inclui cadastros, preços, vendas, configurações e fotos do catálogo.</p>
+        <p>O backup em JSON inclui cadastros, preços, vendas, configurações e fotos do catálogo. Baixe um por mês e guarde fora da conta,
+          no computador ou em uma nuvem.</p>
+        <p className={backupAge !== null ? 'backup-age backup-age-old' : 'backup-age'}>
+          {lastBackup ? `Último backup baixado em ${displayDate(lastBackup)}` : 'Nenhum backup baixado ainda'}
+          {backupAge !== null && backupAge !== 'never' ? ` · faz ${backupAge} dias` : ''}
+          {backupAge === 'never' ? '. Baixe o primeiro.' : backupAge !== null ? '. Baixe um novo.' : '.'}
+          {' '}O lembrete em Pendências aparece depois de {BACKUP_REMINDER_DAYS} dias sem backup.</p>
         <div className="row">
           <Button onClick={exportSales}><Download /> Vendas CSV</Button>
           <Button onClick={exportCatalog}><Download /> Catálogo CSV</Button>
@@ -176,6 +192,7 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
           <Submit busy={busy || backupBusy}>Restaurar dados</Submit>
         </form>
       </section>
+      <AutoBackupList copies={autoBackups} busy={busy} restore={restoreAutoBackup} />
       <section className="panel data-size"><h2>Tamanho dos dados</h2>
         <p>Seus dados ocupam <strong>{kilobytes(size.bytes)}</strong>, com {size.records.toLocaleString('pt-BR')} registros de baixa no estoque.
           Quanto menor, mais rápido o app salva.</p>
@@ -211,4 +228,32 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
       </div>
     </section>
   </>;
+}
+
+const copyDate = (value: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit',
+  year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+
+/** Weekly copies the app keeps in the account by itself. */
+function AutoBackupList({ copies, busy, restore }: {
+  copies: AutoBackups; busy: boolean; restore: (id: number, label: string) => Promise<boolean>;
+}) {
+  return <section className="panel auto-backups" aria-labelledby="auto-backups-title">
+    <h2 id="auto-backups-title"><History aria-hidden="true" /> Cópias automáticas na conta</h2>
+    <p>Uma vez por semana, ao abrir o app, uma cópia dos dados fica guardada na sua conta. As 4 mais recentes ficam disponíveis.
+      Fotos não entram na cópia: elas continuam na conta.</p>
+    {copies === 'demo' ? <p className="empty">Na demonstração não há cópias automáticas.</p>
+      : copies === 'loading' ? <p className="empty" role="status">Verificando as cópias…</p>
+      : copies === 'unavailable' ? <p className="empty">As cópias automáticas ainda não estão ativas nesta conta. Use Baixar backup enquanto isso.</p>
+      : copies.length === 0 ? <p className="empty">A primeira cópia é feita quando houver dados salvos.</p>
+      : <ul className="record-list">{copies.map((copy, index) => {
+        const label = copyDate(copy.createdAt);
+        return <li key={copy.id}>
+          <span><strong>{label}</strong>{index === 0 && <small>Mais recente</small>}</span>
+          <Button size="small" disabled={busy} aria-label={`Restaurar cópia de ${label}`} onClick={() => {
+            if (window.confirm(`Voltar os dados para a cópia de ${label}? O que mudou depois dela sai do app. ` +
+              'Você pode desfazer logo em seguida.')) void restore(copy.id, label);
+          }}>Restaurar</Button>
+        </li>;
+      })}</ul>}
+  </section>;
 }

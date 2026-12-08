@@ -6,7 +6,7 @@ import type { Data, Order, PrintFailure } from '../data';
 import { displayDate, money, text, today } from '../format';
 import { itemOrder, orderItems } from '../orders';
 import { filamentCost, orderFailures, orderRolls, supplyStock } from '../supplies';
-import type { Save } from '../use-workspace';
+import type { Save, Undoable } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
 import { Numeric, Select, Submit, submitData } from './ui/form';
@@ -35,7 +35,7 @@ export function FailureDialog({ order, data, busy, save, onClose }: {
   const total = orderFailures(order);
   const others = rolls.filter(roll => !chosen.includes(roll.id));
 
-  async function update(next: PrintFailure[], message: string) {
+  async function update(next: PrintFailure[], message: string, options?: Undoable) {
     if (busy) return false;
     const current = data.orders.find(item => item.id === order.id);
     if (!current) {
@@ -43,7 +43,7 @@ export function FailureDialog({ order, data, busy, save, onClose }: {
       return false;
     }
     const updated: Order = { ...current, failures: next.length ? next : undefined, updatedAt: new Date().toISOString() };
-    const ok = await save({ ...data, orders: data.orders.map(item => item.id === order.id ? updated : item) }, message);
+    const ok = await save({ ...data, orders: data.orders.map(item => item.id === order.id ? updated : item) }, message, undefined, options);
     if (!ok) setError('Não foi possível salvar. Tente novamente.');
     return ok;
   }
@@ -80,9 +80,7 @@ export function FailureDialog({ order, data, busy, save, onClose }: {
           {failure.minutes ? ` · ${failure.minutes} min` : ''} · {money(failure.cost)}
           {failure.note && <small>{failure.note}</small>}</span>
         <Button size="small" aria-label={`Excluir falha de ${displayDate(failure.date)}`} disabled={busy} onClick={() => {
-          if (window.confirm('Excluir esta falha? O filamento volta para o estoque.')) {
-            void update(failures.filter(item => item.id !== failure.id), 'Falha excluída. O filamento voltou ao estoque.');
-          }
+          void update(failures.filter(item => item.id !== failure.id), 'Falha excluída. O filamento voltou ao estoque.', { undoable: true });
         }}><Trash2 aria-hidden="true" /></Button>
       </li>)}</ul>
     </div>}

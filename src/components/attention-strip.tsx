@@ -9,18 +9,13 @@ export function AttentionStrip({ items, onOpen, onShowAll }: {
 }) {
   const urgent = items.filter(item => item.severity !== 'low');
   if (!urgent.length) return null;
-  return <section className="panel attention attention-strip" aria-labelledby="attention-strip-title">
-    <div className="panel-head">
-      <h2 id="attention-strip-title"><AlertTriangle aria-hidden="true" />
-        {urgent.length === 1 ? '1 pendência hoje' : `${urgent.length} pendências hoje`}</h2>
-      <button type="button" className="link-button" onClick={onShowAll}>Ver todas<ChevronRight aria-hidden="true" /></button>
-    </div>
-    <ul>{urgent.slice(0, 2).map(item => <li key={item.id}>
-      <button type="button" className="attention-item" data-severity={item.severity} onClick={() => onOpen(item.target)}>
-        <span className="attention-dot" aria-hidden="true" />
-        <span className="attention-text"><strong>{item.title}</strong><small>{item.detail}</small></span>
-        <ChevronRight aria-hidden="true" />
-      </button>
-    </li>)}</ul>
+  const [first] = urgent;
+  // One line above the calculator: the most urgent item opens directly, the rest is in Vendas.
+  return <section className="attention-strip" aria-labelledby="attention-strip-title" data-severity={first.severity}>
+    <AlertTriangle aria-hidden="true" />
+    <h2 id="attention-strip-title">{urgent.length === 1 ? '1 pendência' : `${urgent.length} pendências`}</h2>
+    <button type="button" className="attention-strip-first" onClick={() => onOpen(first.target)} title={first.detail}>
+      <span className="attention-dot" aria-hidden="true" />{first.title}</button>
+    <button type="button" className="link-button" onClick={onShowAll}>Ver todas<ChevronRight aria-hidden="true" /></button>
   </section>;
 }

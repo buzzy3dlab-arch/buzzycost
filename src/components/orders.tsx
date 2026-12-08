@@ -1,22 +1,20 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertOctagon, CalendarDays, Check, ClipboardList, Clock, Link2, FileText, MessageCircle, Package, Pencil, Play, Plus, User, Wallet } from 'lucide-react';
+import { CalendarDays, ChevronRight, ClipboardList, MessageCircle, Play, Plus } from 'lucide-react';
 import { orderSupplyShortage, supplyShortages } from '../attention';
-import { proposalNumber } from '../proposals';
 import type { Focus, Links } from './links';
 import { findCustomer, whatsappLink } from '../customers';
 import type { Data, Order } from '../data';
 import { decimal, displayDate, money, today } from '../format';
-import { savedOrderProfit } from '../order-profit';
-import { estimateOrderSale } from '../order-sync';
 import { printQueue } from '../print-queue';
 import { orderMessages } from '../messages';
 import {
   checklistDone, checklistSteps, groupOrders, moveOrder, orderDeadline, orderPayment, orderStageNames, orderStages, paymentStatusNames,
-  orderItems, readyToPrint, toggleChecklist, weekAgenda, type OrderStage
+  readyToPrint, toggleChecklist, weekAgenda, type OrderStage
 } from '../orders';
-import { NO_FILAMENT, orderFailures, orderRolls, rollToChoose } from '../supplies';
+import { NO_FILAMENT, orderFailures, rollToChoose } from '../supplies';
+import { OrderDetails } from './order-details';
 import { FailureDialog } from './order-failures';
 import { RollPicker } from './filaments';
 import { MessagesDialog } from './order-messages';
@@ -41,6 +39,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
   const [paying, setPaying] = useState<string | null>(null);
   const [messaging, setMessaging] = useState<string | null>(null);
   const [failing, setFailing] = useState<string | null>(null);
+  const [details, setDetails] = useState<string | null>(null);
+  const detailsOrder = data.orders.find(order => order.id === details);
   const failingOrder = data.orders.find(order => order.id === failing);
   const payingOrder = data.orders.find(order => order.id === paying);
   const messagingOrder = data.orders.find(order => order.id === messaging);
@@ -74,6 +74,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     setMobileStage(order.status);
     setVisible(current => ({ ...current, [order.status]: Math.max(current[order.status] ?? cardsPerStage, position + 1) }));
     setHighlight(order.id);
+    if (focus.details !== false) setDetails(order.id);
     const frame = requestAnimationFrame(() => board.current?.querySelector(`[data-order="${CSS.escape(order.id)}"]`)
       ?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
     const timer = window.setTimeout(() => setHighlight(null), 2500);
@@ -234,17 +235,11 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
           {orders.length === 0 ? <p className="orders-column-empty">Nenhuma encomenda nesta etapa.</p> : orders.map(order => {
             const deadline = orderDeadline(order, day);
             const photo = order.productId && catalogIds.has(order.productId) ? photos.get(order.productId) : undefined;
-            const profit = savedOrderProfit(order, data.settings.minimumMargin);
             const forecast = queue.entries.get(order.id);
-            const phone = findCustomer(data.customers, order.customer)?.phone;
-            const missing = shortages.get(order.id);
-            const proposal = proposalsByOrder.get(order.id);
-            const inCatalog = order.productId && catalogIds.has(order.productId);
             const payment = orderPayment(order);
-            const rolls = orderRolls(order, data.supplies);
-            const failures = orderFailures(order);
-            const fromStock = orderItems(order).reduce((sum, item) => sum + (item.readyUnits ?? 0), 0);
-            const estimate = !profit && order.items ? estimateOrderSale(order, data) : null;
+            const phone = order.status === 'ready' ? findCustomer(data.customers, order.customer)?.phone : undefined;
+            const failures = orderFailures(order).count;
+            const pieces = order.items?.length ?? 0;
             return <article key={order.id} data-order={order.id}
               className={highlight === order.id ? 'order-card order-card-focus' : 'order-card'} aria-label={order.name}
               draggable={!busy} onDragStart={event => {
@@ -256,72 +251,31 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
               <div className="order-card-heading">
                 {photo && <img src={photo} width={44} height={44} alt="" draggable={false} />}
                 <div>
-                  <h3>{order.name}</h3>
-                  {order.customer && <button type="button" className="link-button" onClick={() => links.openCustomer(order.customer!)}>
-                    <User aria-hidden="true" />{order.customer}</button>}
+                  <h3><button type="button" className="order-open" onClick={() => setDetails(order.id)}
+                    aria-label={`Ver detalhes de ${order.name}`}>{order.name}</button></h3>
+                  {(order.customer || pieces > 1) && <small className="order-card-sub">
+                    {[order.customer, pieces > 1 ? `${pieces} peças` : ''].filter(Boolean).join(' · ')}</small>}
                 </div>
-                <Button size="small" className="order-edit" aria-label={`Editar encomenda de ${order.name}`}
-                  title="Editar encomenda" onClick={() => onEdit(order)} disabled={busy}><Pencil aria-hidden="true" /></Button>
+                <ChevronRight className="order-open-icon" aria-hidden="true" />
               </div>
               <p className="order-total"><strong>{money(order.total)}</strong> <span>· {order.units} un.</span>
                 <span className="payment-status" data-status={payment.status}>{paymentStatusNames[payment.status]}
                   {payment.status === 'partial' && ` · falta ${money(payment.balance)}`}</span></p>
-              {order.items && <ul className="order-items">{order.items.map(item => <li key={item.id}>
-                <span>{item.units}× {item.name}</span><small>{money(item.total)}</small></li>)}</ul>}
-              {(order.notes || order.fileLink || rolls.length > 0 || fromStock > 0) && <div className="order-notes">
-                {order.notes && <p>{order.notes}</p>}
-                {order.fileLink && <a href={order.fileLink} target="_blank" rel="noopener noreferrer" className="link-button">
-                  <Link2 aria-hidden="true" />Abrir arquivo</a>}
-                {rolls.length > 0 && <small>Filamento: {rolls.map(roll => roll.name).join(' + ')}</small>}
-                {fromStock > 0 && <small>{fromStock === 1 ? '1 peça pronta' : `${fromStock} peças prontas`} do estoque</small>}
-              </div>}
-              {order.dueDate && <p className="order-due">Prazo {displayDate(order.dueDate)}
+              {(order.dueDate || shortages.has(order.id) || forecast?.late || forecast?.missing.length || failures > 0
+                || (order.status !== 'delivered' && checklistDone(order) > 0)) && <p className="order-card-tags">
+                {order.dueDate && <span className="order-card-due">Prazo {displayDate(order.dueDate).slice(0, 5)}</span>}
                 {deadline && <span className="order-deadline" data-deadline={deadline}>{deadline === 'late' ? 'Atrasada' : 'Vence hoje'}</span>}
+                {shortages.has(order.id) && <Tag>Faltam insumos</Tag>}
+                {forecast?.late && <Tag>Risco de atraso</Tag>}
+                {forecast && forecast.missing.length > 0 && <Tag>Prazo a confirmar</Tag>}
+                {failures > 0 && <Tag>{failures === 1 ? '1 falha' : `${failures} falhas`}</Tag>}
+                {order.status !== 'delivered' && checklistDone(order) > 0 && <Tag neutral>Checklist {checklistDone(order)}/{checklistSteps.length}</Tag>}
               </p>}
-              {missing && <p className="order-forecast"><Tag>Faltam insumos</Tag>
-                <small>{missing.map(item => `${item.name}: ${item.missing} ${item.unit}`).join(' · ')}</small></p>}
-              {(inCatalog || proposal) && <div className="row record-links">
-                {inCatalog && <button type="button" className="link-button" onClick={() => links.openProduct(order.productId!)}>
-                  <Package aria-hidden="true" />Ver peça</button>}
-                {proposal && <button type="button" className="link-button" onClick={() => links.openProposal(proposal.id)}>
-                  <FileText aria-hidden="true" />{proposalNumber(proposal)}</button>}
-              </div>}
-              {forecast?.finishOn && <p className="order-forecast">{forecast.missing.length ? 'Previsão a partir de' : 'Previsão'} {displayDate(forecast.finishOn)}
-                {forecast.late && <Tag>Risco de atraso</Tag>}{forecast.missing.length > 0 && <Tag>Prazo a confirmar</Tag>}</p>}
-              {forecast && forecast.missing.length > 0 && <button type="button" className="link-button order-missing-time"
-                onClick={() => onProfit(order.id, forecast.missing[0])}>
-                <Clock aria-hidden="true" />Informar o tempo de {forecast.missing.map(index => order.items?.[index]?.name).join(', ')}</button>}
-              {order.status !== 'delivered' && <div className="order-checklist" role="group" aria-label={`Checklist de ${order.name}`}>
-                <small>Checklist {checklistDone(order)}/{checklistSteps.length}</small>
-                {checklistSteps.map(step => <button key={step.id} type="button" className="chip" aria-pressed={Boolean(order.checklist?.[step.id])}
-                  disabled={busy} onClick={() => toggleStep(order, step.id)}>
-                  {order.checklist?.[step.id] && <Check aria-hidden="true" />}{step.name}</button>)}
-              </div>}
-              {readyToPrint(order) && <Button size="small" variant="primary" disabled={busy} onClick={() => changeStatus(order.id, 'queued')}>
-                Arquivo pronto · mover para A produzir</Button>}
-              {order.status === 'ready' && <a className="button small primary order-notify" target="_blank" rel="noopener noreferrer"
+              {readyToPrint(order) && <Button size="small" variant="primary" className="order-card-action" disabled={busy}
+                onClick={() => changeStatus(order.id, 'queued')}>Arquivo pronto · mover para A produzir</Button>}
+              {order.status === 'ready' && <a className="button small primary order-notify order-card-action" target="_blank" rel="noopener noreferrer"
                 href={whatsappLink(orderMessages(order, data.settings)[0].text, phone)}>
                 <MessageCircle aria-hidden="true" /> Avisar cliente que está pronto</a>}
-              <div className="order-actions">
-                <Button size="small" disabled={busy} onClick={() => setPaying(order.id)}>
-                  <Wallet aria-hidden="true" /> {payment.status === 'paid' ? 'Pagamentos' : 'Receber'}</Button>
-                <Button size="small" onClick={() => setMessaging(order.id)}><MessageCircle aria-hidden="true" /> Mensagens</Button>
-                {order.status === 'printing' && <Button size="small" disabled={busy} onClick={() => setFailing(order.id)}>
-                  <AlertOctagon aria-hidden="true" /> Falhou</Button>}
-              </div>
-              {failures.count > 0 && <button type="button" className="link-button order-failures" onClick={() => setFailing(order.id)}>
-                <AlertOctagon aria-hidden="true" />{failures.count === 1 ? '1 falha' : `${failures.count} falhas`} · {decimal(failures.grams)} g · {money(failures.cost)}
-              </button>}
-              <Select label="Status" options={stageOptions}
-                value={order.status} disabled={busy} onChange={event => changeStatus(order.id, event.target.value as OrderStage)} />
-              {profit ? <p className={profit.profit - failures.cost < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
-                Lucro estimado <strong>{money(profit.profit - failures.cost)}</strong>
-              </p> : estimate ? <p className={order.total - estimate.cost - estimate.fees < 0 ? 'order-profit-loss' : 'order-profit-gain'}>
-                {estimate.estimated ? 'Lucro estimado pelas cotações' : 'Lucro conferido'} <strong>{money(order.total - estimate.cost - estimate.fees)}</strong>
-              </p> : order.profitReview && <p className="order-profit-notice">Revise a conferência do lote.</p>}
-              <Button size="small" className="order-profit-button" disabled={busy} onClick={() => onProfit(order.id)}>
-                Conferir lucro
-              </Button>
             </article>;
           })}
           {orders.length < groups[id].length && <Button size="small" onClick={() => {
@@ -330,6 +284,12 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
         </section>)}
       </div>
     </>}
+    {detailsOrder && <OrderDetails key={detailsOrder.id} order={detailsOrder} data={data} busy={busy} day={day}
+      forecast={queue.entries.get(detailsOrder.id)} missing={shortages.get(detailsOrder.id)}
+      proposal={proposalsByOrder.get(detailsOrder.id)} links={links} onEdit={onEdit} onProfit={onProfit}
+      onPay={() => setPaying(detailsOrder.id)} onMessage={() => setMessaging(detailsOrder.id)} onFail={() => setFailing(detailsOrder.id)}
+      onStatus={status => changeStatus(detailsOrder.id, status)} onStep={step => toggleStep(detailsOrder, step)}
+      onClose={() => setDetails(null)} />}
     {rollPick && pickingOrder && <RollPicker title={`Qual filamento? · ${pickingOrder.name}`} type={rollPick.type}
       grams={rollPick.grams} supplies={data.supplies} onClose={() => setRollPick(null)}
       onPick={roll => { setRollPick(null); changeStatus(rollPick.id, rollPick.status, roll ?? NO_FILAMENT); }} />}

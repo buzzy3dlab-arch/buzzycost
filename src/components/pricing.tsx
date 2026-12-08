@@ -34,8 +34,8 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
 }).format;
 
 export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal,
-  createOrder, notice, openProposal, basket, onBasket, nextPiece, createBasketOrder }: {
-  createOrder: (product: Product, customer?: string) => void; notice?: ReactNode; openProposal: (id: string) => void;
+  createOrder, notice, footer, openProposal, basket, onBasket, nextPiece, createBasketOrder }: {
+  createOrder: (product: Product, customer?: string) => void; notice?: ReactNode; footer?: ReactNode; openProposal: (id: string) => void;
   basket: Basket; onBasket: (basket: Basket) => void; nextPiece: () => void;
   createBasketOrder: (items: OrderItem[], customer?: string) => void;
   data: Data; busy: boolean; save: Save; showCatalog: () => void; openPhoto: (product: Product) => void;
@@ -525,5 +525,6 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
           </details>
         </details>
       </form>}
+    {footer}
   </>;
 }

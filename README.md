@@ -8,7 +8,7 @@ A Calculadora é a tela inicial. No celular, a barra de baixo leva a Calculadora
 
 ## Primeiros passos
 
-Enquanto a conta não está configurada, a Calculadora mostra **Primeiros passos**: conferir a impressora (preço, potência e desmarcar a estimativa), confirmar as taxas da venda direta, cadastrar a chave Pix e fazer a primeira cotação. Cada passo tem um botão que leva à tela certa e é marcado sozinho quando concluído. O quadro some ao terminar ou ao tocar em **Ocultar**.
+Enquanto a conta não está configurada, a Calculadora mostra **Primeiros passos** abaixo dos campos da cotação: conferir a impressora (preço, potência e desmarcar a estimativa), confirmar as taxas da venda direta, cadastrar a chave Pix e fazer a primeira cotação. Cada passo tem um botão que leva à tela certa e é marcado sozinho quando concluído. O quadro some ao terminar ou ao tocar em **Ocultar**.
 
 ## Insumos
 
@@ -40,17 +40,19 @@ Para cotar mais de uma peça para o mesmo cliente, calcule a primeira, dê o nom
 
 Use **Encomendas → Nova encomenda** para cadastrar uma peça avulsa ou **Catálogo → Mais ações → Criar encomenda** para aproveitar nome, foto e preço da peça. O valor total confirmado fica registrado na encomenda. A foto aparece no cartão enquanto está vinculada à peça no catálogo.
 
-Uma encomenda pode ter várias peças: use **Adicionar peça** ou **Adicionar do catálogo** no formulário. Em **Detalhes**, anote cor, tamanho, nome a gravar e acabamento; em **Link do arquivo**, cole o endereço do Drive, Printables ou foto de referência. O cartão mostra as peças, os detalhes e o botão **Abrir arquivo**. A descrição do orçamento aprovado vira os detalhes da encomenda.
+Uma encomenda pode ter várias peças: use **Adicionar peça** ou **Adicionar do catálogo** no formulário. Em **Detalhes**, anote cor, tamanho, nome a gravar e acabamento; em **Link do arquivo**, cole o endereço do Drive, Printables ou foto de referência. Os detalhes da encomenda mostram as peças, as observações e o botão **Abrir arquivo**. A descrição do orçamento aprovado vira os detalhes da encomenda.
 
-Passe pelos estados **Arquivo**, **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status. No celular, escolha a etapa que quer ver no quadro e mude o status no cartão. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
+O cartão no quadro é curto: nome, cliente, valor, situação do pagamento, prazo e as etiquetas que pedem atenção (**Atrasada**, **Faltam insumos**, **Risco de atraso**, **Prazo a confirmar**, falhas e o progresso do checklist). Quando há um próximo passo óbvio, ele aparece no próprio cartão (**Arquivo pronto · mover para A produzir**, **Avisar cliente que está pronto**). Toque no cartão para abrir os **detalhes**: peças, observações, link do arquivo, rolos, previsão, checklist, status, **Iniciar impressão**, **Receber**, **Mensagens**, **Falhou**, **Editar** e **Conferir lucro**. Os atalhos de outras telas (**Ver encomenda**, pendências, agenda) abrem os detalhes direto; depois de criar uma encomenda, o quadro só destaca o cartão novo.
 
-Use **Conferir lucro** no cartão para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda no próprio cartão. Como na Calculadora, cada cor tem o seu peso e o seu rolo (**Outra cor**), e o custo usa o valor de cada rolo. As falhas registradas em **Falhou** aparecem à parte, em **Perdas com falhas**, e já descontam do lucro. Ajuste os outros custos quando necessário. A conferência salva aparece no cartão e entra no backup da conta.
+Passe pelos estados **Arquivo**, **A produzir**, **Em produção**, **Pronta** e **Entregue**. No computador, arraste o cartão ou escolha o status nos detalhes. No celular, escolha a etapa que quer ver no quadro e mude o status nos detalhes da encomenda. Os prazos usam o calendário de São Paulo e sinalizam as encomendas em atraso ou que vencem hoje. As encomendas fazem parte do backup da conta.
 
-Em encomendas com várias peças, **Conferir lucro** mostra o lucro do pedido inteiro no topo e um campo **Peça a conferir**: confira uma peça de cada vez (peso, cores, tempo e custos daquela peça). Ao salvar, a janela passa para a próxima peça sem conferência. As taxas percentuais são calculadas sobre o total do pedido e a tarifa fixa do canal entra uma vez só, tanto no orçamento quanto na venda. O canal e o pagamento escolhidos na Calculadora valem para o orçamento inteiro. Quando todas as peças estão conferidas, o cartão mostra **Lucro conferido**; peças sem cotação nem conferência aparecem em **Ainda sem custo**.
+Use **Conferir lucro** nos detalhes da encomenda para comparar o valor combinado com o custo de produção e as taxas da venda. O formulário sugere os dados da cotação para peças vinculadas. Em uma encomenda avulsa, informe o peso, o tempo e o canal da venda na própria conferência. Como na Calculadora, cada cor tem o seu peso e o seu rolo (**Outra cor**), e o custo usa o valor de cada rolo. As falhas registradas em **Falhou** aparecem à parte, em **Perdas com falhas**, e já descontam do lucro. Ajuste os outros custos quando necessário. O lucro conferido aparece nos detalhes e entra no backup da conta.
+
+Em encomendas com várias peças, **Conferir lucro** mostra o lucro do pedido inteiro no topo e um campo **Peça a conferir**: confira uma peça de cada vez (peso, cores, tempo e custos daquela peça). Ao salvar, a janela passa para a próxima peça sem conferência. As taxas percentuais são calculadas sobre o total do pedido e a tarifa fixa do canal entra uma vez só, tanto no orçamento quanto na venda. O canal e o pagamento escolhidos na Calculadora valem para o orçamento inteiro. Quando todas as peças estão conferidas, os detalhes mostram **Lucro conferido**; peças sem cotação nem conferência aparecem em **Ainda sem custo**.
 
 ### Checklist, pagamentos e mensagens
 
-Cada cartão tem um checklist: **Arquivo pronto**, **Fatiado**, **Impresso**, **Acabamento** e **Embalado**. Quando uma encomenda em Arquivo tem o arquivo pronto e fatiado, aparece **Arquivo pronto · mover para A produzir**.
+Os detalhes da encomenda têm um checklist: **Arquivo pronto**, **Fatiado**, **Impresso**, **Acabamento** e **Embalado**. Quando uma encomenda em Arquivo tem o arquivo pronto e fatiado, aparece **Arquivo pronto · mover para A produzir**.
 
 Use **Receber** para registrar o sinal e o restante, com a forma de pagamento (Pix, dinheiro, cartão, transferência) e a data. O botão sugere o sinal definido em Configurações (50% se não for alterado) e o valor que falta. O cartão mostra **A receber**, **Pago em parte** ou **Pago**. Ao marcar como Entregue uma encomenda com saldo, o sistema confirma e ela fica nas pendências como **A receber**. Encomendas entregues antes desta função contam como pagas.
 
@@ -73,7 +75,7 @@ Em **Insumos → Filamentos → Novo filamento**, cadastre cada cor com o nome (
 
 Os filamentos aparecem separados por tipo (**PLA**, **PETG** e **Outro**), cada bloco com quantos filamentos tem, o total em kg e quantos estão acabando, em ordem alfabética. Com mais de um tipo cadastrado, os botões **Todos / PLA / PETG** no topo mostram só o tipo escolhido. Cada cartão mostra a cor, o saldo em gramas com a barra do rolo, o custo por kg e quando foi pesado pela última vez. **Pesar** atualiza o saldo pela balança: com mais de um rolo da mesma cor, aparece um campo para cada rolo (dá para adicionar ou tirar campos; o rolo que acabou não entra). **O rolo acabou** zera o saldo. **Comprar** registra novos rolos pelo número de rolos, peso e valor de cada um. No topo da aba aparecem o total em kg, o número de filamentos e quanto foi pago pelo que sobrou. O aviso de acabando começa abaixo de 300 g e pode ser mudado no lápis do cartão, junto com o peso do carretel. Se digitou algo errado no cadastro, abra o lápis: em **Última compra** dá para corrigir o valor de cada rolo, o peso, o número de rolos e a data, e o custo por kg é recalculado. Para corrigir quanto sobrou no rolo, use **Pesar**. Fluxo recomendado para a baixa automática: na Calculadora, informe o peso de cada cor com o rolo usado, o tempo e os insumos e salve no Catálogo (salvar não mexe no estoque). Em **Encomendas → Nova encomenda → Adicionar do catálogo**, escolha a peça e salve. Ao colocar a encomenda **Em produção**, o sistema desconta as gramas de cada cor do seu rolo (proporcional à quantidade) e os insumos da cotação; o cartão mostra **Filamento: PLA Branco + PLA Preto**. Voltar a encomenda para A produzir devolve tudo ao estoque. Em **Filamento (baixa no estoque)** na encomenda, a opção padrão é **Do catálogo**; escolher outro rolo troca só a cor principal (útil quando o cliente pede a peça em outra cor) e **Não descontar filamento** não tira nada. Cotações sem rolo escolhido usam o rolo do mesmo tipo quando só existe um. Com várias cores do mesmo tipo, o sistema não adivinha: ao iniciar a impressão, pergunta **Qual filamento?** e mostra as cores com o estoque de cada uma (ou **Não descontar filamento**). Enquanto a cor não é escolhida, a encomenda não reserva filamento, então não aparece "faltam insumos" por causa de uma cor que ela não usa. Escolher ou trocar o rolo de uma encomenda já em produção devolve o filamento ao rolo anterior e desconta do novo. Em **Registrar venda**, peças do Catálogo têm o campo **Filamento usado**. Quando o rolo fica abaixo do mínimo, ele aparece em **Precisa de atenção** e na **Lista de compras**. A lista de compras sugere quantos rolos comprar.
 
-A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**. As encomendas em Arquivo também entram na conta. Se uma encomenda com várias peças tem alguma peça sem tempo de impressão, a previsão vira **Previsão a partir de** com a etiqueta **Prazo a confirmar**, e o cartão ganha o atalho **Informar o tempo de …**, que abre a conferência direto naquela peça.
+A **Fila de impressão** em Encomendas soma o tempo das encomendas em aberto e prevê a conclusão de cada uma, considerando as impressoras ativas e as horas de impressão por dia definidas em Configurações. Encomendas que terminariam depois do prazo aparecem com **Risco de atraso**. As encomendas em Arquivo também entram na conta. Se uma encomenda com várias peças tem alguma peça sem tempo de impressão, a previsão vira **Previsão a partir de** com a etiqueta **Prazo a confirmar**, e os detalhes da encomenda ganham o atalho **Informar o tempo de …**, que abre a conferência direto naquela peça.
 
 **Entregas da semana** mostra as encomendas em aberto por dia (hoje, amanhã e os próximos dias), as atrasadas e quantas ficam para depois. Toque em uma encomenda para abri-la.
 
@@ -81,7 +83,7 @@ Logo abaixo, **Próximas impressões** mostra o que colocar na impressora agora:
 
 ### Falhas de impressão
 
-Quando uma impressão dá errado, toque em **Falhou** no cartão da encomenda em produção. Informe quantos gramas foram perdidos em cada rolo (o peso que o fatiador mostrava até a falha ou o peso da peça perdida), o tempo perdido e o que aconteceu. O filamento sai do estoque, o custo da perda entra na encomenda (lucro estimado, conferência e venda) e o tempo conta nas horas da impressora para a manutenção. O cartão mostra as falhas; tocar nelas permite excluir uma falha lançada por engano, devolvendo o filamento. Voltar a encomenda para A produzir não devolve o que foi perdido.
+Quando uma impressão dá errado, toque em **Falhou** nos detalhes da encomenda em produção. Informe quantos gramas foram perdidos em cada rolo (o peso que o fatiador mostrava até a falha ou o peso da peça perdida), o tempo perdido e o que aconteceu. O filamento sai do estoque, o custo da perda entra na encomenda (lucro estimado, conferência e venda) e o tempo conta nas horas da impressora para a manutenção. O cartão mostra quantas falhas houve e os detalhes listam cada uma; tocar nelas permite excluir uma falha lançada por engano, devolvendo o filamento. Voltar a encomenda para A produzir não devolve o que foi perdido.
 
 ### Peças prontas (pronta-entrega)
 
@@ -95,13 +97,13 @@ No Catálogo, as peças cujo rolo ou insumo ficou mais caro desde a cotação ap
 
 ## Pendências e atalhos
 
-Ao abrir o app, se algum insumo ou filamento estiver abaixo do mínimo, aparece no topo o aviso **Insumos acabando** com os itens e o saldo de cada um. **Ver lista de compras** abre Insumos na aba certa; **Depois** ou o X fecha o aviso até a próxima vez que abrir o app. Se outro item acabar durante o uso, por exemplo quando uma encomenda entra em produção, o aviso volta na hora. Ele não aparece enquanto você está na própria tela de Insumos.
+Ao abrir o app, se algum insumo ou filamento estiver abaixo do mínimo, aparece no topo uma linha **insumos acabando** com os três primeiros itens e o saldo de cada um (a lista completa fica em Insumos). **Ver lista de compras** abre Insumos na aba certa; o X fecha o aviso até a próxima vez que abrir o app. Se outro item acabar durante o uso, por exemplo quando uma encomenda entra em produção, o aviso volta na hora. Ele não aparece enquanto você está na própria tela de Insumos.
 
-Na Calculadora, a tela inicial, um resumo mostra as duas pendências mais urgentes e leva ao quadro completo. Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas entregues com valor a receber, arquivos já fatiados esperando a fila, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo e vendas com custo a conferir. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
+Na Calculadora, a tela inicial, uma linha acima dos campos mostra quantas pendências há e a mais urgente (toque para abrir); **Ver todas** leva ao quadro completo. Assim a calculadora fica logo no topo, também no celular. Em **Vendas**, o quadro **Precisa de atenção** reúne o que pede ação: encomendas atrasadas, com entrega hoje ou com risco de atraso, encomendas prontas para entregar, encomendas entregues com valor a receber, arquivos já fatiados esperando a fila, encomendas sem insumos suficientes, orçamentos esperando retorno, insumos com estoque baixo, vendas com custo a conferir e backup baixado há mais de 30 dias. Toque em um item para abrir o registro. O menu mostra a quantidade de pendências em Encomendas, Orçamentos e Insumos.
 
 Os insumos são reservados para as encomendas em **Arquivo** e **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
 
-Os registros levam uns aos outros: no cartão da encomenda, toque no cliente, na peça ou no número do orçamento. A ficha do cliente lista as encomendas e os orçamentos dele e permite criar uma encomenda já com o nome preenchido. A venda vinda de uma encomenda tem **Ver encomenda**. O orçamento aprovado leva direto à encomenda criada. Depois de salvar uma cotação, use **Criar encomenda** na própria Calculadora.
+Os registros levam uns aos outros: nos detalhes da encomenda, toque no cliente, na peça ou no número do orçamento. A ficha do cliente lista as encomendas e os orçamentos dele e permite criar uma encomenda já com o nome preenchido. A venda vinda de uma encomenda tem **Ver encomenda**. O orçamento aprovado leva direto à encomenda criada. Depois de salvar uma cotação, use **Criar encomenda** na própria Calculadora.
 
 ## Fechamento do mês
 
@@ -129,11 +131,21 @@ Além do resumo do período, a tela mostra as peças que mais lucraram, o lucro 
 
 Ao excluir uma peça do Catálogo, a foto também é apagada. O aviso informa quando há encomendas ou orçamentos ligados a ela.
 
+## Desfazer exclusão
+
+Ao excluir uma venda, despesa, compra de insumo, pagamento, falha, produção de peças prontas, manutenção, insumo ou cotação do catálogo, aparece no rodapé **… excluída · Desfazer** por 10 segundos. **Desfazer** devolve os dados como estavam antes da exclusão (inclusive o estoque e a foto da peça). Por isso as exclusões simples não perguntam mais "tem certeza?"; o sistema só confirma antes quando a exclusão tem efeito que você precisa saber (venda que veio de encomenda, despesa mensal, insumo usado em cotações ou encomendas, peça com encomendas). Qualquer outra alteração salva depois fecha o Desfazer, para não apagar o que você fez em seguida.
+
+## Backup automático e lembrete
+
+Uma vez por semana, ao abrir o app com a conta conectada, uma cópia dos dados fica guardada na própria conta (tabela privada `buzzy_backups`). As 4 cópias mais recentes aparecem em **Configurações → Cópias automáticas na conta**, com **Restaurar** em cada uma; a restauração também oferece **Desfazer**. As fotos não entram nessas cópias, porque continuam salvas na conta.
+
+A cópia automática protege contra erros no uso do app, mas fica no mesmo lugar dos dados. Por isso, baixe também um arquivo em **Configurações → Baixar backup** e guarde fora da conta (computador ou nuvem). O app registra o dia do último download e, depois de 30 dias sem backup (ou se nunca baixou), mostra **Último backup baixado há N dias** nas pendências.
+
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
 2. Copie `.env.example` para `.env.local` e preencha `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `NEXT_PUBLIC_SUPABASE_URL` para informar a URL do projeto.
-3. Aplique as migrações em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Elas adicionam a revisão à tabela `buzzy_data`, criam a tabela privada das fotos e habilitam a restauração de cadastros e fotos em uma única transação.
+3. Aplique as migrações em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Elas adicionam a revisão à tabela `buzzy_data`, criam a tabela privada das fotos, habilitam a restauração de cadastros e fotos em uma única transação e criam a tabela `buzzy_backups` das cópias semanais (uma por semana, as 4 mais recentes, cada conta só vê as suas). Sem essa última migração o app funciona normalmente e Configurações avisa que as cópias automáticas ainda não estão ativas.
 4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
 5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
 
@@ -198,3 +210,12 @@ Nos planos Essencial, Impulso e Escala, a opção de outro provedor soma o perce
 ## Verificação
 
 `npm test` cobre custos, margem, markup, purga, desconto, arredondamento, entradas inválidas, formato do backup, exportação CSV, saldo de estoque e consolidação financeira. Use `npm run typecheck` para verificar os tipos e `npm run build` para validar a versão de produção.
+
+### Testes de navegador
+
+Depois do `npm run build`, rode `npm run test:browser`. O teste abre a demonstração num navegador (Chromium, pelo Playwright), carrega uma oficina de exemplo (`e2e/sample-data.ts`: a Creality Hi, filamentos com nomes longos, encomendas em todas as etapas, pedido com várias peças, vendas e despesas) e passa por todas as telas em 8 larguras, de 360 px (celular) a 1920 px. Em uma largura de celular e uma de computador, também abre as janelas (Nova encomenda, Receber, Conferir lucro, Editar, detalhes da encomenda…) e testa os detalhes da encomenda e o **Desfazer**. Ele procura o que uma pessoa veria como defeito: botão ou texto saindo do cartão, texto cortado, botão menor que o conteúdo, botões sobrepostos e página rolando para o lado. Termina com **Nenhum problema de layout encontrado** ou com a lista de problemas e o lugar de cada um.
+
+- `npm run test:browser -- --quick`: só 390 px e 1366 px.
+- `npm run test:browser -- --width 390 --shots capturas`: uma largura, salvando as capturas de tela na pasta indicada.
+
+Se o Chromium não estiver instalado, rode `npx playwright install chromium` uma vez.

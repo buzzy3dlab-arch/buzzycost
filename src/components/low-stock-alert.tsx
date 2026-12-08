@@ -46,21 +46,17 @@ export function LowStockAlert({ supplies, userId, hidden, onOpen }: {
   if (!alert || hidden) return null;
 
   const { items } = alert;
-  const shown = items.slice(0, 3);
+  const names = items.slice(0, 3).map(({ supply, quantity, unit }) =>
+    `${supply.name} (${quantity <= 0 ? 'sem estoque' : `${stockUnits(quantity)} ${unit}`})`);
+  // One line: the full list with quantities is in Insumos.
   return <section className="low-stock-alert" role="alert" aria-labelledby="low-stock-title">
     <AlertTriangle aria-hidden="true" className="low-stock-icon" />
-    <div className="low-stock-body">
-      <h2 id="low-stock-title">{items.length === 1 ? 'Insumo acabando' : `${items.length} insumos acabando`}</h2>
-      <ul>{shown.map(({ supply, quantity, unit }) => <li key={supply.id}>
-        <strong>{supply.name}</strong> · {quantity <= 0 ? 'sem estoque' : `${stockUnits(quantity)} ${unit}`}
-        {supply.minimum !== undefined && quantity > 0 && <> <span className="nowrap">(mínimo {stockUnits(supply.minimum)} {unit})</span></>}
-      </li>)}</ul>
-      {items.length > shown.length && <p>e mais {items.length - shown.length}.</p>}
-      <div className="row">
-        <Button variant="primary" size="small" onClick={() => { dismiss(); onOpen(); }}>Ver lista de compras</Button>
-        <Button size="small" onClick={dismiss}>Depois</Button>
-      </div>
-    </div>
-    <button type="button" className="low-stock-close" aria-label="Fechar aviso" onClick={dismiss}><X aria-hidden="true" /></button>
+    <p className="low-stock-body">
+      <strong id="low-stock-title">{items.length === 1 ? 'Insumo acabando:' : `${items.length} insumos acabando:`}</strong>{' '}
+      {names.join(', ')}{items.length > names.length && ` e mais ${items.length - names.length}`}
+    </p>
+    <Button size="small" onClick={() => { dismiss(); onOpen(); }}>Ver lista de compras</Button>
+    <button type="button" className="low-stock-close" aria-label="Fechar aviso" title="Fechar até a próxima vez" onClick={dismiss}>
+      <X aria-hidden="true" /></button>
   </section>;
 }

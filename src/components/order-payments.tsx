@@ -6,7 +6,7 @@ import type { Data, Order } from '../data';
 import { displayDate, money, today } from '../format';
 import { depositAmount } from '../messages';
 import { DEFAULT_DEPOSIT_PERCENT, addPayment, orderPayment, paymentMethodNames, paymentMethods, paymentStatusNames, removePayment, type PaymentMethod } from '../orders';
-import type { Save } from '../use-workspace';
+import type { Save, Undoable } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import { Button } from './ui/button';
 import { Field, Select, Submit, submitData } from './ui/form';
@@ -21,13 +21,13 @@ export function PaymentDialog({ order, data, busy, save, onClose }: {
   const [method, setMethod] = useState<PaymentMethod>('pix');
   const [error, setError] = useState('');
 
-  async function update(next: Order, message: string) {
+  async function update(next: Order, message: string, options?: Undoable) {
     if (busy) return false;
     if (!data.orders.some(item => item.id === order.id)) {
       setError('Esta encomenda saiu do quadro.');
       return false;
     }
-    const ok = await save({ ...data, orders: data.orders.map(item => item.id === order.id ? next : item) }, message);
+    const ok = await save({ ...data, orders: data.orders.map(item => item.id === order.id ? next : item) }, message, undefined, options);
     if (!ok) setError('Não foi possível salvar. Tente novamente.');
     return ok;
   }
@@ -44,9 +44,8 @@ export function PaymentDialog({ order, data, busy, save, onClose }: {
         <span><strong>{money(payment.amount)}</strong>
           <small>{displayDate(payment.date)} · {paymentMethodNames[payment.method]}{payment.note ? ` · ${payment.note}` : ''}</small></span>
         <Button size="small" disabled={busy} aria-label={`Excluir pagamento de ${money(payment.amount)}`} onClick={() => {
-          if (window.confirm(`Excluir o pagamento de ${money(payment.amount)}?`)) {
-            void update(removePayment(order, payment.id, new Date().toISOString()), 'Pagamento excluído.');
-          }
+          void update(removePayment(order, payment.id, new Date().toISOString()), `Pagamento de ${money(payment.amount)} excluído.`,
+            { undoable: true });
         }}><Trash2 aria-hidden="true" /></Button>
       </li>)}
     </ul>}

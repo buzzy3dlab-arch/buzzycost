@@ -5,9 +5,10 @@ import { costPending } from './month-close';
 import { orderDeadline, orderPayment, readyToPrint } from './orders';
 import { printQueue } from './print-queue';
 import { proposalFollowUp, proposalNumber } from './proposals';
+import { backupDue } from './backup';
 import { orderStockNeeds, supplyRunningLow, supplyStock, supplyUnit } from './supplies';
 
-export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard' | 'printers';
+export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard' | 'printers' | 'settings';
 export type AttentionTarget =
   | { type: 'order'; id: string }
   | { type: 'proposal'; id: string }
@@ -116,6 +117,14 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
       title: estimated === 1 ? '1 venda com custo a conferir' : `${estimated} vendas com custo a conferir`,
       detail: 'O lucro delas ainda é estimado. Confira o lucro na encomenda ou informe o custo da venda.', action: 'Ver vendas',
       target: { type: 'page', page: 'dashboard' } });
+  }
+
+  const backup = backupDue(data, day);
+  if (backup !== null) {
+    items.push({ id: 'backup', page: 'settings', severity: 'low',
+      title: backup === 'never' ? 'Nenhum backup baixado ainda' : `Último backup baixado há ${backup} dias`,
+      detail: 'Baixe um backup e guarde fora da conta, no computador ou em uma nuvem.', action: 'Baixar backup',
+      target: { type: 'page', page: 'settings' } });
   }
 
   return items.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);

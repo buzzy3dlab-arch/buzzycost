@@ -1,0 +1,199 @@
+/**
+ * Browser checks for the built app (`out/`): opens the demo with realistic data at phone, tablet and desktop widths,
+ * walks every page, opens the windows (dialogs) and looks for layout problems: buttons or text sticking out of cards,
+ * cut text, overlapping buttons, sideways scrolling. Also runs a few flows end to end (order details, Desfazer).
+ *
+ *   npm run build && npm run test:browser            all widths
+ *   npm run test:browser -- --quick                  one phone and one desktop width
+ *   npm run test:browser -- --width 390 --shots shots  one width, saving screenshots
+ */
+import { createServer, type Server } from 'node:http';
+import { mkdirSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type Page } from 'playwright';
+import { sampleBackup } from './sample-data.ts';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const site = join(root, 'out');
+const auditScript = join(root, 'e2e', 'layout-audit.js');
+
+const pages = ['Calculadora', 'Vendas', 'Encomendas', 'Catálogo', 'Orçamentos', 'Clientes', 'Insumos', 'Impressoras', 'Canais', 'Configurações'];
+const sizes = [
+  { width: 360, height: 780, mobile: true }, { width: 390, height: 844, mobile: true }, { width: 768, height: 1024, mobile: true },
+  { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 768 }, { width: 1500, height: 900 }, { width: 1920, height: 1080 }
+];
+/** Buttons that open a window; each one found on a page is opened and checked. */
+const openers = /^(Nova|Novo|Registrar venda|Adicionar|Receber|Pagamentos|Mensagens|Conferir lucro|Falhou|Pesar|Comprar|Editar|Histórico|Opções do catálogo|Ver detalhes|Informar|Fechamento)/;
+
+const args = process.argv.slice(2);
+const option = (name: string) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined; };
+const quick = args.includes('--quick');
+const onlyWidth = option('--width');
+const shots = option('--shots');
+const chosen = sizes.filter(size => onlyWidth ? String(size.width) === onlyWidth : !quick || size.width === 390 || size.width === 1366);
+/** Windows are opened at these widths only (all of them with --width): enough to cover phone and desktop. */
+const dialogWidths = new Set(onlyWidth ? chosen.map(size => size.width) : [390, 1366]);
+
+const problems: string[] = [];
+let opened = 0;
+const report = (where: string, issues: string[]) => { for (const issue of issues) problems.push(`[${where}] ${issue}`); };
+
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.woff2': 'font/woff2'
+};
+
+function serve(): Promise<{ server: Server; url: string }> {
+  const server = createServer(async (request, response) => {
+    const path = normalize(decodeURIComponent(new URL(request.url ?? '/', 'http://local').pathname)).replace(/^(\.\.[/\\])+/, '');
+    let file = join(site, path);
+    try {
+      if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
+      response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+      response.end(await readFile(file));
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => {
+    const address = server.address();
+    resolve({ server, url: `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/` });
+  }));
+}
+
+async function go(page: Page, name: string) {
+  // The sidebar is hidden on phones; its buttons still navigate.
+  await page.evaluate(`[...document.querySelectorAll('nav[aria-label="Menu principal"] button')]
+    .find(button => button.textContent.trim().startsWith(${JSON.stringify(name)})).click()`);
+  await page.waitForTimeout(400);
+  await page.evaluate('window.scrollTo(0, 0)');
+}
+
+async function audit(page: Page): Promise<string[]> {
+  if (!await page.evaluate('typeof window.buzzyLayoutAudit === "function"')) await page.addScriptTag({ path: auditScript });
+  return page.evaluate('window.buzzyLayoutAudit()');
+}
+
+async function open(browser: Browser, url: string, size: typeof sizes[number]) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,
+    isMobile: Boolean(size.mobile), hasTouch: Boolean(size.mobile) });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('dialog', dialog => void dialog.accept());
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Abrir demonstração' }).click();
+  await go(page, 'Configurações');
+  await page.locator('input[name=backup]').setInputFiles({ name: 'amostra.json', mimeType: 'application/json', buffer: Buffer.from(sampleBackup()) });
+  await page.getByRole('button', { name: 'Restaurar dados' }).click();
+  await page.getByText('Backup restaurado.').waitFor();
+  return { context, page, errors };
+}
+
+async function screenshot(page: Page, name: string) {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: join(shots, `${name.replace(/[^\wÀ-ú-]+/g, '_')}.png`), fullPage: true });
+}
+
+async function checkDialogs(page: Page, width: number, mobile: boolean, name: string) {
+  await go(page, name);
+  const labels: string[] = await page.evaluate(`[...new Set([...document.querySelectorAll('main button')]
+    .filter(button => button.getClientRects().length)
+    .map(button => (button.getAttribute('aria-label') || button.textContent).replace(/\\s+/g, ' ').trim())
+    .filter(label => ${openers}.test(label))
+    .map(label => label.replace(/ de .*$/, '')))]`);
+  // Several cards share an opener (Editar for each roll): three of a kind are enough.
+  const kinds = new Map<string, number>();
+  const chosenLabels = labels.filter(label => {
+    const kind = openers.exec(label)?.[1] ?? label;
+    kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+    return kinds.get(kind)! <= 3;
+  });
+  opened += chosenLabels.length;
+  for (const label of chosenLabels) {
+    await go(page, name);
+    if (name === 'Encomendas' && mobile) {
+      const stage = /Falhou/.test(label) ? 'printing' : /Receber|Pagamentos/.test(label) ? 'ready' : 'queued';
+      await page.getByLabel('Etapa do quadro').selectOption(stage);
+    }
+    const button = page.locator('main button:visible').filter({ hasText: new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
+      .or(page.locator(`main button[aria-label^="${label}"]:visible`)).first();
+    if (!await button.count()) continue;
+    try {
+      await button.click({ timeout: 3000 });
+    } catch {
+      report(`${width} ${name} › ${label}`, ['o botão não pôde ser clicado (algo está por cima dele)']);
+      continue;
+    }
+    await page.waitForTimeout(400);
+    report(`${width} ${name} › ${label}`, await audit(page));
+    await screenshot(page, `${width}-${name}-${label}`);
+    for (let open = await page.locator('dialog[open]').count(); open > 0; open--) {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(150);
+    }
+  }
+}
+
+/** Tapping an order card opens its details; deleting a payment there offers Desfazer, which brings it back. */
+async function checkFlows(page: Page, width: number, mobile: boolean) {
+  const where = `${width} fluxos`;
+  await go(page, 'Encomendas');
+  if (mobile) await page.getByLabel('Etapa do quadro').selectOption('printing');
+  await page.locator('.order-card:visible').filter({ hasText: 'Pago em parte' }).first().locator('.order-open').click();
+  const details = page.locator('dialog[open]');
+  if (!await details.getByLabel('Status').count()) report(where, ['o cartão da encomenda não abriu os detalhes']);
+  report(`${where} › detalhes da encomenda`, await audit(page));
+  await details.getByRole('button', { name: 'Receber' }).click();
+  const payments = page.locator('dialog[open] button[aria-label^="Excluir pagamento"]');
+  const before = await payments.count();
+  await payments.first().click();
+  const toast = page.locator('.undo-toast');
+  await toast.waitFor();
+  report(`${where} › aviso Desfazer`, await audit(page));
+  if (await payments.count() !== before - 1) report(where, ['o pagamento não foi excluído']);
+  await toast.getByRole('button', { name: 'Desfazer' }).click();
+  await page.waitForTimeout(300);
+  if (await payments.count() !== before) report(where, ['Desfazer não trouxe o pagamento de volta']);
+  for (let open = await page.locator('dialog[open]').count(); open > 0; open--) await page.keyboard.press('Escape');
+}
+
+async function main() {
+  try { await stat(join(site, 'index.html')); } catch { throw new Error('Rode npm run build antes: a pasta out/ não existe.'); }
+  const { server, url } = await serve();
+  const browser = await chromium.launch();
+  try {
+    for (const size of chosen) {
+      const started = Date.now();
+      const { context, page, errors } = await open(browser, url, size);
+      for (const name of pages) {
+        await go(page, name);
+        report(`${size.width} ${name}`, await audit(page));
+        await screenshot(page, `${size.width}-${name}`);
+      }
+      if (dialogWidths.has(size.width)) {
+        for (const name of pages) await checkDialogs(page, size.width, Boolean(size.mobile), name);
+        await checkFlows(page, size.width, Boolean(size.mobile))
+          .catch((error: Error) => report(`${size.width} fluxos`, [error.message.split('\n')[0]]));
+      }
+      report(`${size.width} erros`, errors);
+      console.log(`${size.width}px: ${pages.length} páginas${dialogWidths.has(size.width) ? `, ${opened} janelas` : ''} em ${((Date.now() - started) / 1000).toFixed(1)} s`);
+      opened = 0;
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  if (problems.length) {
+    console.error(`\n${problems.length} problema(s) de layout:\n  ${problems.join('\n  ')}`);
+    process.exit(1);
+  }
+  console.log('\nNenhum problema de layout encontrado.');
+}
+
+main().catch(error => { console.error(error); process.exit(1); });

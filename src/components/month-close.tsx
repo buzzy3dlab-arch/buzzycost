@@ -28,9 +28,9 @@ export function MonthClose({ data, busy, save, onReview }: { data: Data; busy: b
   }
 
   async function remove(expense: Expense) {
-    if (!window.confirm(expense.monthly ? `Excluir ${expense.name} de todos os meses? Para parar só daqui para frente, use Parar.`
-      : `Excluir ${expense.name}?`)) return;
-    await save({ ...data, expenses: data.expenses.filter(item => item.id !== expense.id) }, 'Despesa excluída.');
+    if (expense.monthly && !window.confirm(`Excluir ${expense.name} de todos os meses? Para parar só daqui para frente, use Parar.`)) return;
+    await save({ ...data, expenses: data.expenses.filter(item => item.id !== expense.id) }, `${expense.name}: despesa excluída.`, undefined,
+      { undoable: true });
   }
 
   return <section className="panel month-close" aria-labelledby="month-close-title">

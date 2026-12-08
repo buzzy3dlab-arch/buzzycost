@@ -77,9 +77,8 @@ export function ReadyStockDialog({ product, data, busy, save, onClose }: {
       <ul>{runs.map(run => <li key={run.id}>
         <span>{displayDate(run.date)} · {run.units} {run.units === 1 ? 'peça' : 'peças'}</span>
         <Button size="small" aria-label={`Excluir produção de ${displayDate(run.date)}`} disabled={busy} onClick={() => {
-          if (window.confirm('Excluir esta produção? As peças saem do estoque de prontas e os insumos voltam.')) {
-            void save({ ...data, stockRuns: (data.stockRuns ?? []).filter(item => item.id !== run.id) }, 'Produção excluída.');
-          }
+          void save({ ...data, stockRuns: (data.stockRuns ?? []).filter(item => item.id !== run.id) },
+            'Produção excluída. As peças saíram do estoque de prontas e os insumos voltaram.', undefined, { undoable: true });
         }}><Trash2 aria-hidden="true" /></Button>
       </li>)}</ul>
     </div>}
