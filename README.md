@@ -4,7 +4,7 @@
 
 Gestão e precificação de produtos de impressão 3D, em português brasileiro. O catálogo pode ser filtrado por nome, canal e situação do preço. Use **Recalcular** no catálogo para abrir uma cotação e **Atualizar no catálogo** para guardar as mudanças na peça selecionada, preservando a foto. Use **Mais ações → Salvar como nova peça** para criar uma versão separada. A busca e os filtros são preservados ao voltar ao catálogo.
 
-A Calculadora é a tela inicial. No celular, a barra de baixo leva a Calculadora, Vendas, Encomendas e Catálogo; o resto fica em **Mais**.
+O Buzzy Cost abre em **Início**, com as entregas de hoje, as encomendas prontas, os valores a receber após a entrega e os avisos prioritários. No celular, a barra inferior dá acesso a **Início**, **Calculadora**, **Encomendas** e **Catálogo**. Abra **Mais → Vendas** para registrar vendas e consultar o financeiro.
 
 ## Primeiros passos
 
@@ -99,9 +99,9 @@ No Catálogo, as peças cujo rolo ou insumo ficou mais caro desde a cotação ap
 
 ## Pendências e atalhos
 
-Quando há um aviso novo de estoque baixo, o topo mostra **Insumos acabando** com os três primeiros itens e o saldo de cada um. **Ver lista de compras** abre Insumos e o X marca o aviso como visto. O aviso reaparece quando outro item fica abaixo do mínimo, quando o saldo zera ou quando um item reposto volta a ficar abaixo do mínimo.
+Em **Início → Prioridades**, os quatro avisos mais urgentes aparecem primeiro. Use os filtros para ver só Encomendas, Insumos, Orçamentos ou Outros. **Ver mais** expande a lista. Toque em um aviso para abrir o registro ou a seção. Na Calculadora, **Ver todas** leva ao Início.
 
-Na Calculadora, a linha acima dos campos mostra a quantidade de avisos novos e o mais urgente; **Ver todas** abre o quadro **Precisa de atenção** em **Vendas**. O menu conta só os avisos ainda não vistos. Abra uma seção pelo menu para limpar o número dela ou use **Marcar todos como vistos** no quadro. As pendências continuam no quadro até serem resolvidas. O app lembra os avisos vistos para essa conta no navegador que você usou.
+O menu conta só os avisos ainda não vistos. Abra uma seção pelo menu para limpar o número dela ou use **Marcar todos como vistos** em Prioridades. As pendências continuam no quadro até serem resolvidas. O app lembra os avisos vistos para essa conta no navegador que você usou.
 
 Os insumos são reservados para as encomendas em **Arquivo** e **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
 
