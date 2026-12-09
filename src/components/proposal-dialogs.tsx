@@ -6,7 +6,7 @@ import type { Data, Proposal, ProposalItem } from '../data';
 import { decimal, displayDate, download, money, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { createProposalPdf } from '../proposal-pdf';
-import { approveProposal, deleteProposal, evaluateProposalPrice, linkableOrders, linkProposalToOrder, nextProposalNumber, proposalFollowUp, proposalDates, proposalFollowUpMessage, proposalMessage,
+import { approveProposal, deleteProposal, evaluateProposalPrice, linkableOrders, linkProposalToOrder, nextProposalNumber, proposalFollowUp, proposalState, proposalDates, proposalFollowUpMessage, proposalMessage,
   proposalNumber, proposalStatus, proposalTotal, type ProposalSeed } from '../proposals';
 import { findCustomer, whatsappLink } from '../customers';
 import type { Save } from '../use-workspace';
@@ -174,7 +174,7 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
           <Button size="small" onClick={() => links.openProduct(proposal.productId!)}><Package aria-hidden="true" /> Ver peça no Catálogo</Button>}
       </div>
     </div>
-    <Tag neutral={Boolean(proposal.orderId)}>{proposalStatus(proposal, today())}</Tag>
+    <Tag neutral={Boolean(proposal.orderId) || proposalState(proposal, today()) === 'declined'}>{proposalStatus(proposal, today())}</Tag>
     {proposal.items && <ProposalItemsList items={proposal.items} />}
     <dl>
       <div><dt>Quantidade</dt><dd>{proposal.units} un.</dd></div>

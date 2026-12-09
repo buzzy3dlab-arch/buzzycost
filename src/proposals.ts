@@ -1,9 +1,14 @@
 import type { Data, Order, Product, Proposal, ProposalItem } from './data';
-import { displayDate, money } from './format';
+import { displayDate, money, searchKey } from './format';
 import { DEFAULT_DEPOSIT_PERCENT, initialOrderStage, itemsTitle, spreadTotal } from './orders';
 import { evaluateRevenue, quoteCopySafety } from './pricing';
 import { allocateReadyUnits, readyStocks } from './supplies';
-import { customerKey } from './customers';
+import { addDays, proposalState } from './proposal-state';
+
+export { addDays, PROPOSAL_DECLINE_DAYS, proposalState, type ProposalState } from './proposal-state';
+
+/** Same rule as customerKey in customers.ts, kept here so the two modules don't import each other. */
+const customerKey = (name: string) => searchKey(name.trim().replace(/\s+/g, ' '));
 
 export type ProposalPricing = {
   cost: number;
@@ -80,7 +85,7 @@ export function quickProposal(data: Pick<Data, 'proposals' | 'settings'>, seed: 
 
 /** Proposals waiting for the customer: expiring within two days or already expired. */
 export function proposalFollowUp(proposal: Proposal, day: string) {
-  if (proposal.orderId) return null;
+  if (proposalState(proposal, day) !== 'open') return null;
   if (proposal.validUntil < day) return 'expired' as const;
   return proposal.validUntil <= addDays(day, 2) ? 'expiring' as const : null;
 }
@@ -112,14 +117,10 @@ export function evaluateProposalPrice(value: string, { cost, rate, minimumMargin
   return { ...sale, safety: quoteCopySafety(sale) };
 }
 
-export function addDays(day: string, days: number) {
-  const date = new Date(`${day}T12:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 
 export function proposalStatus(proposal: Proposal, day: string) {
   if (proposal.orderId) return 'Aprovado';
+  if (proposalState(proposal, day) === 'declined') return 'Não aprovado';
   return proposal.validUntil < day ? 'Validade encerrada' : 'Aguardando aprovação';
 }
 
@@ -147,6 +148,14 @@ export function proposalMessage(proposal: Proposal, settings: Pick<Data['setting
 /** Deletes a quote. An order created from it stays on the board. */
 export function deleteProposal(data: Data, proposalId: string): Data {
   return { ...data, proposals: data.proposals.filter(item => item.id !== proposalId) };
+}
+
+/** Quotes of a customer still waiting for an answer, newest first: offered when an order is created by hand. */
+export function openProposalsFor(data: Data, customer: string, day: string) {
+  const key = customerKey(customer);
+  if (!key) return [];
+  return data.proposals.filter(item => customerKey(item.customer) === key && proposalState(item, day) === 'open')
+    .sort((a, b) => b.issuedOn.localeCompare(a.issuedOn) || (b.number ?? 0) - (a.number ?? 0));
 }
 
 /** Orders of the quote's customer that no quote points to yet: the order may have been created by hand. */

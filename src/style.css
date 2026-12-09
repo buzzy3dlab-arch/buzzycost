@@ -1056,3 +1056,22 @@ form.pricing-grid ~ .setup-guide { margin-top: 1rem; }
 .customer-approved { margin-top: .6rem; }
 .customer-approved > summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: .35rem 0; }
 .customer-approved > .record-list { margin-top: .4rem; }
+
+/* Nova encomenda: the customer has a quote waiting. */
+.order-quote-match { display: grid; gap: .5rem; padding: .75rem .85rem; border: 1px solid var(--accent-line); border-radius: .6rem;
+  background: var(--accent-panel); }
+.order-quote-match p { margin: 0; }
+.order-quote-match strong { color: var(--accent-text); }
+.order-quote-match ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.order-quote-match li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .6rem; }
+.order-quote-match li > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.order-quote-match li small { color: var(--muted); font-size: .8rem; }
+.order-form-actions { gap: .5rem; flex-wrap: wrap; }
+/* Orçamentos: four filters on one line; on a phone, two by two. */
+.proposal-filter button { white-space: nowrap; }
+@media (max-width: 760px) { .proposal-filter { display: grid; grid-template-columns: 1fr 1fr; } }
+/* Clientes on a phone: orders and totals one under the other, so neither column gets squeezed. */
+@media (max-width: 700px) {
+  .customer-list .table-cards td { grid-column: 1 / -1; }
+  .customer-list .table-cards td .proposal-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; }
+}

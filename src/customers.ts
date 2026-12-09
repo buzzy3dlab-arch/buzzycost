@@ -1,5 +1,6 @@
 import type { Customer, Data } from './data';
-import { searchKey } from './format';
+import { searchKey, today } from './format';
+import { proposalState } from './proposal-state';
 import { orderPayment } from './orders';
 
 export const customerKey = (name: string) => searchKey(name.trim().replace(/\s+/g, ' '));
@@ -36,7 +37,7 @@ export function updateCustomer(data: Data, customer: Customer): Data {
   };
 }
 
-export function customerSummaries(data: Data) {
+export function customerSummaries(data: Data, day = today()) {
   return data.customers.map(customer => {
     const key = customerKey(customer.name);
     const orders = data.orders.filter(order => order.customer && customerKey(order.customer) === key);
@@ -51,7 +52,7 @@ export function customerSummaries(data: Data) {
     return {
       customer, orders: orders.length, open: orders.length - delivered.length,
       total, paid, receivable: Math.max(0, cents(total) - cents(paid)) / 100,
-      proposals: proposals.length, pendingProposals: proposals.filter(proposal => !proposal.orderId).length,
+      proposals: proposals.length, pendingProposals: proposals.filter(proposal => proposalState(proposal, day) === 'open').length,
       lastActivity: last, recurring: orders.length > 1
     };
   });

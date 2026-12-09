@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { FileText, Plus, Trash2 } from 'lucide-react';
 import type { Data, Order, OrderItem, Product } from '../data';
-import { money, text, today } from '../format';
-import { proposalDates } from '../proposals';
-import { orderItems, withItems } from '../orders';
+import { displayDate, money, text, today } from '../format';
+import { approveProposal, openProposalsFor, proposalDates, proposalNumber, proposalTotal } from '../proposals';
+import { deleteOrder, orderItems, withItems } from '../orders';
 import { allocateReadyUnits, NO_FILAMENT, planFilamentGrams, planMainRoll, readyStocks } from '../supplies';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
@@ -55,6 +55,9 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
     return row.productId ? Math.max(0, (stock.get(row.productId) ?? 0) - inOtherRows) : 0;
   };
   const [error, setError] = useState('');
+  const [customerName, setCustomerName] = useState(order?.customer ?? customer ?? '');
+  // A new order for a customer with a quote still waiting: the quote should become the order, not sit beside it.
+  const waiting = order ? [] : openProposalsFor(data, customerName, today());
   const rolls = data.supplies.filter(supply => supply.filamentType && !supply.archived);
   const firstPlan = rows.find(row => planFilamentGrams(row.productionPlan, 1) > 0)?.productionPlan;
   const automaticRoll = planMainRoll(firstPlan, data.supplies);
@@ -104,11 +107,49 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
     } else setError('Não foi possível salvar a encomenda. Tente novamente.');
   }
 
+  async function fromProposal(proposalId: string) {
+    if (busy) return;
+    const id = crypto.randomUUID();
+    const next = approveProposal(data, proposalId, id, new Date().toISOString());
+    if (!next) return setError('Este orçamento já virou encomenda.');
+    setError('');
+    if (await save(next, 'Aprovação registrada. Encomenda criada a partir do orçamento.')) {
+      onClose();
+      onCreated?.(id);
+    } else setError('Não foi possível usar o orçamento. Tente novamente.');
+  }
+
+  async function remove() {
+    const current = order && data.orders.find(item => item.id === order.id);
+    if (busy || !current) return;
+    const paid = (current.payments ?? []).reduce((total, payment) => total + payment.amount, 0);
+    const warnings = [
+      current.status === 'delivered' && 'Ela já foi entregue: a venda também sai de Vendas.',
+      paid > 0 && `Os pagamentos registrados (${money(paid)}) também serão apagados.`,
+      data.proposals.some(item => item.orderId === current.id) && 'O orçamento dela volta a aguardar aprovação.'
+    ].filter(Boolean);
+    if (!window.confirm([`Excluir a encomenda ${current.name}${current.customer ? ` de ${current.customer}` : ''}?`,
+      'O filamento e os insumos descontados voltam ao estoque.', ...warnings].join('\n\n'))) return;
+    if (await save(deleteOrder(data, current.id), 'Encomenda excluída.', undefined, { undoable: true })) onClose();
+    else setError('Não foi possível excluir a encomenda. Tente novamente.');
+  }
+
   return <CatalogDialog title={order ? 'Editar encomenda' : 'Nova encomenda'} onClose={onClose}>
     <form className="order-form" onSubmit={submitData(saveOrder)}>
-      <Field label="Cliente (opcional)" name="customer" maxLength={160} defaultValue={order?.customer ?? customer} list="order-customers"
-        autoComplete="off" />
+      <Field label="Cliente (opcional)" name="customer" maxLength={160} value={customerName} list="order-customers"
+        autoComplete="off" onChange={event => setCustomerName(event.target.value)} />
       <CustomerOptions id="order-customers" data={data} />
+      {waiting.length > 0 && <div className="order-quote-match" role="status">
+        <p><strong>{waiting.length === 1 ? `${waiting[0].customer} tem um orçamento aguardando resposta.`
+          : `${waiting[0].customer} tem ${waiting.length} orçamentos aguardando resposta.`}</strong>{' '}
+          Se o cliente aprovou, use o orçamento: a encomenda sai com as peças, o valor e o prazo dele, e o orçamento fica aprovado.</p>
+        <ul>{waiting.slice(0, 3).map(proposal => <li key={proposal.id}>
+          <span>{proposalNumber(proposal)} · {proposal.name} · {money(proposalTotal(proposal))}
+            <small>Validade {displayDate(proposal.validUntil)}</small></span>
+          <Button size="small" variant="primary" disabled={busy} onClick={() => void fromProposal(proposal.id)}>
+            <FileText aria-hidden="true" /> Usar este orçamento</Button>
+        </li>)}</ul>
+      </div>}
       <div className="order-rows">
         {rows.map((row, index) => <fieldset key={row.id} className="order-row">
           {several && <legend>Peça {index + 1}</legend>}
@@ -154,7 +195,10 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
         <p role="alert">Os dados mudaram em outra aba. Recarregue antes de salvar.</p>
         <Button onClick={reload}>Recarregar no formulário</Button>
       </div> : error && <p className="status error" role="alert">{error}</p>}
-      <Submit busy={busy}>Salvar encomenda</Submit>
+      <div className="row order-form-actions">
+        <Submit busy={busy}>Salvar encomenda</Submit>
+        {order && <Button disabled={busy} onClick={() => void remove()}><Trash2 aria-hidden="true" /> Excluir encomenda</Button>}
+      </div>
     </form>
   </CatalogDialog>;
 }

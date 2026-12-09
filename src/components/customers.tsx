@@ -6,7 +6,7 @@ import { customerKey, customerSummaries, instagramUsername, updateCustomer, what
 import type { Customer, Data, Proposal } from '../data';
 import { displayDate, money, searchKey, text, today } from '../format';
 import { orderStageNames } from '../orders';
-import { proposalNumber, proposalStatus, proposalTotal } from '../proposals';
+import { proposalNumber, proposalState, proposalStatus, proposalTotal } from '../proposals';
 import type { Focus, Links } from './links';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
@@ -40,7 +40,7 @@ export function Customers({ data, busy, save, reload, focus, links }: {
     <PageTitle title="Clientes" description="Contatos e histórico de pedidos. Os nomes usados em encomendas e orçamentos entram aqui automaticamente.">
       <Button variant="primary" disabled={busy} onClick={() => setEditing('new')}><Plus aria-hidden="true" /> Novo cliente</Button>
     </PageTitle>
-    <section className="panel proposal-list" aria-label="Cadastro de clientes">
+    <section className="panel proposal-list customer-list" aria-label="Cadastro de clientes">
       {data.customers.length > 0 && <div className="catalog-search proposal-search">
         <Search aria-hidden="true" />
         <input type="search" aria-label="Buscar cliente" placeholder="Buscar por nome, telefone, e-mail ou Instagram…" value={query}
@@ -125,16 +125,17 @@ function CustomerForm({ customer, data, busy, reload, onSave, onClose }: {
 function CustomerDetail({ customer, data, busy, links, onEdit, onClose }: {
   customer: Customer; data: Data; busy: boolean; links: Links; onEdit: () => void; onClose: () => void;
 }) {
-  const summary = customerSummaries(data).find(item => item.customer.id === customer.id);
+  const day = today();
+  const summary = customerSummaries(data, day).find(item => item.customer.id === customer.id);
   const key = customerKey(customer.name);
   const orders = data.orders.filter(order => order.customer && customerKey(order.customer) === key)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const proposals = data.proposals.filter(proposal => customerKey(proposal.customer) === key)
     .sort((a, b) => b.issuedOn.localeCompare(a.issuedOn));
   // An approved quote is already on the list as its order: only the open ones are shown up front.
-  const open = proposals.filter(proposal => !proposal.orderId);
+  const open = proposals.filter(proposal => proposalState(proposal, day) === 'open');
   const approved = proposals.filter(proposal => proposal.orderId);
-  const day = today();
+  const declined = proposals.filter(proposal => proposalState(proposal, day) === 'declined');
   return <CatalogDialog title={customer.name} onClose={onClose}>
     <div className="row record-links">
       {customer.phone && <a className="button small" target="_blank" rel="noopener noreferrer"
@@ -171,6 +172,10 @@ function CustomerDetail({ customer, data, busy, links, onEdit, onClose }: {
       <summary>{approved.length === 1 ? '1 orçamento aprovado (já está em Encomendas)'
         : `${approved.length} orçamentos aprovados (já estão em Encomendas)`}</summary>
       <ProposalRows proposals={approved} day={day} links={links} onClose={onClose} />
+    </details>}
+    {declined.length > 0 && <details className="customer-approved">
+      <summary>{declined.length === 1 ? '1 orçamento não aprovado' : `${declined.length} orçamentos não aprovados`}</summary>
+      <ProposalRows proposals={declined} day={day} links={links} onClose={onClose} />
     </details>}
   </CatalogDialog>;
 }

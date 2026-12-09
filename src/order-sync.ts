@@ -127,6 +127,25 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
     });
   }
 
+  // A deleted order gives back the filament and supplies it took and leaves Vendas. Filament lost in failed prints stays lost.
+  const kept = new Set(next.orders.map(order => order.id));
+  for (const order of previous.orders) {
+    if (kept.has(order.id)) continue;
+    const sale = sales.find(item => item.orderId === order.id);
+    if (sale) {
+      sales = sales.filter(item => item.id !== sale.id);
+      notes.add('A venda da encomenda saiu de Vendas.');
+    }
+    supplies = supplies.map(supply => {
+      const taken = orderConsumption(supply, order.id);
+      if (taken === 0) return supply;
+      notes.add('O filamento e os insumos voltaram ao estoque.');
+      return { ...supply, consumptions: [...(supply.consumptions ?? []), {
+        id: newId(), date: day, orderId: order.id, quantity: -taken, note: `Encomenda excluída · ${order.name}`
+      }] };
+    });
+  }
+
   // Manual sales of catalog pieces take their supplies out of stock; deleting the sale returns them.
   const soldBefore = new Set(previous.sales.map(sale => sale.id));
   const soldNow = new Set(next.sales.map(sale => sale.id));

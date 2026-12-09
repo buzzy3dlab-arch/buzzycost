@@ -5,6 +5,8 @@ import { withItems } from '../src/orders.ts';
  * A realistic workshop for the browser checks: one printer (the Creality Hi), long names, many rolls,
  * orders in every stage, a multi-piece order, payments, a failure, sales and expenses.
  */
+
+const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 export function sampleData(): Data {
   const base = initial();
   const printer = base.printers[0];
@@ -66,6 +68,9 @@ export function sampleData(): Data {
     channels: [...base.channels, { id: 'shopee', name: 'Shopee', fee: 20, fixed: 4, confirmed: true }, { id: 'feira', name: 'Feira de artesanato do bairro', fee: 0, fixed: 0, confirmed: false }],
     products, supplies, customers, orders, sales,
     proposals: [{ id: 'pr1', name: 'Kit lembrancinhas de aniversário', customer: customers[0].name, units: 50, unitPrice: 6.5, issuedOn: '2026-12-01', validUntil: '2026-12-10', dueDate: '2026-12-20', number: 12 },
+      // Dated from today so it stays waiting for an answer whenever the checks run.
+      { id: 'pr3', name: 'Vaso espiral', customer: customers[2].name, units: 2, unitPrice: 45, issuedOn: daysFromNow(-1), validUntil: daysFromNow(20),
+        dueDate: daysFromNow(30), number: 13 },
       { id: 'pr2', name: 'Troféus campeonato', customer: customers[3].name, units: 12, unitPrice: 35, issuedOn: '2026-11-15', validUntil: '2026-11-25', dueDate: '2026-12-01', number: 11 }],
     expenses: [{ id: 'e1', name: 'MEI / DAS', amount: 75.9, date: '2026-01-20', monthly: true }, { id: 'e2', name: 'Internet', amount: 120, date: '2026-03-10', monthly: true },
       { id: 'e3', name: 'Bico 0.4 reposição', amount: 45, date: '2026-12-03' }],

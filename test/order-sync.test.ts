@@ -5,6 +5,7 @@ import { addCustomerNames, customerSummaries, instagramUsername, updateCustomer,
 import { initial, parseData, type Data, type Order, type OrderProfitReview, type Proposal, type QuoteInputs } from '../src/data.ts';
 import { hourlyRanking, openOrders, topSellers } from '../src/finance.ts';
 import { syncOrders } from '../src/order-sync.ts';
+import { deleteOrder } from '../src/orders.ts';
 import { printQueue } from '../src/print-queue.ts';
 import { nextProposalNumber, proposalFollowUp, proposalNumber } from '../src/proposals.ts';
 import { orderStockNeeds, supplyRunningLow, supplyShoppingList, supplyStock } from '../src/supplies.ts';
@@ -245,4 +246,33 @@ test('a venda criada pela encomenda entregue não desconta os insumos outra vez'
   assert.equal(supplyStock(delivered.data.supplies[0]).quantity, 92);
   const removed = syncOrders(delivered.data, { ...delivered.data, sales: [] }, day, newId);
   assert.equal(supplyStock(removed.data.supplies[0]).quantity, 92);
+});
+
+test('excluir encomenda devolve o estoque, tira a venda e solta o orçamento', () => {
+  const printing = move(base(), 'printing');
+  assert.equal(supplyStock(printing.data.supplies[0]).quantity, 92);
+  const quote: Proposal = { id: 'q', name: 'Chaveiro', customer: 'Ana Souza', units: 4, unitPrice: 20, orderId: order.id,
+    issuedOn: '2026-12-01', validUntil: '2026-12-06', dueDate: '2026-12-10' };
+  const withQuote = { ...printing.data, proposals: [quote] };
+  const removed = deleteOrder(withQuote, order.id);
+  assert.deepEqual(removed.orders, []);
+  assert.equal(removed.proposals[0].orderId, undefined, 'o orçamento volta a aguardar');
+  const synced = syncOrders(withQuote, removed, day, newId);
+  assert.equal(supplyStock(synced.data.supplies[0]).quantity, 100);
+  assert.equal(supplyStock(synced.data.supplies[1]).quantity, 10);
+  assert.ok(synced.notes.includes('O filamento e os insumos voltaram ao estoque.'));
+  assert.doesNotThrow(() => parseData(synced.data));
+
+  const delivered = move(printing.data, 'delivered');
+  assert.equal(delivered.data.sales.length, 1);
+  const gone = syncOrders(delivered.data, deleteOrder(delivered.data, order.id), day, newId);
+  assert.deepEqual(gone.data.sales, []);
+  assert.equal(supplyStock(gone.data.supplies[0]).quantity, 100);
+
+  // Filament lost in a failed print was really used: it stays out of stock.
+  const failed = syncOrders(printing.data, { ...printing.data, orders: printing.data.orders.map(item =>
+    ({ ...item, failures: [{ id: 'f', date: day, rolls: [{ supplyId: 'ring', grams: 5 }], cost: 1 }] })) }, day, newId);
+  assert.equal(supplyStock(failed.data.supplies[0]).quantity, 87);
+  const dropped = syncOrders(failed.data, deleteOrder(failed.data, order.id), day, newId);
+  assert.equal(supplyStock(dropped.data.supplies[0]).quantity, 95);
 });

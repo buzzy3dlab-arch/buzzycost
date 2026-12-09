@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { customerSummaries } from '../src/customers.ts';
 import { initial, parseData, type Order, type Proposal } from '../src/data.ts';
-import { addDays, approveProposal, deleteProposal, linkableOrders, linkProposalToOrder, evaluateProposalPrice, proposalMessage, proposalStatus, proposalTotal } from '../src/proposals.ts';
+import { addDays, approveProposal, deleteProposal, openProposalsFor, proposalFollowUp, proposalState, linkableOrders, linkProposalToOrder, evaluateProposalPrice, proposalMessage, proposalStatus, proposalTotal } from '../src/proposals.ts';
 
 const proposal: Proposal = {
   id: 'abcdef12-1234-4123-8123-123456789012', productId: 'peca', name: 'Suporte', customer: 'Joana',
@@ -89,4 +89,22 @@ test('liga o orçamento a uma encomenda feita à mão, exclui orçamento e soma 
   assert.equal(summary.paid, 250, 'sinal de 90 + entregue antiga considerada paga');
   assert.equal(summary.receivable, 190);
   assert.equal(summary.pendingProposals, 1);
+});
+
+test('orçamento sem resposta 7 dias depois da validade vira não aprovado e sai dos lembretes', () => {
+  const quote = (id: string, validUntil: string, extra: Partial<Proposal> = {}): Proposal => ({ id, name: 'Vaso', customer: 'Bia',
+    units: 1, unitPrice: 50, issuedOn: '2026-11-01', validUntil, dueDate: '2026-12-31', ...extra });
+  const day = '2026-12-09';
+  assert.equal(proposalState(quote('a', '2026-12-10'), day), 'open');
+  assert.equal(proposalState(quote('b', '2026-12-02'), day), 'open', 'vencido há 7 dias ainda espera');
+  assert.equal(proposalFollowUp(quote('b', '2026-12-02'), day), 'expired');
+  const old = quote('c', '2026-12-01');
+  assert.equal(proposalState(old, day), 'declined');
+  assert.equal(proposalStatus(old, day), 'Não aprovado');
+  assert.equal(proposalFollowUp(old, day), null);
+  assert.equal(proposalState(quote('d', '2026-11-01', { orderId: 'x' }), day), 'approved');
+  const data = { ...initial(), proposals: [quote('a', '2026-12-10'), old, quote('e', '2026-12-12', { customer: 'Outra' }),
+    quote('f', '2026-12-11', { issuedOn: '2026-11-05', customer: ' BIA ' })] };
+  assert.deepEqual(openProposalsFor(data, 'bia', day).map(item => item.id), ['f', 'a']);
+  assert.deepEqual(openProposalsFor(data, '  ', day), []);
 });

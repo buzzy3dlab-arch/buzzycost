@@ -1,4 +1,4 @@
-import type { Order, OrderItem, OrderPayment } from './data';
+import type { Data, Order, OrderItem, OrderPayment } from './data';
 
 export const orderStages = ['file', 'queued', 'printing', 'ready', 'delivered'] as const;
 export type OrderStage = typeof orderStages[number];
@@ -164,4 +164,13 @@ export function weekAgenda(orders: readonly Order[], day: string) {
     return { date: iso, label, orders: open.filter(order => order.dueDate === iso) };
   });
   return { late: open.filter(order => order.dueDate! < day), days, later: open.filter(order => order.dueDate! > days[6].date).length };
+}
+
+/** Takes an order off the board. A quote it came from goes back to waiting for an answer. */
+export function deleteOrder(data: Data, orderId: string): Data {
+  return {
+    ...data,
+    orders: data.orders.filter(order => order.id !== orderId),
+    proposals: data.proposals.map(item => item.orderId === orderId ? { ...item, orderId: undefined } : item)
+  };
 }

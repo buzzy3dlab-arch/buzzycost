@@ -1,7 +1,7 @@
 /**
  * Browser checks for the built app (`out/`): opens the demo with realistic data at phone, tablet and desktop widths,
  * walks every page, opens the windows (dialogs) and looks for layout problems: buttons or text sticking out of cards,
- * cut text, overlapping buttons, sideways scrolling. Also runs a few flows end to end (order details, Desfazer, buying more of a filament color).
+ * cut text, overlapping buttons, sideways scrolling. Also runs a few flows end to end (order details, Desfazer, an order from a waiting quote, buying more of a filament color).
  *
  *   npm run build && npm run test:browser            all widths
  *   npm run test:browser -- --quick                  one phone and one desktop width
@@ -25,7 +25,7 @@ const sizes = [
   { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 768 }, { width: 1500, height: 900 }, { width: 1920, height: 1080 }
 ];
 /** Buttons that open a window; each one found on a page is opened and checked. */
-const openers = /^(Nova|Novo|Registrar venda|Adicionar|Receber|Pagamentos|Mensagens|Conferir lucro|Falhou|Pesar|Comprar|Editar|Histórico|Opções do catálogo|Ver detalhes|Informar|Fechamento)/;
+const openers = /^(Nova|Novo|Abrir ficha|Abrir orçamento|Registrar venda|Adicionar|Receber|Pagamentos|Mensagens|Conferir lucro|Falhou|Pesar|Comprar|Editar|Histórico|Opções do catálogo|Ver detalhes|Informar|Fechamento)/;
 
 const args = process.argv.slice(2);
 const option = (name: string) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined; };
@@ -65,8 +65,13 @@ function serve(): Promise<{ server: Server; url: string }> {
 
 async function go(page: Page, name: string) {
   // The sidebar is hidden on phones; its buttons still navigate.
-  await page.evaluate(`[...document.querySelectorAll('nav[aria-label="Menu principal"] button')]
-    .find(button => button.textContent.trim().startsWith(${JSON.stringify(name)})).click()`);
+  const found = await page.evaluate(`(() => {
+    const button = [...document.querySelectorAll('nav[aria-label="Menu principal"] button')]
+      .find(button => button.textContent.trim().startsWith(${JSON.stringify(name)}));
+    button?.click();
+    return Boolean(button);
+  })()`);
+  if (!found) throw new Error(`o menu sumiu ao abrir ${name}: a tela anterior travou o app`);
   await page.waitForTimeout(400);
   await page.evaluate('window.scrollTo(0, 0)');
 }
@@ -194,6 +199,34 @@ async function checkBuyFlow(page: Page, width: number) {
   for (let open = await page.locator('dialog[open]').count(); open > 0; open--) await page.keyboard.press('Escape');
 }
 
+/** A new order for a customer with a waiting quote offers the quote; deleting the order puts it back with Desfazer. */
+async function checkOrderFlow(page: Page, width: number, mobile: boolean) {
+  const where = `${width} encomenda do orçamento`;
+  await go(page, 'Encomendas');
+  await page.getByRole('button', { name: /^Nova encomenda/ }).first().click();
+  const dialog = page.locator('dialog[open]').last();
+  await dialog.getByLabel('Cliente (opcional)').fill('ana paula');
+  const offer = dialog.locator('.order-quote-match');
+  if (!await offer.count()) return report(where, ['a Nova encomenda não mostrou o orçamento em aberto da cliente']);
+  report(where, await audit(page));
+  await offer.getByRole('button', { name: 'Usar este orçamento' }).first().click();
+  await page.waitForTimeout(500);
+  for (let open = await page.locator('dialog[open]').count(); open > 0; open--) await page.keyboard.press('Escape');
+  // A quote without a catalog piece starts in Arquivo.
+  if (mobile) await page.getByLabel('Etapa do quadro').selectOption('file');
+  const cards = page.locator('.order-card:visible').filter({ hasText: 'Vaso espiral' });
+  if (await cards.count() !== 1) return report(where, [`${await cards.count()} encomendas Vaso espiral depois de usar o orçamento`]);
+  await cards.first().locator('.order-open').click();
+  await page.locator('dialog[open]').getByRole('button', { name: 'Editar' }).first().click();
+  await page.locator('dialog[open]').last().getByRole('button', { name: 'Excluir encomenda' }).click();
+  await page.locator('.undo-toast').waitFor();
+  if (await cards.count() !== 0) report(where, ['a encomenda não foi excluída']);
+  await page.locator('.undo-toast').getByRole('button', { name: 'Desfazer' }).click();
+  await page.waitForTimeout(300);
+  for (let open = await page.locator('dialog[open]').count(); open > 0; open--) await page.keyboard.press('Escape');
+  if (await cards.count() !== 1) report(where, ['Desfazer não trouxe a encomenda de volta']);
+}
+
 async function main() {
   try { await stat(join(site, 'index.html')); } catch { throw new Error('Rode npm run build antes: a pasta out/ não existe.'); }
   const { server, url } = await serve();
@@ -202,17 +235,24 @@ async function main() {
     for (const size of chosen) {
       const started = Date.now();
       const { context, page, errors } = await open(browser, url, size);
-      for (const name of pages) {
-        await go(page, name);
-        report(`${size.width} ${name}`, await audit(page));
-        await screenshot(page, `${size.width}-${name}`);
-      }
-      if (dialogWidths.has(size.width)) {
-        for (const name of pages) await checkDialogs(page, size.width, Boolean(size.mobile), name);
-        await checkFlows(page, size.width, Boolean(size.mobile))
-          .catch((error: Error) => report(`${size.width} fluxos`, [error.message.split('\n')[0]]));
-        await checkBuyFlow(page, size.width)
-          .catch((error: Error) => report(`${size.width} comprar filamento`, [error.message.split('\n')[0]]));
+      try {
+        for (const name of pages) {
+          await go(page, name);
+          report(`${size.width} ${name}`, await audit(page));
+          await screenshot(page, `${size.width}-${name}`);
+        }
+        if (dialogWidths.has(size.width)) {
+          for (const name of pages) await checkDialogs(page, size.width, Boolean(size.mobile), name);
+          await checkFlows(page, size.width, Boolean(size.mobile))
+            .catch((error: Error) => report(`${size.width} fluxos`, [error.message.split('\n')[0]]));
+          await checkOrderFlow(page, size.width, Boolean(size.mobile))
+            .catch((error: Error) => report(`${size.width} encomenda do orçamento`, [error.message.split('\n')[0]]));
+          await checkBuyFlow(page, size.width)
+            .catch((error: Error) => report(`${size.width} comprar filamento`, [error.message.split('\n')[0]]));
+        }
+      } catch (error) {
+        // A crash in a screen takes the whole app down: say so instead of failing on the next click.
+        report(`${size.width} o app parou de responder`, [(error as Error).message.split('\n')[0]]);
       }
       report(`${size.width} erros`, errors);
       console.log(`${size.width}px: ${pages.length} páginas${dialogWidths.has(size.width) ? `, ${opened} janelas` : ''} em ${((Date.now() - started) / 1000).toFixed(1)} s`);
