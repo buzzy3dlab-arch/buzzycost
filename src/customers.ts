@@ -1,5 +1,6 @@
 import type { Customer, Data } from './data';
 import { searchKey } from './format';
+import { orderPayment } from './orders';
 
 export const customerKey = (name: string) => searchKey(name.trim().replace(/\s+/g, ' '));
 
@@ -41,11 +42,15 @@ export function customerSummaries(data: Data) {
     const orders = data.orders.filter(order => order.customer && customerKey(order.customer) === key);
     const proposals = data.proposals.filter(proposal => customerKey(proposal.customer) === key);
     const delivered = orders.filter(order => order.status === 'delivered');
+    const cents = (value: number) => Math.round(value * 100);
+    // Every order counts, not only the delivered ones: what the customer has ordered, and how much of it came in.
+    const total = orders.reduce((sum, order) => sum + cents(order.total), 0) / 100;
+    const paid = orders.reduce((sum, order) => sum + cents(orderPayment(order).paid), 0) / 100;
     const last = [...orders.map(order => order.updatedAt.slice(0, 10)), ...proposals.map(proposal => proposal.issuedOn)]
       .sort().at(-1);
     return {
       customer, orders: orders.length, open: orders.length - delivered.length,
-      spent: delivered.reduce((total, order) => total + order.total, 0),
+      total, paid, receivable: Math.max(0, cents(total) - cents(paid)) / 100,
       proposals: proposals.length, pendingProposals: proposals.filter(proposal => !proposal.orderId).length,
       lastActivity: last, recurring: orders.length > 1
     };

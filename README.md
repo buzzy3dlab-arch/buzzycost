@@ -26,7 +26,7 @@ Na Calculadora, abra **Insumos** e informe quanto usa **por peça** ou **por lot
 
 Use **Mais ações → Orçamento com PDF e ajustes** na Calculadora ou **Gerar orçamento** no Catálogo. Confira o cliente, a descrição, a entrega prevista e a validade. Ajuste o **Valor final do orçamento** para registrar um preço negociado e confira o lucro estimado antes de salvar. O PDF mostra o valor final e reaproveita a foto disponível da peça quando a proposta está vinculada ao Catálogo. O custo e o preço de venda por peça aparecem no Catálogo interno.
 
-Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em aparelhos compatíveis. Quando o cliente responder que aprovou, use **Registrar aprovação**. O sistema cria uma única encomenda com o cliente, a quantidade, o prazo e o valor total. O orçamento e a encomenda ficam no backup da conta. A encomenda começa em **A produzir** quando o orçamento veio de uma peça do Catálogo e em **Arquivo** quando a peça ainda precisa ser modelada ou fatiada.
+Em **Orçamentos**, abra a proposta para baixar o PDF ou compartilhá-lo em aparelhos compatíveis. Quando o cliente responder que aprovou, use **Registrar aprovação**. O sistema cria uma única encomenda com o cliente, a quantidade, o prazo e o valor total. O orçamento e a encomenda ficam no backup da conta. A encomenda começa em **A produzir** quando o orçamento veio de uma peça do Catálogo e em **Arquivo** quando a peça ainda precisa ser modelada ou fatiada. Se você já criou a encomenda à mão em Encomendas, não use Registrar aprovação (criaria outra): escolha a encomenda em **Encomenda de ...** e toque em **Ligar à encomenda**; o orçamento fica aprovado. **Excluir orçamento** apaga a proposta (com **Desfazer** por alguns segundos); se ela já virou encomenda, a encomenda continua.
 
 ### Orçamento rápido
 
@@ -121,7 +121,7 @@ Em **Impressoras**, a coluna **Horas impressas** soma o tempo das encomendas que
 
 ## Clientes e WhatsApp
 
-Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail, o Instagram e observações. No Instagram, informe o @usuário ou o link do perfil. A ficha mostra um atalho para abrir o perfil. A lista mostra pedidos, total comprado e clientes recorrentes. Ao mudar o nome, as encomendas e os orçamentos acompanham.
+Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail, o Instagram e observações. No Instagram, informe o @usuário ou o link do perfil. A ficha mostra um atalho para abrir o perfil. A lista mostra pedidos, o total em encomendas (todas, não só as entregues), quanto falta receber e clientes recorrentes. A ficha mostra o total em encomendas, o recebido e o a receber, as encomendas e só os orçamentos em aberto; os aprovados ficam recolhidos em **N orçamentos aprovados**, porque já aparecem como encomendas. Ao mudar o nome, as encomendas e os orçamentos acompanham.
 
 No orçamento, use **Enviar no WhatsApp** para abrir a conversa com a mensagem pronta. Orçamentos que vencem em até 2 dias ou já venceram sem resposta ganham o botão **Lembrar cliente** e podem ser filtrados em Orçamentos. Encomendas prontas têm **Avisar cliente**. Os orçamentos novos são numerados em sequência (BZ-2026-0001). Os antigos mantêm o número original.
 

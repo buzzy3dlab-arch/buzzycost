@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, MessageCircle, Package, Share2, User } from 'lucide-react';
+import { Check, Copy, Download, Link2, MessageCircle, Package, Share2, Trash2, User } from 'lucide-react';
 import type { Data, Proposal, ProposalItem } from '../data';
 import { decimal, displayDate, download, money, text, today } from '../format';
 import type { ReadCatalogPhotos } from '../photos';
 import { createProposalPdf } from '../proposal-pdf';
-import { approveProposal, evaluateProposalPrice, nextProposalNumber, proposalFollowUp, proposalDates, proposalFollowUpMessage, proposalMessage,
+import { approveProposal, deleteProposal, evaluateProposalPrice, linkableOrders, linkProposalToOrder, nextProposalNumber, proposalFollowUp, proposalDates, proposalFollowUpMessage, proposalMessage,
   proposalNumber, proposalStatus, proposalTotal, type ProposalSeed } from '../proposals';
 import { findCustomer, whatsappLink } from '../customers';
 import type { Save } from '../use-workspace';
@@ -16,7 +16,8 @@ import type { Links } from './links';
 import { QuoteCopyFeedback } from './copy-quote';
 import { Button } from './ui/button';
 import { Tag } from './ui/display';
-import { Field, Numeric, Submit, submitData } from './ui/form';
+import { Field, Numeric, Select, Submit, submitData } from './ui/form';
+import { orderStageNames } from '../orders';
 
 type CommonProps = { data: Data; busy: boolean; save: Save; onClose: () => void; reload?: () => void };
 
@@ -105,6 +106,8 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
   const canShare = pdf && navigator.canShare?.({ files: [pdf.file] });
   const phone = findCustomer(data.customers, proposal.customer)?.phone;
   const followUp = proposalFollowUp(proposal, today());
+  const existing = proposal.orderId ? [] : linkableOrders(data, proposal);
+  const [linkTo, setLinkTo] = useState('');
 
   useEffect(() => {
     const request = new AbortController();
@@ -148,6 +151,20 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
     if (!await save(next, 'Aprovação registrada. Encomenda criada.')) setApprovalFailed(true);
   }
 
+  async function link() {
+    const next = linkTo ? linkProposalToOrder(data, proposal.id, linkTo) : null;
+    if (busy || !next) return;
+    setApprovalFailed(false);
+    if (!await save(next, 'Orçamento marcado como aprovado e ligado à encomenda.')) setApprovalFailed(true);
+  }
+
+  async function remove() {
+    if (busy || !window.confirm(proposal.orderId
+      ? `Excluir o orçamento ${number}? A encomenda criada a partir dele continua em Encomendas.`
+      : `Excluir o orçamento ${number}?`)) return;
+    if (await save(deleteProposal(data, proposal.id), 'Orçamento excluído.', undefined, { undoable: true })) onClose();
+  }
+
   return <CatalogDialog title={`Orçamento ${number}`} onClose={onClose}>
     <div className="proposal-identity proposal-detail-heading">
       <strong>{proposal.name}</strong>
@@ -189,7 +206,17 @@ export function ProposalDetail({ proposal, data, busy, save, onClose, reload, re
       {proposal.orderId
         ? <Button variant="primary" onClick={() => links.openOrder(proposal.orderId!)}>Ver encomenda</Button>
         : <Button variant="primary" disabled={busy} onClick={() => void approve()}><Check aria-hidden="true" /> Registrar aprovação</Button>}
+      <Button disabled={busy} onClick={() => void remove()}><Trash2 aria-hidden="true" /> Excluir orçamento</Button>
     </div>
+    {existing.length > 0 && <div className="proposal-link">
+      <p>Já criou a encomenda deste pedido em Encomendas? Ligue o orçamento a ela: ele fica aprovado e nenhuma encomenda nova é criada.</p>
+      <div className="row">
+        <Select label={`Encomenda de ${proposal.customer}`} value={linkTo} onChange={event => setLinkTo(event.target.value)}
+          options={[{ id: '', name: 'Escolha a encomenda' }, ...existing.map(order => ({ id: order.id,
+            name: `${order.name} · ${money(order.total)} · ${orderStageNames[order.status]}` }))]} />
+        <Button disabled={busy || !linkTo} onClick={() => void link()}><Link2 aria-hidden="true" /> Ligar à encomenda</Button>
+      </div>
+    </div>}
   </CatalogDialog>;
 }
 

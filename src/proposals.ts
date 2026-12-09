@@ -3,6 +3,7 @@ import { displayDate, money } from './format';
 import { DEFAULT_DEPOSIT_PERCENT, initialOrderStage, itemsTitle, spreadTotal } from './orders';
 import { evaluateRevenue, quoteCopySafety } from './pricing';
 import { allocateReadyUnits, readyStocks } from './supplies';
+import { customerKey } from './customers';
 
 export type ProposalPricing = {
   cost: number;
@@ -141,6 +142,26 @@ export function proposalMessage(proposal: Proposal, settings: Pick<Data['setting
     'Para aprovar, responda a esta mensagem.',
     payment
   ].filter(Boolean).join('\n\n');
+}
+
+/** Deletes a quote. An order created from it stays on the board. */
+export function deleteProposal(data: Data, proposalId: string): Data {
+  return { ...data, proposals: data.proposals.filter(item => item.id !== proposalId) };
+}
+
+/** Orders of the quote's customer that no quote points to yet: the order may have been created by hand. */
+export function linkableOrders(data: Data, proposal: Proposal) {
+  const key = customerKey(proposal.customer);
+  const linked = new Set(data.proposals.flatMap(item => item.orderId ? [item.orderId] : []));
+  return data.orders.filter(order => order.customer && customerKey(order.customer) === key && !linked.has(order.id))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** The customer approved and the order already exists: marks the quote approved without creating another order. */
+export function linkProposalToOrder(data: Data, proposalId: string, orderId: string): Data | null {
+  const proposal = data.proposals.find(item => item.id === proposalId);
+  if (!proposal || proposal.orderId || !linkableOrders(data, proposal).some(order => order.id === orderId)) return null;
+  return { ...data, proposals: data.proposals.map(item => item.id === proposalId ? { ...item, orderId } : item) };
 }
 
 export function approveProposal(data: Data, proposalId: string, orderId: string, updatedAt: string): Data | null {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initial, parseData, type Proposal } from '../src/data.ts';
-import { addDays, approveProposal, evaluateProposalPrice, proposalMessage, proposalStatus, proposalTotal } from '../src/proposals.ts';
+import { customerSummaries } from '../src/customers.ts';
+import { initial, parseData, type Order, type Proposal } from '../src/data.ts';
+import { addDays, approveProposal, deleteProposal, linkableOrders, linkProposalToOrder, evaluateProposalPrice, proposalMessage, proposalStatus, proposalTotal } from '../src/proposals.ts';
 
 const proposal: Proposal = {
   id: 'abcdef12-1234-4123-8123-123456789012', productId: 'peca', name: 'Suporte', customer: 'Joana',
@@ -57,4 +58,35 @@ test('avalia perda e margem com taxa e tarifa fixa sobre o valor negociado', () 
   assert.equal(evaluateProposalPrice('80', pricing)?.safety, 'eligible');
   assert.equal(evaluateProposalPrice('49.999', pricing), null);
   assert.equal(evaluateProposalPrice('', pricing), null);
+});
+
+test('liga o orçamento a uma encomenda feita à mão, exclui orçamento e soma o total do cliente', () => {
+  const quote = (id: string, extra: Partial<Proposal> = {}): Proposal => ({ id, name: 'Copo Monster GARRA', customer: 'Rafael Sanches',
+    units: 1, unitPrice: 100, issuedOn: '2026-12-01', validUntil: '2026-12-10', dueDate: '2026-12-16', ...extra });
+  const order = (id: string, total: number, extra: Partial<Order> = {}): Order => ({ id, name: `Pedido ${id}`, customer: 'rafael  sanches',
+    units: 1, total, status: 'queued', updatedAt: `2026-12-0${id.length}T10:00:00.000Z`, payments: [], ...extra });
+  const data = { ...initial(), customers: [{ id: 'c', name: 'Rafael Sanches' }],
+    orders: [order('a', 100), order('bb', 180, { payments: [{ id: 'x', date: '2026-12-05', amount: 90, method: 'pix' }] }),
+      order('ccc', 160, { status: 'delivered', payments: undefined }), order('z', 50, { customer: 'Outra pessoa' })],
+    proposals: [quote('q1'), quote('q2', { orderId: 'bb' })] };
+  assert.doesNotThrow(() => parseData(data));
+
+  assert.deepEqual(linkableOrders(data, data.proposals[0]).map(item => item.id), ['ccc', 'a'], 'sem a ligada e sem a de outro cliente');
+  const linked = linkProposalToOrder(data, 'q1', 'a')!;
+  assert.equal(linked.proposals[0].orderId, 'a');
+  assert.equal(linked.orders.length, data.orders.length, 'não cria outra encomenda');
+  assert.equal(proposalStatus(linked.proposals[0], '2026-12-09'), 'Aprovado');
+  assert.equal(linkProposalToOrder(data, 'q1', 'bb'), null, 'encomenda já ligada a outro orçamento');
+  assert.equal(linkProposalToOrder(data, 'q1', 'z'), null, 'encomenda de outro cliente');
+  assert.equal(linkProposalToOrder(linked, 'q1', 'ccc'), null, 'orçamento já aprovado');
+
+  const removed = deleteProposal(data, 'q2');
+  assert.deepEqual(removed.proposals.map(item => item.id), ['q1']);
+  assert.equal(removed.orders.length, data.orders.length, 'a encomenda do orçamento continua');
+
+  const [summary] = customerSummaries(data);
+  assert.equal(summary.total, 440, 'todas as encomendas, não só as entregues');
+  assert.equal(summary.paid, 250, 'sinal de 90 + entregue antiga considerada paga');
+  assert.equal(summary.receivable, 190);
+  assert.equal(summary.pendingProposals, 1);
 });

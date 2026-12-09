@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, FileText, MessageCircle, Pencil, Plus, Search } from 'lucide-react';
 import { customerKey, customerSummaries, instagramUsername, updateCustomer, whatsappLink } from '../customers';
-import type { Customer, Data } from '../data';
+import type { Customer, Data, Proposal } from '../data';
 import { displayDate, money, searchKey, text, today } from '../format';
 import { orderStageNames } from '../orders';
 import { proposalNumber, proposalStatus, proposalTotal } from '../proposals';
@@ -34,7 +34,7 @@ export function Customers({ data, busy, save, reload, focus, links }: {
   const search = searchKey(query.trim());
   const summaries = useMemo(() => customerSummaries(data)
     .filter(({ customer }) => searchKey(`${customer.name} ${customer.phone ?? ''} ${customer.email ?? ''} ${customer.instagram ? '@' + customer.instagram : ''}`).includes(search))
-    .sort((a, b) => b.spent - a.spent || a.customer.name.localeCompare(b.customer.name, 'pt-BR')), [data, search]);
+    .sort((a, b) => b.total - a.total || a.customer.name.localeCompare(b.customer.name, 'pt-BR')), [data, search]);
 
   return <>
     <PageTitle title="Clientes" description="Contatos e histórico de pedidos. Os nomes usados em encomendas e orçamentos entram aqui automaticamente.">
@@ -46,7 +46,7 @@ export function Customers({ data, busy, save, reload, focus, links }: {
         <input type="search" aria-label="Buscar cliente" placeholder="Buscar por nome, telefone, e-mail ou Instagram…" value={query}
           onChange={event => setQuery(event.target.value)} />
       </div>}
-      <Table cardsOnMobile columns={['Cliente', 'Pedidos', 'Total comprado', 'Ações']}
+      <Table cardsOnMobile columns={['Cliente', 'Pedidos', 'Total em encomendas', 'Ações']}
         items={summaries.map(summary => ({ ...summary, id: summary.customer.id }))} filter={search}
         empty={data.customers.length ? 'Nenhum cliente encontrado.' : 'Cadastre um cliente ou crie uma encomenda com o nome do cliente.'}
         cells={summary => [
@@ -58,8 +58,9 @@ export function Customers({ data, busy, save, reload, focus, links }: {
             <small>{summary.open ? `${summary.open} em aberto · ` : ''}{summary.pendingProposals
               ? `${summary.pendingProposals} ${summary.pendingProposals === 1 ? 'orçamento aguardando' : 'orçamentos aguardando'}`
               : `${summary.proposals} ${summary.proposals === 1 ? 'orçamento' : 'orçamentos'}`}</small></div>,
-          <div className="proposal-identity"><strong>{money(summary.spent)}</strong>
-            <small>{summary.lastActivity ? `Último contato ${displayDate(summary.lastActivity)}` : 'Sem pedidos'}</small></div>,
+          <div className="proposal-identity"><strong>{money(summary.total)}</strong>
+            <small>{[summary.receivable > 0 && `${money(summary.receivable)} a receber`,
+              summary.lastActivity ? `Último contato ${displayDate(summary.lastActivity)}` : 'Sem pedidos'].filter(Boolean).join(' · ')}</small></div>,
           <div className="row">
             {summary.customer.phone && <a className="button small" target="_blank" rel="noopener noreferrer"
               href={whatsappLink(`Olá, ${summary.customer.name}!`, summary.customer.phone)}><MessageCircle aria-hidden="true" /> WhatsApp</a>}
@@ -130,6 +131,9 @@ function CustomerDetail({ customer, data, busy, links, onEdit, onClose }: {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const proposals = data.proposals.filter(proposal => customerKey(proposal.customer) === key)
     .sort((a, b) => b.issuedOn.localeCompare(a.issuedOn));
+  // An approved quote is already on the list as its order: only the open ones are shown up front.
+  const open = proposals.filter(proposal => !proposal.orderId);
+  const approved = proposals.filter(proposal => proposal.orderId);
   const day = today();
   return <CatalogDialog title={customer.name} onClose={onClose}>
     <div className="row record-links">
@@ -146,7 +150,9 @@ function CustomerDetail({ customer, data, busy, links, onEdit, onClose }: {
         <a className="link-button" href={`https://www.instagram.com/${customer.instagram}/`} target="_blank" rel="noopener noreferrer">
           @{customer.instagram}</a>
       </dd></div>}
-      <div><dt>Total comprado</dt><dd>{money(summary?.spent ?? 0)}</dd></div>
+      <div><dt>Total em encomendas</dt><dd>{money(summary?.total ?? 0)}</dd></div>
+      {summary && summary.total > 0 && <div><dt>Recebido</dt><dd>{money(summary.paid)}</dd></div>}
+      {summary && summary.receivable > 0 && <div><dt>A receber</dt><dd>{money(summary.receivable)}</dd></div>}
     </dl>
     {customer.notes && <p>{customer.notes}</p>}
     <h3 className="supply-history">Encomendas</h3>
@@ -158,13 +164,23 @@ function CustomerDetail({ customer, data, busy, links, onEdit, onClose }: {
         <strong>{money(order.total)}</strong>
       </button>
     </li>)}</ul> : <p className="empty">Nenhuma encomenda deste cliente.</p>}
-    <h3 className="supply-history">Orçamentos</h3>
-    {proposals.length ? <ul className="record-list">{proposals.map(proposal => <li key={proposal.id}>
-      <button type="button" onClick={() => { onClose(); links.openProposal(proposal.id); }}>
-        <FileText aria-hidden="true" />
-        <span><strong>{proposal.name}</strong><small>{proposalNumber(proposal)} · {proposalStatus(proposal, day)}</small></span>
-        <strong>{money(proposalTotal(proposal))}</strong>
-      </button>
-    </li>)}</ul> : <p className="empty">Nenhum orçamento deste cliente.</p>}
+    <h3 className="supply-history">Orçamentos em aberto</h3>
+    {open.length ? <ProposalRows proposals={open} day={day} links={links} onClose={onClose} />
+      : <p className="empty">{proposals.length ? 'Nenhum orçamento aguardando resposta.' : 'Nenhum orçamento deste cliente.'}</p>}
+    {approved.length > 0 && <details className="customer-approved">
+      <summary>{approved.length === 1 ? '1 orçamento aprovado (já está em Encomendas)'
+        : `${approved.length} orçamentos aprovados (já estão em Encomendas)`}</summary>
+      <ProposalRows proposals={approved} day={day} links={links} onClose={onClose} />
+    </details>}
   </CatalogDialog>;
+}
+
+function ProposalRows({ proposals, day, links, onClose }: { proposals: Proposal[]; day: string; links: Links; onClose: () => void }) {
+  return <ul className="record-list">{proposals.map(proposal => <li key={proposal.id}>
+    <button type="button" onClick={() => { onClose(); links.openProposal(proposal.id); }}>
+      <FileText aria-hidden="true" />
+      <span><strong>{proposal.name}</strong><small>{proposalNumber(proposal)} · {proposalStatus(proposal, day)}</small></span>
+      <strong>{money(proposalTotal(proposal))}</strong>
+    </button>
+  </li>)}</ul>;
 }

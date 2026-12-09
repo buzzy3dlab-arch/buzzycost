@@ -1045,3 +1045,14 @@ form.pricing-grid ~ .setup-guide { margin-top: 1rem; }
 .filament-match p { margin: 0; overflow-wrap: anywhere; }
 .filament-match strong { color: var(--accent-text); }
 .filament-match button { max-width: 100%; white-space: normal; text-align: left; }
+
+/* Quote dialog: link a quote to an order made by hand. Customer page: approved quotes folded away. */
+.proposal-approval { gap: .5rem; flex-wrap: wrap; }
+.proposal-link { display: grid; gap: .5rem; margin-top: .8rem; }
+.proposal-link p { margin: 0; font-size: .88rem; }
+.proposal-link .row { align-items: end; gap: .5rem; flex-wrap: wrap; }
+.proposal-link .row > label { flex: 1 1 14rem; min-width: 0; }
+.proposal-link select { width: 100%; }
+.customer-approved { margin-top: .6rem; }
+.customer-approved > summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: .35rem 0; }
+.customer-approved > .record-list { margin-top: .4rem; }
