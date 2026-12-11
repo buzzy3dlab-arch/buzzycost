@@ -9,6 +9,10 @@ import { failureNeeds, orderConsumption, orderFailures, orderStockNeeds, product
 
 const consumingStages = new Set<Order['status']>(['printing', 'ready', 'delivered']);
 const cents = (value: number) => Math.round(value * 100) / 100;
+/** What decides the filament and supplies an order takes: payments, dates and notes leave its stock alone. */
+const productionKey = ({ units, readyUnits, items, productionPlan, productId, profitReview }: Order) => JSON.stringify([
+  units, readyUnits, productionPlan, productId, profitReview,
+  items?.map(item => [item.units, item.readyUnits, item.productId, item.productionPlan, item.profitReview])]);
 
 /**
  * Cost and fees of a delivered order: the saved profit review first, then the quote, then the catalog price.
@@ -112,7 +116,10 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
     const tracked = supplies.some(supply => supply.consumptions?.some(record => record.orderId === order.id && !record.failure));
     const stageChanged = (old ? consumingStages.has(old.status) : false) !== consumingStages.has(order.status);
     const rollChanged = old !== undefined && old.filamentId !== order.filamentId && consumingStages.has(order.status);
-    if (!tracked && !stageChanged && !rollChanged) continue;
+    // Only a change in what is produced moves stock, so a roll archived since printing keeps what it gave.
+    // An order made only of ready pieces took nothing; printing more of it later takes what the new pieces use.
+    const planChanged = old !== undefined && productionKey(old) !== productionKey(order) && (tracked || consumingStages.has(order.status));
+    if (!stageChanged && !rollChanged && !planChanged) continue;
     const needs = consumingStages.has(order.status) ? orderStockNeeds(order, next.supplies) : new Map<string, number>();
     supplies = supplies.map(supply => {
       const delta = (needs.get(supply.id) ?? 0) - orderConsumption(supply, order.id);

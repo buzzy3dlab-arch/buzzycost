@@ -203,7 +203,7 @@ function PieceProfit({ order, data, busy, onSave, reload, several, channelHint }
 
   return <form className="order-profit-form" onSubmit={submitData(saveProfit)}>
       {reviewed && reviewed.units !== order.units
-        ? <p className="order-profit-notice">A quantidade mudou desde a última conferência. Revise o peso e o tempo do lote.</p>
+        ? <p className="order-profit-notice">A quantidade mudou desde a última conferência. Peso e tempo foram ajustados para {order.units} {order.units === 1 ? 'peça' : 'peças'}; confira antes de salvar.</p>
         : source.scaled && <p className="order-profit-notice">Peso e tempo sugeridos para esta quantidade. Confira o consumo do lote.</p>}
       <FilamentColors rows={rows} fields={colors} rolls={rolls} type={filamentType} onType={setFilamentType} onRows={setRows}
         firstLabel="Peso total usado (g)" hint={false}

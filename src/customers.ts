@@ -51,7 +51,8 @@ export function customerSummaries(data: Data, day = today()) {
       .sort().at(-1);
     return {
       customer, orders: orders.length, open: orders.length - delivered.length,
-      total, paid, receivable: Math.max(0, cents(total) - cents(paid)) / 100,
+      // Each order owes its own balance: paying more on one order does not settle another.
+      total, paid, receivable: orders.reduce((sum, order) => sum + cents(orderPayment(order).balance), 0) / 100,
       proposals: proposals.length, pendingProposals: proposals.filter(proposal => proposalState(proposal, day) === 'open').length,
       lastActivity: last, recurring: orders.length > 1
     };

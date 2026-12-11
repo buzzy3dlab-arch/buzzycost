@@ -46,6 +46,7 @@ export function ReadyStockDialog({ product, data, busy, save, onClose }: {
   const [units, setUnits] = useState(String(product.units));
   const { roll, select } = useMainRoll(product, data.supplies);
   const [error, setError] = useState('');
+  const [runError, setRunError] = useState('');
   const ready = readyStock(data, product.id);
   const runs = (data.stockRuns ?? []).filter(run => run.productId === product.id).slice(-5).reverse();
   const counts = (data.readyStockCounts ?? []).filter(count => count.productId === product.id).slice(-5).reverse();
@@ -111,10 +112,18 @@ export function ReadyStockDialog({ product, data, busy, save, onClose }: {
       <ul>{runs.map(run => <li key={run.id}>
         <span>{displayDate(run.date)} · {run.units} {run.units === 1 ? 'peça' : 'peças'}</span>
         <Button size="small" aria-label={`Excluir produção de ${displayDate(run.date)}`} disabled={busy} onClick={() => {
+          if (run.units > ready) {
+            setRunError(ready > 0
+              ? `Só ${ready === 1 ? 'resta 1 peça' : `restam ${ready} peças`} no estoque: as outras desta produção já foram usadas em encomendas ou vendas. Faça uma contagem se o número estiver errado.`
+              : 'As peças desta produção já foram usadas em encomendas ou vendas. Faça uma contagem se o número estiver errado.');
+            return;
+          }
+          setRunError('');
           void save({ ...data, stockRuns: (data.stockRuns ?? []).filter(item => item.id !== run.id) },
             'Produção excluída. As peças saíram do estoque de prontas e os insumos voltaram.', undefined, { undoable: true });
         }}><Trash2 aria-hidden="true" /></Button>
       </li>)}</ul>
+      {runError && <p className="status error" role="alert">{runError}</p>}
     </div>}
   </CatalogDialog>;
 }

@@ -48,7 +48,8 @@ test('mantém a conferência após recarregar e pede revisão quando a quantidad
   assert.equal(savedOrderProfit({ ...saved, total: 65 })?.profit.toFixed(2), '28.35');
   assert.equal(savedOrderProfit({ ...saved, units: 4 }), null);
   const initialReview = prepareOrderProfit({ ...saved, units: 4 }, data);
-  assert.equal(initialReview.grams, 100);
-  assert.equal(initialReview.minutes, 120);
-  assert.equal(initialReview.scaled, false);
+  // The check was for 3 pieces: weight and time follow the new quantity of 4.
+  assert.equal(initialReview.grams, 133.3333);
+  assert.equal(initialReview.minutes, 160);
+  assert.equal(initialReview.scaled, true);
 });

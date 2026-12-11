@@ -250,11 +250,11 @@ export function filamentPriceRises(product: Pick<Product, 'inputs'>, supplies: r
  */
 export function planMainRoll(plan: Plan | undefined, supplies: readonly Supply[], chosen?: string) {
   if (!plan || chosen === NO_FILAMENT) return undefined;
-  const rolls = activeRolls(supplies);
-  for (const id of [chosen, plan.inputs.materials[0]?.supplyId]) {
-    const roll = id && rolls.find(supply => supply.id === id);
-    if (roll) return roll;
-  }
+  // A roll chosen on the order still counts once archived: the pieces were printed with it.
+  const picked = chosen && supplies.find(supply => supply.id === chosen && supply.filamentType);
+  if (picked) return picked;
+  const saved = activeRolls(supplies).find(supply => supply.id === plan.inputs.materials[0]?.supplyId);
+  if (saved) return saved;
   return filamentFor(supplies, plan.inputs.filament?.type);
 }
 

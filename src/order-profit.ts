@@ -6,8 +6,11 @@ export function prepareOrderProfit(order: Order, data: Data) {
   const product = data.products.find(item => item.id === order.productId);
   const plan = order.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined);
   // A catalog lot of 70 sold as 28: every lot cost of the suggestion follows the quantity, not only weight and time.
-  const inputs = order.profitReview?.inputs ?? (plan && scaleQuoteInputs(plan.inputs, plan.units, order.units));
-  const scaled = !order.profitReview && plan !== undefined && plan.units !== order.units;
+  // A profit check done before the quantity changed is scaled the same way, so its weight and time match the new quantity.
+  const review = order.profitReview;
+  const base = review ? { units: review.units, inputs: review.inputs } : plan;
+  const inputs = base && scaleQuoteInputs(base.inputs, base.units, order.units);
+  const scaled = base !== undefined && base.units !== order.units;
   const totalGrams = inputs && inputs.materials.reduce((sum, material) => sum + material.grams + material.purge, 0);
   const totalMinutes = inputs?.minutes;
   const activePrinters = data.printers.filter(item => !item.archived);

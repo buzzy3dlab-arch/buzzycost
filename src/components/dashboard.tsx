@@ -137,7 +137,7 @@ export function Dashboard({ data, busy, save, links }: Props) {
             <Button size="small" aria-label={`Excluir venda de ${sale.name}`} disabled={busy} onClick={() => {
               const deducted = data.supplies.some(supply => supply.consumptions?.some(record => record.saleId === sale.id));
               if (sale.orderId && !window.confirm('Esta venda veio de uma encomenda entregue. Excluir mesmo assim? ' +
-                'Ela volta se a encomenda for editada.')) return;
+                'A encomenda continua entregue e o filamento continua descontado. A venda só volta se a encomenda sair de Entregue e for entregue de novo.')) return;
               void save({ ...data, sales: data.sales.filter(x => x.id !== sale.id) },
                 deducted ? 'Venda excluída. Os insumos voltaram ao estoque.' : 'Venda excluída.', undefined, { undoable: true });
             }}>Excluir</Button>
