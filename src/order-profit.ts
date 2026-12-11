@@ -1,22 +1,23 @@
-import { FILAMENT_PRICE_PER_KG, makePricingInput } from './catalog';
+import { FILAMENT_PRICE_PER_KG, makePricingInput, scaleQuoteInputs } from './catalog';
 import type { Data, Order, OrderProfitReview } from './data';
 import { calculateProductionCosts, DEFAULT_MINIMUM_MARGIN, evaluateRevenue, hasPrintedWeight } from './pricing';
 
 export function prepareOrderProfit(order: Order, data: Data) {
   const product = data.products.find(item => item.id === order.productId);
   const plan = order.productionPlan ?? (product?.inputs ? { units: product.units, inputs: product.inputs } : undefined);
-  const inputs = order.profitReview?.inputs ?? plan?.inputs;
-  const scale = !order.profitReview && plan ? order.units / plan.units : 1;
-  const totalGrams = inputs && inputs.materials.reduce((sum, material) => sum + material.grams + material.purge, 0) * scale;
-  const totalMinutes = inputs && Math.round(inputs.minutes * scale);
+  // A catalog lot of 70 sold as 28: every lot cost of the suggestion follows the quantity, not only weight and time.
+  const inputs = order.profitReview?.inputs ?? (plan && scaleQuoteInputs(plan.inputs, plan.units, order.units));
+  const scaled = !order.profitReview && plan !== undefined && plan.units !== order.units;
+  const totalGrams = inputs && inputs.materials.reduce((sum, material) => sum + material.grams + material.purge, 0);
+  const totalMinutes = inputs?.minutes;
   const activePrinters = data.printers.filter(item => !item.archived);
   const printer = activePrinters.find(item => item.id === data.settings.defaultPrinterId) ?? activePrinters[0];
 
   return {
-    inputs, scaled: scale !== 1,
+    inputs, scaled,
     grams: totalGrams && totalGrams <= 1e12 ? totalGrams : undefined,
     /** Weight of each color for this quantity, purge included, with its roll. */
-    materials: inputs?.materials.map(material => ({ grams: Number(((material.grams + material.purge) * scale).toFixed(4)), purge: 0,
+    materials: inputs?.materials.map(material => ({ grams: Number((material.grams + material.purge).toFixed(4)), purge: 0,
       ...(material.supplyId ? { supplyId: material.supplyId } : {}) })),
     minutes: totalMinutes && totalMinutes <= 60_000_000_059 ? totalMinutes : undefined,
     printerId: inputs?.printerId ?? printer?.id ?? '',

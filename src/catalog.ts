@@ -34,6 +34,27 @@ export function makePricingInput(inputs: QuoteInputs, units: number, printer: Pr
   };
 }
 
+/**
+ * The quote of a lot resized to another quantity of the same piece: weight, time, hand labor and other lot costs
+ * follow the number of pieces. Per-piece costs (packaging, finishing, piece supplies) already follow `units`;
+ * lot supplies (a bag per lot) are whole items, so a part of a lot still takes one.
+ */
+export function scaleQuoteInputs(inputs: QuoteInputs, fromUnits: number, toUnits: number): QuoteInputs {
+  if (fromUnits <= 0 || fromUnits === toUnits) return inputs;
+  const scale = toUnits / fromUnits;
+  const cents = (value: number) => Math.round(value * scale * 100) / 100;
+  return {
+    ...inputs,
+    minutes: Math.max(1, Math.round(inputs.minutes * scale)),
+    materials: inputs.materials.map(material => ({ ...material, grams: Number((material.grams * scale).toFixed(4)),
+      purge: Number((material.purge * scale).toFixed(4)) })),
+    labor: cents(inputs.labor), extras: cents(inputs.extras),
+    ...(inputs.laborMinutes ? { laborMinutes: Math.round(inputs.laborMinutes * scale) } : {}),
+    ...(inputs.supplies ? { supplies: inputs.supplies.map(use => use.basis === 'piece' ? use
+      : { ...use, quantity: Math.max(1, Math.ceil(use.quantity * scale - 1e-9)) }) } : {})
+  };
+}
+
 /** Hand labor priced by the hour, rounded to cents. */
 export function laborCost(minutes = 0, hourlyRate = 0) {
   return Math.round(minutes / 60 * hourlyRate * 100) / 100;

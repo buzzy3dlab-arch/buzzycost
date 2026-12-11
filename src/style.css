@@ -1075,3 +1075,13 @@ form.pricing-grid ~ .setup-guide { margin-top: 1rem; }
   .customer-list .table-cards td { grid-column: 1 / -1; }
   .customer-list .table-cards td .proposal-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; }
 }
+.sale-hint { margin: .2rem 0 .6rem; font-size: .85rem; }
+.order-row-unit { color: var(--muted); font-size: .8rem; }
+
+/* Calculadora: the quantity changed but weight and time are still those of the saved lot. */
+.lot-resize { display: grid; gap: .5rem; padding: .7rem .8rem; border: 1px solid var(--accent-line); border-radius: .6rem;
+  background: var(--accent-panel); margin: .2rem 0 .6rem; }
+.lot-resize p { margin: 0; font-size: .9rem; }
+.lot-resize strong { color: var(--accent-text); }
+.lot-resize .row { gap: .45rem; flex-wrap: wrap; }
+.lot-resize button { white-space: normal; text-align: left; }

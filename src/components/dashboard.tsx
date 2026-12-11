@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, Percent, Receipt, Wallet } from 'lucide-react';
 import type { Links } from './links';
-import type { Data, Product, Sale, Supply } from '../data';
+import type { Data, Product, Sale } from '../data';
+import { catalogSaleEstimate } from '../catalog-review';
 import { planFilamentGrams, readyStock, saleSupplyNeeds } from '../supplies';
 import { NeedsPreview, useMainRoll } from './ready-stock';
 import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, topSellers, type SalesPeriod, type SalesPreset } from '../finance';
@@ -198,7 +199,7 @@ function SaleForm({ data, busy, onSave }: {
     <h2 id="sale-heading">Registrar venda</h2>
     <Select label="Preencher pelo catálogo" name="product" value={selected} onChange={event => setSelected(event.target.value)}
       options={[{ id: '', name: 'Preenchimento manual' }, ...data.products]} />
-    <SaleFields key={selected} product={product} supplies={data.supplies} ready={product ? readyStock(data, product.id) : 0} />
+    <SaleFields key={selected} product={product} data={data} ready={product ? readyStock(data, product.id) : 0} />
     <Submit busy={busy}>Salvar venda</Submit>
   </form>;
 }
@@ -207,15 +208,19 @@ function SaleForm({ data, busy, onSave }: {
 const productPlan = (product?: Product) => product?.inputs ? { units: product.units, inputs: product.inputs } : undefined;
 const usesStock = (product: Product) => Boolean(product.inputs?.supplies?.length) || planFilamentGrams(productPlan(product), 1) > 0;
 
-function SaleFields({ product, supplies, ready }: { product?: Product; supplies: Supply[]; ready: number }) {
+function SaleFields({ product, data, ready }: { product?: Product; data: Data; ready: number }) {
+  const supplies = data.supplies;
   const [deduct, setDeduct] = useState(true);
   const { roll, select } = useMainRoll(product, supplies);
-  const [units, setUnits] = useState(String(product?.units ?? 1));
+  // A sale is counted in pieces, whatever lot the piece was quoted in (a lot of 70 sells 28).
+  const [units, setUnits] = useState('1');
   const [revenue, setRevenue] = useState<string>();
   const [cost, setCost] = useState<string>();
   const [fees, setFees] = useState<string>();
   const quantity = Number(units);
-  const changedQuantity = product !== undefined && quantity !== product.units;
+  const shownRevenue = revenue ?? csvMoney((product?.price ?? 0) * quantity);
+  // Until typed over, cost follows the quantity and fees follow the quantity and the revenue.
+  const estimate = product && quantity > 0 ? catalogSaleEstimate(product, quantity, Number(shownRevenue) || 0, data) : undefined;
   const [editedReady, setReadyUnits] = useState<string>();
   // Until edited, the sale takes as many ready pieces as it can.
   const readyUnits = editedReady ?? String(Math.max(0, Math.min(ready, quantity || 0)));
@@ -226,18 +231,16 @@ function SaleFields({ product, supplies, ready }: { product?: Product; supplies:
       <Field label="Produto" name="name" required maxLength={160} defaultValue={product?.name} />
       <Field label="Data" name="date" type="date" defaultValue={today()} required />
       <Numeric label="Unidades vendidas" name="units" value={units} min={1} max={1e6} step={1}
-        onChange={event => {
-          setUnits(event.target.value);
-          if (product) setFees(undefined);
-        }} />
+        onChange={event => setUnits(event.target.value)} />
       <Numeric label="Receita total (R$)" name="revenue" step={0.01}
-        value={revenue ?? csvMoney((product?.price ?? 0) * quantity)} onChange={event => setRevenue(event.target.value)} />
+        value={shownRevenue} onChange={event => setRevenue(event.target.value)} />
       <Numeric label="Custo total (R$)" name="cost" step={0.01}
-        value={cost ?? csvMoney(product ? product.cost / product.units * quantity : 0)} onChange={event => setCost(event.target.value)} />
+        value={cost ?? csvMoney(estimate?.cost ?? 0)} onChange={event => setCost(event.target.value)} />
       <Numeric label="Taxas totais (R$)" name="fees" step={0.01}
-        value={fees ?? (changedQuantity ? '' : csvMoney(product?.fees ?? 0))} onChange={event => setFees(event.target.value)} />
+        value={fees ?? csvMoney(estimate?.fees ?? 0)} onChange={event => setFees(event.target.value)} />
     </div>
-    {changedQuantity && <p aria-live="polite">Informe as taxas do pedido para a nova quantidade. Confira os totais antes de salvar.</p>}
+    {product && <p className="sale-hint">{money(product.price)} por peça · custo de {money(product.units > 0 ? product.cost / product.units : 0)} por peça
+      {product.units > 1 ? ` (lote de ${product.units} no Catálogo)` : ''}. Valores mudam com a quantidade até você digitar outro.</p>}
     {product && ready > 0 && <div className="sale-ready">
       <Numeric label={`Peças prontas usadas (${ready} em estoque)`} name="readyUnits" value={readyUnits} min={0}
         max={Math.min(ready, quantity || 1)} step={1} required={false} onChange={event => setReadyUnits(event.target.value)} />

@@ -28,16 +28,35 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   const [dueDate, setDueDate] = useState(() => proposalDates(data.settings, createdOn).dueDate);
   const [validUntil, setValidUntil] = useState(() => proposalDates(data.settings, createdOn).validUntil);
   const [error, setError] = useState('');
-  const { pricing, customer: seedCustomer, ...reference } = seed;
+  const { pricing: lotPricing, customer: seedCustomer, ...lot } = seed;
+  // A single piece can be quoted in any quantity: the catalog lot of 70 sells 28 at the same price per piece.
+  const [units, setUnits] = useState(String(seed.units));
+  const quantity = Number(units);
+  const validQuantity = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= 1e6;
+  const reference = seed.items || !validQuantity ? lot : { ...lot, units: quantity };
+  const pricing = seed.items || !validQuantity || quantity === seed.units ? lotPricing
+    : { ...lotPricing, cost: Math.round(lotPricing.cost / seed.units * quantity * 100) / 100,
+      // Fees copied from the saved lot are a lump sum for the whole lot: they follow the quantity too.
+      ...(lotPricing.feesFromSavedQuote ? { rate: { ...lotPricing.rate, fixed: Math.round(lotPricing.rate.fixed / seed.units * quantity * 100) / 100 } } : {}) };
   const suggestedTotal = proposalTotal(reference);
-  const [agreed, setAgreed] = useState(() => suggestedTotal.toFixed(2));
+  const [typed, setTyped] = useState<{ value: string; perPiece?: number } | null>(null);
+  const agreed = typed?.value ?? suggestedTotal.toFixed(2);
   const price = evaluateProposalPrice(agreed, pricing);
+
+  function changeUnits(value: string) {
+    const next = Number(value);
+    setUnits(value);
+    if (!typed || !(next >= 1)) return;
+    // A typed value keeps its price per piece while the quantity changes.
+    const perPiece = typed.perPiece ?? (Number(typed.value) || 0) / (quantity >= 1 ? quantity : seed.units);
+    setTyped({ value: (Math.round(perPiece * next * 100) / 100).toFixed(2), perPiece });
+  }
 
   async function saveProposal(values: FormData) {
     if (busy) return;
     const customer = text(values, 'customer');
     const name = text(values, 'name');
-    if (!customer || !name || !dueDate || !validUntil || validUntil < createdOn || validUntil > dueDate || !price) {
+    if (!customer || !name || !dueDate || !validUntil || validUntil < createdOn || validUntil > dueDate || !price || !validQuantity) {
       setError('Confira o cliente, a peça, os valores e as datas do orçamento.');
       return;
     }
@@ -54,7 +73,8 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
   }
 
   return <CatalogDialog title="Gerar orçamento" onClose={onClose}>
-    {seed.items ? <ProposalItemsList items={seed.items} /> : <p>{seed.units} un. · Valor de referência <strong>{money(suggestedTotal)}</strong></p>}
+    {seed.items ? <ProposalItemsList items={seed.items} /> : <p>{money(seed.unitPrice)} por peça{seed.units > 1 ? ` · cotado em lote de ${seed.units}` : ''}
+      {validQuantity && <> · {quantity} un. = <strong>{money(suggestedTotal)}</strong></>}</p>}
     {seed.items && <p>Soma das peças <strong>{money(suggestedTotal)}</strong>. Para dar desconto, mude o valor final.</p>}
     {!seed.productId && !seed.items && <p>Para usar a foto da peça no PDF, gere o orçamento a partir do Catálogo.</p>}
     <form className="proposal-form" onSubmit={submitData(saveProposal)}>
@@ -62,10 +82,13 @@ export function ProposalEditor({ seed, data, busy, save, onClose, reload, onSave
         defaultValue={seedCustomer} />
       <CustomerOptions id="proposal-customers" data={data} />
       <Field label={seed.items ? 'Título do orçamento' : 'Peça'} name="name" maxLength={160} defaultValue={seed.name} required />
+      {!seed.items && <Numeric label="Quantidade de peças" name="units" min={1} max={1e6} step={1} value={units}
+        onChange={event => changeUnits(event.target.value)} />}
       <Numeric label="Valor final do orçamento (R$)" name="total" max={1e12} step={0.01} value={agreed}
-        onChange={event => setAgreed(event.target.value)} />
+        onChange={event => setTyped({ value: event.target.value })} />
       {price && <div className="proposal-price-preview" aria-live="polite">
-        <p>{pricing.currentCosts ? 'Custo atualizado do lote' : 'Custo de produção do lote'} <strong>{money(pricing.cost)}</strong></p>
+        <p>{pricing.currentCosts ? 'Custo atualizado' : 'Custo de produção'}{!seed.items && validQuantity ? ` de ${quantity} ${quantity === 1 ? 'peça' : 'peças'}` : ' do lote'}
+          {' '}<strong>{money(pricing.cost)}</strong></p>
         <p>Lucro estimado <strong>{money(price.profit)}</strong>{price.revenue > 0 && <> · Margem {decimal(price.margin)}%</>}</p>
         {price.safety === 'loss' && <p className="order-profit-loss">Este valor gera prejuízo estimado.</p>}
         {price.safety === 'below-margin' &&

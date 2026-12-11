@@ -25,7 +25,7 @@ test('calcula lucro sobre o valor total combinado e cobra a tarifa fixa uma vez'
   assert.equal(calculateOrderProfit({ ...order, total: 0 }, review).profit.toFixed(2), '-32.10');
 });
 
-test('aproveita o plano original e ajusta apenas a sugestão de peso e tempo à quantidade', () => {
+test('aproveita o plano original e ajusta peso, tempo, mão de obra e outros custos do lote à quantidade', () => {
   const inputs = { ...review.inputs, materials: [{ grams: 120, purge: 8 }] };
   const planned = { ...order, productId: 'suporte', productionPlan: { units: 2, inputs } };
   const draft = prepareOrderProfit(planned, data);
@@ -33,7 +33,10 @@ test('aproveita o plano original e ajusta apenas a sugestão de peso e tempo à 
   assert.equal(draft.minutes, 180);
   assert.equal(draft.channelId, 'direct');
   assert.equal(draft.scaled, true);
-  assert.equal(draft.inputs?.labor, 4);
+  // Lot of 2 sold as 3: the lot's hand labor and other costs follow the pieces too.
+  assert.equal(draft.inputs?.labor, 6);
+  assert.equal(draft.inputs?.extras, 4.5);
+  assert.equal(draft.inputs?.packaging, 2, 'embalagem já é por peça');
   assert.equal(prepareOrderProfit(order, data).grams, undefined);
   assert.equal(prepareOrderProfit(order, data).minutes, undefined);
 });

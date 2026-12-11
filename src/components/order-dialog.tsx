@@ -18,6 +18,8 @@ type Row = {
   productionPlan?: OrderItem['productionPlan']; unitPrice?: number; profitReview?: OrderItem['profitReview'];
   /** An explicit allocation; otherwise the form suggests as many ready pieces as fit. */
   ready?: string;
+  /** Price per piece of a typed value, kept while the quantity changes. */
+  perPiece?: number;
 };
 
 const productRow = (product: Product): Row => ({
@@ -28,6 +30,18 @@ const itemRow = (item: OrderItem): Row => ({
   id: item.id, name: item.name, units: String(item.units), total: String(item.total), productId: item.productId,
   productionPlan: item.productionPlan, ready: item.readyUnits ? String(item.readyUnits) : undefined, profitReview: item.profitReview
 });
+
+/** A new quantity keeps the price per piece: 70 pieces for R$ 385 become 28 for R$ 154, whether the value was typed or not. */
+function withUnits(row: Row, units: string): Partial<Row> {
+  const before = Number(row.units);
+  const after = Number(units);
+  const total = Number(row.total);
+  if (row.total === null || !row.total.trim() || !Number.isFinite(total)) return { units };
+  // The price per piece is taken once, when the quantity first changes after the value was typed, so typing 1 then 12 does not drift.
+  const perPiece = row.perPiece ?? (before > 0 ? total / before : undefined);
+  if (perPiece === undefined) return { units };
+  return { units, perPiece, ...(after > 0 ? { total: (Math.round(perPiece * after * 100) / 100).toFixed(2) } : {}) };
+}
 
 function rowTotal(row: Row) {
   if (row.total !== null) return row.total;
@@ -157,10 +171,12 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
             onChange={event => update(row.id, { name: event.target.value })} />
           <div className="fields">
             <Field label={several ? `Quantidade da peça ${index + 1}` : 'Quantidade'} type="number" inputMode="numeric" min={1} max={1e6} step={1}
-              required value={row.units} onChange={event => update(row.id, { units: event.target.value })} />
+              required value={row.units} onChange={event => update(row.id, withUnits(row, event.target.value))} />
             <Field label={several ? `Valor da peça ${index + 1} (R$)` : 'Valor total combinado (R$)'} type="number" inputMode="decimal"
-              min={0} max={1e12} step={0.01} required value={rowTotal(row)} onChange={event => update(row.id, { total: event.target.value })} />
+              min={0} max={1e12} step={0.01} required value={rowTotal(row)} onChange={event => update(row.id, { total: event.target.value, perPiece: undefined })} />
           </div>
+          {Number(row.units) > 1 && Number(rowTotal(row)) > 0 && <small className="order-row-unit">
+            {money(Number(rowTotal(row)) / Number(row.units))} por peça · o valor acompanha a quantidade</small>}
           {row.productId && (freeFor(row) > 0 || readyQuantities[index] > 0) && <div className="order-ready">
             <Field label={`Peças prontas do estoque (${freeFor(row)} disponíveis)`} type="number" inputMode="numeric"
               min={0} max={freeFor(row)} step={1} value={row.ready === '' ? '' : readyQuantities[index]} required={false}

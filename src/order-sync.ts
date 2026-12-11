@@ -1,3 +1,4 @@
+import { scaleQuoteInputs } from './catalog';
 import { quoteRate } from './catalog-review';
 import type { Data, Order, Sale } from './data';
 import { addCustomerNames } from './customers';
@@ -42,14 +43,10 @@ function estimatePieces(order: Order, data: Data): Estimate {
   try {
     const rate = plan && quoteRate(plan.inputs, data);
     if (plan && printer && rate) {
-      const scale = order.units / plan.units;
       const result = calculateOrderProfit(order, {
         units: order.units, printer, energy: data.settings.energy,
         rate: { name: rate.name, fee: rate.fee, fixed: rate.fixed, confirmed: rate.confirmed },
-        inputs: {
-          ...plan.inputs, minutes: Math.max(1, Math.round(plan.inputs.minutes * scale)),
-          materials: plan.inputs.materials.map(material => ({ ...material, grams: material.grams * scale, purge: material.purge * scale }))
-        }
+        inputs: scaleQuoteInputs(plan.inputs, plan.units, order.units)
       }, data.settings.minimumMargin);
       return { cost: result.cost, fees: result.fees, estimated: true, rate };
     }

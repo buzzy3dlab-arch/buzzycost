@@ -33,6 +33,9 @@ const priceForCopy = new Intl.NumberFormat('pt-BR', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 }).format;
 
+/** Fields that describe the whole lot: typing one of them means it is for the current quantity. */
+const lotField = (name: string) => /^(grams|purge)-/.test(name) || ['hours', 'minutes', 'labor', 'laborMinutes', 'extras'].includes(name);
+
 export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProduct, active, showPrinters, showSupplies, newPrice, restoredDraft, onDraftChange, createProposal,
   createOrder, notice, footer, openProposal, basket, onBasket, nextPiece, createBasketOrder }: {
   createOrder: (product: Product, customer?: string) => void; notice?: ReactNode; footer?: ReactNode; openProposal: (id: string) => void;
@@ -131,7 +134,39 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
 
   function updateField(event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     const { name, value } = event.target;
+    if (lotField(name) && lotUnits !== null) setLotUnits(fields.units);
     setFields(current => ({ ...current, [name]: value }));
+  }
+
+  // Weight, time and lot costs of a saved piece describe its lot. Changing only the quantity keeps them for the old
+  // count: 70 pieces' filament spread over 28. The notice offers to resize them. A fresh quote is usually typed
+  // weight first and quantity after, so it is watched only once saved or opened from the Catálogo.
+  const [lotUnits, setLotUnits] = useState<string | null>(() => repriceProduct ? fields.units : null);
+  const typedUnits = Number(fields.units);
+  const weighedUnits = Number(lotUnits);
+  const resized = lotUnits !== null && Number.isSafeInteger(typedUnits) && typedUnits >= 1 && Number.isSafeInteger(weighedUnits) && weighedUnits >= 1 &&
+    typedUnits !== weighedUnits && Object.entries(fields).some(([name, value]) => /^grams-/.test(name) && Number(value) > 0);
+
+  function resizeLot() {
+    const ratio = typedUnits / weighedUnits;
+    resetActions();
+    setFields(current => {
+      const next = { ...current };
+      for (const [name, value] of Object.entries(current)) {
+        const amount = Number(value);
+        if (!value || !Number.isFinite(amount)) continue;
+        if (/^(grams|purge)-/.test(name)) next[name] = String(Math.round(amount * ratio * 10) / 10);
+        else if (name === 'labor' || name === 'extras') next[name] = (Math.round(amount * ratio * 100) / 100).toFixed(2);
+        else if (name === 'laborMinutes') next[name] = String(Math.round(amount * ratio));
+      }
+      const minutes = Math.max(1, Math.round(((Number(current.hours) || 0) * 60 + (Number(current.minutes) || 0)) * ratio));
+      if (Number(current.hours) || Number(current.minutes)) {
+        next.hours = String(Math.floor(minutes / 60));
+        next.minutes = String(minutes % 60);
+      }
+      return next;
+    });
+    setLotUnits(fields.units);
   }
 
   /** What the hidden options are adding to this quote, so a collapsed "Mais opções" still shows it. */
@@ -165,6 +200,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
 
   function changeColorField(name: string, value: string | undefined) {
     resetActions();
+    if (lotField(name) && lotUnits !== null) setLotUnits(fields.units);
     setFields(({ [name]: _old, ...current }) => value === undefined ? current : { ...current, [name]: value });
   }
 
@@ -332,6 +368,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     if (saved) {
       cleanDraft.current = JSON.stringify({ ...draft, productId: product.id });
       setTargetId(product.id);
+      setLotUnits(String(product.units));
       if (product.id === targetId && draftJSON === cleanDraft.current) onDraftChange(null);
     }
     setSaveState(current => {
@@ -386,6 +423,14 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
             </fieldset>
             <Numeric label="Quantidade de peças" {...bind('units')} min={1} max={1e6} step={1} />
           </div>
+          {resized && <div className="lot-resize" role="status">
+            <p><strong>O peso e o tempo ainda são de {weighedUnits} {weighedUnits === 1 ? 'peça' : 'peças'}.</strong> Com {typedUnits}, o
+              preço por peça {typedUnits < weighedUnits ? 'sobe' : 'cai'} porque o filamento e o tempo do lote inteiro são divididos por {typedUnits}.</p>
+            <div className="row">
+              <Button size="small" variant="primary" onClick={resizeLot}>Ajustar peso, tempo e custos do lote para {typedUnits}</Button>
+              <Button size="small" onClick={() => setLotUnits(fields.units)}>Os valores já são de {typedUnits}</Button>
+            </div>
+          </div>}
           <div className="fields quote-channels">
             <Select label="Onde vai vender?" value={activeChannel} required
               options={activeChannel ? channels : [{ id: '', name: 'Selecione um canal' }, ...channels]}

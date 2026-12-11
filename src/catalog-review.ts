@@ -1,7 +1,7 @@
 import { defaultDirect, makePricingInput, withTax } from './catalog';
 import type { Data, Product, QuoteInputs } from './data';
 import { defaultNuvemshop, nuvemshopRate } from './nuvemshop';
-import { calculateQuote, DEFAULT_MINIMUM_MARGIN, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
+import { calculateQuote, DEFAULT_MINIMUM_MARGIN, evaluateRevenue, evaluateSale, hasPrintedWeight, roundCommercialPrice } from './pricing';
 import type { ProposalPricing } from './proposals';
 import { withCurrentCosts } from './supplies';
 
@@ -26,6 +26,24 @@ function savedCatalogRate(product: Product, data: Data) {
   const matching = data.channels.filter(channel => channel.name === product.channel);
   if (matching.length === 1) return withTax(matching[0], data.settings.taxRate);
   if (matching.length === 0 && product.channel === defaultDirect.name) return withTax(defaultDirect, data.settings.taxRate);
+}
+
+/**
+ * Cost and fees of selling `units` pieces of a catalog lot for `revenue`: the cost is the lot's cost per piece,
+ * the fees come from the piece's channel on this revenue (a fixed fee once), else in proportion to the saved lot.
+ */
+export function catalogSaleEstimate(product: Product, units: number, revenue: number, data: Data) {
+  const cost = product.units > 0 ? Math.round(product.cost / product.units * units * 100) / 100 : 0;
+  let rate: ReturnType<typeof savedCatalogRate>;
+  try {
+    rate = savedCatalogRate(product, data);
+  } catch {
+    rate = undefined;
+  }
+  const lotRevenue = product.price * product.units;
+  const fees = rate ? evaluateRevenue(revenue, cost, rate, 0).fees
+    : lotRevenue > 0 ? Math.round(product.fees / lotRevenue * revenue * 100) / 100 : 0;
+  return { cost, fees };
 }
 
 export function catalogTaxPending(product: Product, data: Data) {
