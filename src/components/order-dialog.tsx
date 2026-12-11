@@ -80,6 +80,14 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
   const sum = rows.reduce((total, row) => total + (Number(rowTotal(row)) || 0), 0);
   const several = rows.length > 1;
 
+  // A piece added from the catalog takes the place of an empty line, so the form never asks to fill or remove it.
+  const blank = (row: Row) => !row.name.trim() && !row.productId && !row.total?.trim();
+  const addProduct = (id: string) => {
+    const chosen = data.products.find(item => item.id === id);
+    if (chosen) setRows(current => [...current.filter(row => !blank(row)), productRow(chosen)]);
+  };
+  const catalogOptions = [{ id: '', name: 'Escolha uma peça…' }, ...products.map(item => ({ id: item.id, name: `${item.name} · ${money(item.price)}` }))];
+  const startsEmpty = !order && rows.length === 1 && blank(rows[0]) && products.length > 0;
   const update = (id: string, change: Partial<Row>) => setRows(current => current.map(row => row.id === id ? { ...row, ...change } : row));
 
   async function saveOrder(form: FormData) {
@@ -164,6 +172,10 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
             <FileText aria-hidden="true" /> Usar este orçamento</Button>
         </li>)}</ul>
       </div>}
+      {startsEmpty && <div className="order-catalog-first">
+        <Select label="Peça do catálogo" value="" onChange={event => addProduct(event.target.value)} options={catalogOptions} />
+        <small>Ou digite abaixo uma peça avulsa.</small>
+      </div>}
       <div className="order-rows">
         {rows.map((row, index) => <fieldset key={row.id} className="order-row">
           {several && <legend>Peça {index + 1}</legend>}
@@ -190,10 +202,8 @@ export function OrderDialog({ order, product, items, customer, notes, data, busy
       <div className="row order-add">
         <Button size="small" onClick={() => setRows(current => [...current, { id: crypto.randomUUID(), name: '', units: '1', total: null }])}>
           <Plus aria-hidden="true" /> Adicionar peça</Button>
-        {products.length > 0 && <Select label="Adicionar do catálogo" value="" onChange={event => {
-          const chosen = data.products.find(item => item.id === event.target.value);
-          if (chosen) setRows(current => [...current, productRow(chosen)]);
-        }} options={[{ id: '', name: 'Escolha uma peça…' }, ...products.map(item => ({ id: item.id, name: `${item.name} · ${money(item.price)}` }))]} />}
+        {products.length > 0 && !startsEmpty && <Select label="Adicionar do catálogo" value="" onChange={event => addProduct(event.target.value)}
+          options={catalogOptions} />}
       </div>
       {several && <p className="order-sum">Total da encomenda <strong>{money(sum)}</strong></p>}
       <Field label="Prazo de entrega (opcional)" name="dueDate" type="date" defaultValue={defaultDue} max="9999-12-31" />

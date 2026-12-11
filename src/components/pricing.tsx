@@ -421,7 +421,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
                 <Numeric label="Minutos" {...bind('minutes')} max={59} step={1} required={false} />
               </div>
             </fieldset>
-            <Numeric label="Quantidade de peças" {...bind('units')} min={1} max={1e6} step={1} />
+            <Numeric label="Peças no lote" {...bind('units')} min={1} max={1e6} step={1} />
           </div>
           {resized && <div className="lot-resize" role="status">
             <p><strong>O peso e o tempo ainda são de {weighedUnits} {weighedUnits === 1 ? 'peça' : 'peças'}.</strong> Com {typedUnits}, o

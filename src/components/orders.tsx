@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronRight, ClipboardList, MessageCircle, Play, Plus } from 'lucide-react';
+import { CalendarDays, Check, ChevronRight, ClipboardList, MessageCircle, PackageCheck, Play, Plus, Wallet } from 'lucide-react';
 import { orderSupplyShortage, supplyShortages } from '../attention';
 import type { Focus, Links } from './links';
 import { findCustomer, whatsappLink } from '../customers';
@@ -27,12 +27,15 @@ import { Select } from './ui/form';
 
 const stageOptions = orderStages.map(id => ({ id, name: orderStageNames[id] }));
 const cardsPerStage = 12;
+/** The board is the daily tool; the queue and the week stay one tap away instead of pushing it down the page. */
+type OrdersView = 'board' | 'queue' | 'week';
 
 export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, focus, links }: {
   data: Data; busy: boolean; save: Save; readPhotos: ReadCatalogPhotos; onNew: () => void; onEdit: (order: Order) => void;
   onProfit: (id: string, piece?: number) => void; focus: Focus; links: Links;
 }) {
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [view, setView] = useState<OrdersView>('board');
   const board = useRef<HTMLDivElement>(null);
   const [mobileStage, setMobileStage] = useState<OrderStage>(() =>
     orderStages.find(stage => stage !== 'delivered' && data.orders.some(order => order.status === stage)) ?? 'file');
@@ -72,6 +75,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     if (!order) return;
     const position = groups[order.status].findIndex(item => item.id === order.id);
     setMobileStage(order.status);
+    setView('board');
     setVisible(current => ({ ...current, [order.status]: Math.max(current[order.status] ?? cardsPerStage, position + 1) }));
     setHighlight(order.id);
     if (focus.details !== false) setDetails(order.id);
@@ -137,6 +141,8 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     void save({ ...data, orders: data.orders.map(item => item.id === order.id ? next : item) }, 'Checklist atualizado.');
   }
 
+  const hasAgenda = agenda.days.some(entry => entry.orders.length > 0) || agenda.late.length > 0;
+  const hasPlanning = queue.entries.size > 0 || hasAgenda;
   const nextPrints = groups.queued.filter(order => !shortages.has(order.id)).concat(groups.queued.filter(order => shortages.has(order.id)))
     .slice(0, 5);
 
@@ -144,7 +150,22 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     <PageTitle title="Encomendas">
       <Button variant="primary" onClick={onNew} disabled={busy}><Plus aria-hidden="true" /> Nova encomenda</Button>
     </PageTitle>
-    {queue.entries.size > 0 && <section className="panel print-queue" aria-label="Fila de impressão">
+    {hasPlanning && <div className="orders-views" role="group" aria-label="O que mostrar">
+      <Button variant={view === 'board' ? 'primary' : 'secondary'} aria-pressed={view === 'board'} onClick={() => setView('board')}>
+        <ClipboardList aria-hidden="true" /> Quadro</Button>
+      {queue.entries.size > 0 && <Button variant={view === 'queue' ? 'primary' : 'secondary'} aria-pressed={view === 'queue'}
+        onClick={() => setView('queue')}><Play aria-hidden="true" /> Fila{queue.late > 0 && <span className="orders-view-alert">{queue.late}</span>}</Button>}
+      {hasAgenda && <Button variant={view === 'week' ? 'primary' : 'secondary'} aria-pressed={view === 'week'}
+        onClick={() => setView('week')}><CalendarDays aria-hidden="true" /> Semana{agenda.late.length > 0 &&
+          <span className="orders-view-alert">{agenda.late.length}</span>}</Button>}
+    </div>}
+    {hasPlanning && view === 'board' && <p className="orders-summary">{queue.totalMinutes > 0 && <>
+      <strong>{formatMinutes(queue.totalMinutes)}</strong> de impressão na fila{queue.finishOn && <> · termina em {displayDate(queue.finishOn).slice(0, 5)}</>}</>}
+      {queue.totalMinutes > 0 && (agenda.late.length > 0 || queue.late > 0) && ' · '}
+      {agenda.late.length > 0 && <span className="orders-summary-alert">{agenda.late.length === 1 ? '1 atrasada' : `${agenda.late.length} atrasadas`}</span>}
+      {agenda.late.length > 0 && queue.late > 0 && ' · '}
+      {queue.late > 0 && <span className="orders-summary-alert">{queue.late} com risco de atraso</span>}</p>}
+    {view === 'queue' && queue.entries.size > 0 && <section className="panel print-queue" aria-label="Fila de impressão">
       <h2>Fila de impressão</h2>
       <p>
         {queue.totalMinutes > 0
@@ -188,7 +209,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
           {groups.file.some(readyToPrint) ? ' (algumas já fatiadas: mova para A produzir)' : ''}.</p>}
       </div>}
     </section>}
-    {agenda.days.some(entry => entry.orders.length) || agenda.late.length ? <section className="panel week-agenda" aria-labelledby="week-title">
+    {view === 'week' && hasAgenda ? <section className="panel week-agenda" aria-labelledby="week-title">
       <h2 id="week-title"><CalendarDays aria-hidden="true" /> Entregas da semana</h2>
       <div className="week-days">
         {agenda.late.length > 0 && <div className="week-day" data-late="true">
@@ -205,7 +226,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
       </div>
       {agenda.later > 0 && <p>{agenda.later === 1 ? '1 entrega depois' : `${agenda.later} entregas depois`} desta semana.</p>}
     </section> : null}
-    {data.orders.length === 0 ? <section className="panel orders-empty">
+    {view !== 'board' ? null : data.orders.length === 0 ? <section className="panel orders-empty">
       <ClipboardList aria-hidden="true" />
       <p>Crie uma encomenda aqui ou a partir de uma peça do Catálogo.</p>
     </section> : <>
@@ -273,9 +294,17 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
               </p>}
               {readyToPrint(order) && <Button size="small" variant="primary" className="order-card-action" disabled={busy}
                 onClick={() => changeStatus(order.id, 'queued')}>Arquivo pronto · mover para A produzir</Button>}
+              {order.status === 'queued' && <Button size="small" variant="primary" className="order-card-action" disabled={busy}
+                onClick={() => changeStatus(order.id, 'printing')}><Play aria-hidden="true" /> Iniciar impressão</Button>}
+              {order.status === 'printing' && <Button size="small" variant="primary" className="order-card-action" disabled={busy}
+                onClick={() => changeStatus(order.id, 'ready')}><PackageCheck aria-hidden="true" /> Impressão pronta</Button>}
               {order.status === 'ready' && <a className="button small primary order-notify order-card-action" target="_blank" rel="noopener noreferrer"
                 href={whatsappLink(orderMessages(order, data.settings)[0].text, phone)}>
                 <MessageCircle aria-hidden="true" /> Avisar cliente que está pronto</a>}
+              {order.status === 'ready' && <Button size="small" className="order-card-action" disabled={busy}
+                onClick={() => changeStatus(order.id, 'delivered')}><Check aria-hidden="true" /> Marcar como entregue</Button>}
+              {order.status === 'delivered' && payment.balance > 0 && <Button size="small" variant="primary" className="order-card-action"
+                disabled={busy} onClick={() => setPaying(order.id)}><Wallet aria-hidden="true" /> Receber {money(payment.balance)}</Button>}
             </article>;
           })}
           {orders.length < groups[id].length && <Button size="small" onClick={() => {

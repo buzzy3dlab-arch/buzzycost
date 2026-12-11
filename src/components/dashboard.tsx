@@ -119,7 +119,7 @@ export function Dashboard({ data, busy, save, links }: Props) {
     <div className="metrics">{cards.map(({ Icon, label, value, note }) => <article className="panel metric" key={label}>
       <span className="metric-icon"><Icon aria-hidden="true" /></span><p>{label}</p><strong>{money(value)}</strong><small>{note}</small>
     </article>)}</div>
-    <section className="panel" ref={salesPanel}><h2>Vendas registradas</h2>
+    <section className="panel sales-list" ref={salesPanel}><h2>Vendas registradas</h2>
     {(pendingSales.length > 0 || onlyPending) && <label className="check">
       <input type="checkbox" checked={onlyPending} onChange={event => setOnlyPending(event.target.checked)} />
       Só vendas com custo a conferir ({pendingSales.length})

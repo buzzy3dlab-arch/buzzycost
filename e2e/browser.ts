@@ -20,6 +20,8 @@ const site = join(root, 'out');
 const auditScript = join(root, 'e2e', 'layout-audit.js');
 
 const pages = ['Início', 'Calculadora', 'Vendas', 'Encomendas', 'Catálogo', 'Orçamentos', 'Clientes', 'Insumos', 'Impressoras', 'Canais', 'Configurações'];
+/** Views inside a page that replace its content: each one is checked too. */
+const pageViews: Record<string, string[]> = { Encomendas: ['Fila', 'Semana'] };
 const sizes = [
   { width: 360, height: 780, mobile: true }, { width: 390, height: 844, mobile: true }, { width: 768, height: 1024, mobile: true },
   { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 768 }, { width: 1500, height: 900 }, { width: 1920, height: 1080 }
@@ -227,6 +229,22 @@ async function checkOrderFlow(page: Page, width: number, mobile: boolean) {
   if (await cards.count() !== 1) report(where, ['Desfazer não trouxe a encomenda de volta']);
 }
 
+/** The next step sits on the card: a finished print goes to Pronta in one tap, without opening the order. */
+async function checkNextStep(page: Page, width: number, mobile: boolean) {
+  const where = `${width} próximo passo`;
+  await go(page, 'Encomendas');
+  if (mobile) await page.getByLabel('Etapa do quadro').selectOption('printing');
+  const card = page.locator('.orders-printing .order-card').first();
+  const name = await card.getAttribute('aria-label');
+  await card.getByRole('button', { name: 'Impressão pronta' }).click();
+  await page.waitForTimeout(400);
+  if (mobile) await page.getByLabel('Etapa do quadro').selectOption('ready');
+  const ready = page.locator('.orders-ready .order-card').filter({ has: page.locator(`[aria-label="Ver detalhes de ${name}"]`) });
+  if (!await ready.count()) return report(where, [`${name} não foi para Pronta`]);
+  if (!await ready.getByRole('button', { name: 'Marcar como entregue' }).count()) report(where, ['o cartão pronto não oferece Marcar como entregue']);
+  report(where, await audit(page));
+}
+
 async function main() {
   try { await stat(join(site, 'index.html')); } catch { throw new Error('Rode npm run build antes: a pasta out/ não existe.'); }
   const { server, url } = await serve();
@@ -240,6 +258,14 @@ async function main() {
           await go(page, name);
           report(`${size.width} ${name}`, await audit(page));
           await screenshot(page, `${size.width}-${name}`);
+          for (const view of pageViews[name] ?? []) {
+            const tab = page.locator('.orders-views button').filter({ hasText: new RegExp(`^\\s*${view}`) });
+            if (!await tab.count()) { report(`${size.width} ${name}`, [`sem a aba ${view}`]); continue; }
+            await tab.click();
+            await page.waitForTimeout(200);
+            report(`${size.width} ${name} › ${view}`, await audit(page));
+            await screenshot(page, `${size.width}-${name}-${view}`);
+          }
         }
         if (dialogWidths.has(size.width)) {
           for (const name of pages) await checkDialogs(page, size.width, Boolean(size.mobile), name);
@@ -249,6 +275,8 @@ async function main() {
             .catch((error: Error) => report(`${size.width} encomenda do orçamento`, [error.message.split('\n')[0]]));
           await checkBuyFlow(page, size.width)
             .catch((error: Error) => report(`${size.width} comprar filamento`, [error.message.split('\n')[0]]));
+          await checkNextStep(page, size.width, Boolean(size.mobile))
+            .catch((error: Error) => report(`${size.width} próximo passo`, [error.message.split('\n')[0]]));
         }
       } catch (error) {
         // A crash in a screen takes the whole app down: say so instead of failing on the next click.

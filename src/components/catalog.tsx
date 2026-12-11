@@ -191,13 +191,15 @@ export function Catalog({ data, busy, save, newPrice, openPhoto, recalculate, cr
               </Button>
               <div className="catalog-identity">
                 <strong>{product.name}</strong>
-                <small>{product.channel} · {product.units} un.</small>
+                <small>{product.channel}{product.units > 1 ? ` · lote de ${product.units} peças` : ''}</small>
                 {(ready.get(product.id) ?? 0) > 0 && <small className="catalog-ready">{ready.get(product.id)} prontas</small>}
               </div>
             </div>,
             <div className="catalog-price">
               <div><strong>{money(product.price)}</strong><small>{review ? 'Venda salva por peça' : 'Venda por peça'}</small></div>
               <small className="catalog-cost">Custo salvo por peça <span>{money(product.cost / product.units)}</span></small>
+              {product.price > 0 && <small className="catalog-cost">Lucro por peça <span>{money(unitProfit(product))}</span>
+                {' '}({decimal(unitProfit(product) / product.price * 100)}%)</small>}
               {review?.kind === 'ready' && <>
                 <div><strong>{money(review.result.unitSale)}</strong><small>ideal hoje</small></div>
                 {!review.savedSale.meetsMargin && <small className="catalog-review-warning">Abaixo da margem</small>}
@@ -351,3 +353,6 @@ function ProductDetails({ product, review, supplies }: { product: Product; revie
     </div>
   </details>;
 }
+
+/** What is left of each piece sold at the saved price, after its share of the lot's cost and fees. */
+const unitProfit = (product: Product) => product.price - (product.cost + product.fees) / product.units;
