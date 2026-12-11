@@ -34,8 +34,9 @@ const periodOptions: { id: PeriodChoice; name: string }[] = [
 ];
 
 export function Dashboard({ data, busy, save, links }: Props) {
-  const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('all');
-  const [period, setPeriod] = useState<SalesPeriod>({ from: '', until: '' });
+  // Opens on this month so the list stays short; the chart keeps the last 12 months whatever the period.
+  const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('current-month');
+  const [period, setPeriod] = useState<SalesPeriod>(() => salesPeriod('current-month', today()));
   const [periodError, setPeriodError] = useState('');
   const [showSale, setShowSale] = useState(false);
   const [onlyPending, setOnlyPending] = useState(false);
@@ -46,7 +47,7 @@ export function Dashboard({ data, busy, save, links }: Props) {
     .filter(sale => (!from || sale.date >= from) && (!until || sale.date <= until))
     .sort((a, b) => b.date.localeCompare(a.date)), [data.sales, from, until]);
   const totals = useMemo(() => summarizeSales(sales), [sales]);
-  const series = useMemo(() => monthlySales(sales), [sales]);
+  const series = useMemo(() => monthlySales(data.sales), [data.sales]);
   const best = useMemo(() => topSellers(sales), [sales]);
   const hourly = useMemo(() => hourlyRanking(data.products), [data.products]);
   const pipeline = openOrders(data.orders);
@@ -125,7 +126,9 @@ export function Dashboard({ data, busy, save, links }: Props) {
       Só vendas com custo a conferir ({pendingSales.length})
     </label>}
     <Table cardsOnMobile labeled columns={['Data', 'Produto', 'Un.', 'Receita', 'Lucro', 'Ações']}
-      empty={onlyPending ? 'Nenhuma venda com custo a conferir no período.' : 'Nenhuma venda registrada no período.'}
+      empty={onlyPending ? 'Nenhuma venda com custo a conferir no período.' : data.sales.length && periodChoice !== 'all'
+        ? 'Nenhuma venda neste período. Escolha Todas as vendas em Período das vendas para ver as anteriores.'
+        : 'Nenhuma venda registrada no período.'}
       items={listed} filter={from + '/' + until + String(onlyPending)}
       cells={sale => [displayDate(sale.date), <div className="proposal-identity">{sale.name}
           {(sale.orderId || costPending(sale)) && <div className="row">
@@ -149,7 +152,8 @@ export function Dashboard({ data, busy, save, links }: Props) {
     }} />}
     <div className="dashboard-grid dashboard-overview">
       <section className="panel"><h2>Evolução financeira</h2>
-        {sales.length ? <SalesChart series={series} /> : <p className="empty">Nenhuma venda no período selecionado.</p>}
+        <p className="dashboard-period-note">Últimos 12 meses, qualquer que seja o período escolhido.</p>
+        {series.length ? <SalesChart series={series} /> : <p className="empty">Nenhuma venda registrada ainda.</p>}
       </section>
       <section className="panel"><h2>Encomendas em aberto</h2>
         <p><strong>{money(pipeline.total)}</strong> em {pipeline.count} {pipeline.count === 1 ? 'encomenda' : 'encomendas'}

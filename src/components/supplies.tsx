@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Archive, Copy, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { Archive, Copy, Pencil, Plus, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import type { Data, Supply, SupplyPurchase } from '../data';
 import { displayDate, money, number, searchKey, text, today } from '../format';
 import { canDeletePurchase, deletePurchase, filamentGroups, filamentSummary, fixPurchase, isFilament, latestSupplyPurchase, maxSupplyQuantity, maxSupplyStock,
@@ -35,6 +35,7 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   const [editor, setEditor] = useState<Editor | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
   const [typeFilter, setTypeFilter] = useState<FilamentType | 'all'>('all');
+  const [query, setQuery] = useState('');
   const [listCopied, setListCopied] = useState('');
   const shopping = supplyShoppingList(data.supplies).filter(({ supply }) => isFilament(supply) === (tab === 'filament'));
   const day = today();
@@ -42,7 +43,14 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   const soon = supplyRunningOut(data.supplies, day, reserved).filter(({ supply }) => isFilament(supply) === (tab === 'filament'));
   const forecast = (item: Supply) => ({ reserved: reserved.get(item.id) ?? 0, forecast: supplyForecast(item, day, reserved.get(item.id) ?? 0) });
   const summary = filamentSummary(data.supplies);
-  const list = tab === 'filament' ? filaments : others;
+  // Every word must match the name or the type, so "preto petg" finds PETG Preto and "velvet" finds every Velvet color.
+  const words = searchKey(query).split(/\s+/).filter(Boolean);
+  const matches = (item: Supply) => {
+    const key = searchKey(`${item.name} ${item.filamentType ? filamentNames[item.filamentType] : ''}`);
+    return words.every(word => key.includes(word));
+  };
+  const all = tab === 'filament' ? filaments : others;
+  const list = words.length ? all.filter(matches) : all;
   const active = list.filter(item => !item.archived);
   const archived = list.filter(item => item.archived);
   const pending = active.filter(item => !item.stockCounts?.length);
@@ -149,7 +157,7 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
     <div className="supply-tabs" role="tablist" aria-label="Tipo de insumo">
       {([['filament', 'Filamentos', filaments], ['other', 'Outros insumos', others]] as const).map(([id, label, items]) =>
         <button key={id} type="button" role="tab" id={`supply-tab-${id}`} aria-controls="supply-tab-panel" aria-selected={tab === id}
-          onClick={() => { setTab(id); setOnlyPending(false); }}>
+          onClick={() => { setTab(id); setOnlyPending(false); setQuery(''); }}>
           {label} <span className="supply-tab-count">{items.filter(item => !item.archived).length}</span>
           {lowCount(items) > 0 && <span className="supply-tab-low" title={`${lowCount(items)} acabando`}>
             <span className="sr-only">, {lowCount(items)} acabando</span></span>}
@@ -187,7 +195,7 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
           <div><strong>{summary.lines}</strong><small>{summary.lines === 1 ? 'filamento' : 'filamentos'}</small></div>
           <div><strong>{money(summary.value)}</strong><small>pago pelo que sobrou</small></div>
         </div>}
-        {!active.length && <div className="supply-empty">
+        {!active.length && !words.length && <div className="supply-empty">
           <p>Cadastre cada cor de filamento. Para um rolo aberto, pese na balança: o sistema desconta o carretel vazio e guarda o que sobrou.</p>
           <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new', filament: true })}>
             <Plus aria-hidden="true" /> Cadastrar filamento</Button>
@@ -197,11 +205,19 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
           <input type="checkbox" checked={onlyPending} onChange={event => setOnlyPending(event.target.checked)} />
           Mostrar só os sem contagem física ({pending.length})
         </label>}
-        {!active.length && <div className="supply-empty">
+        {!active.length && !words.length && <div className="supply-empty">
           <p>Argolas, ímãs, embalagens, tinta: cadastre a compra e informe na Calculadora quanto usa por peça ou por lote.</p>
           <Button variant="primary" disabled={busy} onClick={() => setEditor({ mode: 'new' })}><Plus aria-hidden="true" /> Cadastrar insumo</Button>
         </div>}
       </>}
+      {all.length >= 6 && <div className="catalog-search supply-search">
+        <Search aria-hidden="true" />
+        <input type="search" aria-label={tab === 'filament' ? 'Buscar cor' : 'Buscar insumo'} value={query}
+          placeholder={tab === 'filament' ? 'Buscar cor… (ex.: preto, velvet, petg)' : 'Buscar insumo…'}
+          onChange={event => setQuery(event.target.value)} />
+      </div>}
+      {words.length > 0 && !list.length && <p className="empty">Nenhum {tab === 'filament' ? 'filamento' : 'insumo'} com “{query.trim()}”.
+        {' '}<button type="button" className="link-button" onClick={() => setQuery('')}>Limpar busca</button></p>}
       {tab === 'filament' && groups.length > 1 && <div className="type-filter" role="group" aria-label="Mostrar filamentos do tipo">
         {([['all', 'Todos'], ...groups.map(group => [group.type, filamentNames[group.type]])] as [FilamentType | 'all', string][])
           .map(([id, label]) => <button key={id} type="button" aria-pressed={shownType === id} onClick={() => setTypeFilter(id)}>{label}</button>)}
