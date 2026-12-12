@@ -4,7 +4,9 @@ import { Plus, X } from 'lucide-react';
 import { filamentNames, filamentPresetPrices, filamentTypes, MAX_FILAMENT_PRICE_PER_KG, quoteFilament, type FilamentType } from '../catalog';
 import type { QuoteInputs, Supply } from '../data';
 import { money } from '../format';
-import { rollQuotePrice } from '../supplies';
+import { rollQuotePrice, supplyStock } from '../supplies';
+
+const grams = new Intl.NumberFormat('pt-BR').format;
 import { Button } from './ui/button';
 import { Numeric, Select } from './ui/form';
 
@@ -16,7 +18,10 @@ export const rollPrice = rollQuotePrice;
 
 /** Rolls that can be chosen: the active ones and any already saved in `keep`. */
 export function colorRolls(supplies: readonly Supply[], keep: readonly { supplyId?: string }[] = []) {
-  return supplies.filter(supply => supply.filamentType && (!supply.archived || keep.some(item => item.supplyId === supply.id)));
+  // Same order as the Insumos screen: PLA, PETG, other, each by name, so a color is easy to find among many.
+  const typeOrder = (supply: Supply) => filamentTypes.indexOf(supply.filamentType as FilamentType);
+  return supplies.filter(supply => supply.filamentType && (!supply.archived || keep.some(item => item.supplyId === supply.id)))
+    .sort((a, b) => typeOrder(a) - typeOrder(b) || a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true }));
 }
 
 /** Initial field values for saved materials, with `rows` as their row ids. */
@@ -56,13 +61,14 @@ export function FilamentColors({ rows, fields, rolls, type, onType, onField, onR
   firstLabel?: string; hint?: boolean;
 }) {
   const several = rows.length > 1;
-  const label = (roll: Supply) => `${roll.name}${roll.archived ? ' (arquivado)' : ''} · ${money(rollPrice(roll))}/kg`;
+  const label = (roll: Supply) => `${roll.name}${roll.archived ? ' (arquivado)' : ''} · ${grams(Math.max(0, Math.round(supplyStock(roll).quantity)))} g` +
+    ` · ${money(rollPrice(roll))}/kg`;
   const main = rollOf(rolls, fields, rows[0]);
   const mainOptions = [...rolls.map(roll => ({ id: roll.id, name: label(roll) })),
     ...filamentTypes.map(id => ({ id: `type:${id}`, name: id === 'other' ? filamentNames[id]
       : `${filamentNames[id]}${rolls.length ? ' genérico' : ''} · R$ ${filamentPresetPrices[id]}/kg` }))];
   const colorOptions = [{ id: '', name: 'Mesmo filamento da cor 1' }, ...rolls.map(roll => ({ id: roll.id, name: label(roll) }))];
-  const grams = (row: string) => ({ name: `grams-${row}`, value: fields[`grams-${row}`] ?? '',
+  const weight = (row: string) => ({ name: `grams-${row}`, value: fields[`grams-${row}`] ?? '',
     onChange: (event: { target: { value: string } }) => onField(`grams-${row}`, event.target.value) });
 
   function choose(row: string, value: string) {
@@ -74,7 +80,7 @@ export function FilamentColors({ rows, fields, rolls, type, onType, onField, onR
 
   return <>
     <div className="fields quote-material">
-      <Numeric label={several ? 'Peso da cor 1 (g)' : firstLabel} {...grams(rows[0])} />
+      <Numeric label={several ? 'Peso da cor 1 (g)' : firstLabel} {...weight(rows[0])} />
       <Select label={several ? 'Filamento da cor 1' : 'Filamento'} value={main?.id ?? `type:${type}`} options={mainOptions}
         onChange={event => choose(rows[0], event.target.value)} />
     </div>
@@ -82,7 +88,7 @@ export function FilamentColors({ rows, fields, rolls, type, onType, onField, onR
       onChange={event => onField('filamentPrice', event.target.value)} min={0.01} max={MAX_FILAMENT_PRICE_PER_KG} step={0.01} />}
     {rows.slice(1).map((row, i) => <div className="quote-color" key={row}>
       <div className="fields quote-material">
-        <Numeric label={`Peso da cor ${i + 2} (g)`} {...grams(row)} required={false} />
+        <Numeric label={`Peso da cor ${i + 2} (g)`} {...weight(row)} required={false} />
         <Select label={`Filamento da cor ${i + 2}`} value={rollOf(rolls, fields, row)?.id ?? ''} options={colorOptions}
           onChange={event => choose(row, event.target.value)} />
       </div>

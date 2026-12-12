@@ -14,6 +14,10 @@ Enquanto a conta não está configurada, a Calculadora mostra **Primeiros passos
 
 A tela **Insumos** tem duas abas: **Filamentos**, contados em gramas, e **Outros insumos** (argolas, ímãs, embalagens), contados por unidade. Cada item aparece num cartão com o saldo, o custo e um aviso de **Acabando** quando fica abaixo do mínimo. A lista de compras de cada aba aparece logo abaixo dela. Itens arquivados ficam recolhidos no fim da aba.
 
+Valores, pesos e quantidades podem ser digitados com vírgula, como no Brasil: 99,90 vira 99.90 no campo (antes o navegador apagava a vírgula e o valor virava 9990). Colar "R$ 1.234,56" também funciona. Na Calculadora e na conferência de lucro, a lista de filamentos segue a mesma ordem da tela Insumos (PLA, PETG, outro, cada tipo em ordem alfabética) e mostra quanto tem de cada cor.
+
+Para tirar um filamento, abra o lápis (**Editar**): **Arquivar filamento** guarda o histórico e some das listas (comprar de novo reativa); **Excluir filamento** apaga tudo, com **Desfazer** por alguns segundos. Antes de excluir, o app avisa quantas peças do Catálogo e encomendas em aberto usam aquela cor e quanto ainda há em estoque, e sugere arquivar.
+
 Em **Outros insumos → Novo insumo**, informe o nome do item, a quantidade comprada e o valor total pago. O custo unitário é o valor pago dividido pela quantidade. Use **Comprar** quando comprar o mesmo item novamente. O cadastro conserva o histórico e usa a compra mais recente como referência para novos usos.
 
 Use o lápis no cartão do insumo para mudar o nome, o estoque mínimo e corrigir a quantidade, o valor e a data da **Última compra**. Na mesma tela, **Arquivar insumo** tira o item da Calculadora e da lista de compras sem perder o histórico, e **Excluir insumo** apaga o item com todo o histórico, avisando antes se alguma cotação ou encomenda em aberto o usa. Em **Histórico → Corrigir** (na linha da compra), é possível excluir uma compra lançada por engano enquanto nenhuma contagem de estoque a incluir.

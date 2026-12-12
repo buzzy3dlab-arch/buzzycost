@@ -12,6 +12,7 @@ import type { ProposalSeed } from '../proposals';
 import { readQuoteDraft, writeQuoteDraft, type QuoteDraft } from '../quote-draft';
 import { emptyBasket, readBasket, writeBasket, type Basket } from '../basket';
 import { useWorkspace } from '../use-workspace';
+import { acceptDecimalComma } from '../decimal-input';
 import { useAttention } from '../use-attention';
 import { AttentionStrip } from './attention-strip';
 import { Home } from './home';
@@ -101,6 +102,9 @@ function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 export function Workspace() {
+  // Money and weights typed with a comma (99,90) must not lose it.
+  useEffect(() => acceptDecimalComma(), []);
+
   const model = useWorkspace();
   const installApp = useInstallApp();
   const [showPassword, setShowPassword] = useState(false);

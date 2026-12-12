@@ -70,17 +70,25 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
   }, message, undefined, options);
 
   async function archive(item: Supply) {
-    if (await change({ ...item, archived: !item.archived }, item.archived ? 'Insumo reativado.' : 'Insumo arquivado.')) close();
+    const noun = isFilament(item) ? 'Filamento' : 'Insumo';
+    if (await change({ ...item, archived: !item.archived }, item.archived ? `${noun} reativado.` : `${noun} arquivado.`)) close();
   }
 
   async function remove(item: Supply) {
     const { products, openOrders } = supplyReferences(data, item.id);
-    const usage = [products && `${products} ${products === 1 ? 'cotação do Catálogo usa' : 'cotações do Catálogo usam'} este insumo`,
-      openOrders && `${openOrders} ${openOrders === 1 ? 'encomenda em aberto usa' : 'encomendas em aberto usam'} este insumo`].filter(Boolean);
-    const message = usage.length
-      ? `${usage.join(' e ')}. As cotações mantêm o custo já calculado, mas não haverá mais baixa no estoque. ` +
-        'Se ainda vai usar o item, prefira Arquivar. Excluir mesmo assim?'
-      : `Excluir ${item.name} e todo o histórico de compras e contagens?`;
+    const filament = isFilament(item);
+    const what = filament ? 'este filamento' : 'este insumo';
+    const left = Math.round(supplyStock(item).quantity);
+    const usage = [products && `${products} ${products === 1 ? 'peça do Catálogo usa' : 'peças do Catálogo usam'} ${what}`,
+      openOrders && `${openOrders} ${openOrders === 1 ? 'encomenda em aberto usa' : 'encomendas em aberto usam'} ${what}`].filter(Boolean);
+    const effect = !usage.length ? '' : filament
+      ? 'As cotações mantêm o custo já calculado; ao imprimir, a baixa vai para o outro filamento do mesmo tipo ou o app pergunta a cor. '
+      : 'As cotações mantêm o custo já calculado, mas não haverá mais baixa no estoque. ';
+    const stock = left > 0 ? `Ainda há ${stockUnits(left)} ${supplyUnit(item)} em estoque. ` : '';
+    const message = usage.length || stock
+      ? `${usage.length ? `${usage.join(' e ')}. ` : ''}${effect}${stock}` +
+        `Se acabou ou não vai recomprar, prefira Arquivar: o histórico fica salvo e nada muda nas cotações. Excluir ${item.name} mesmo assim?`
+      : `Excluir ${item.name} e todo o histórico de compras e ${filament ? 'pesagens' : 'contagens'}?`;
     if (!window.confirm(message)) return;
     if (await save({ ...data, supplies: data.supplies.filter(supply => supply.id !== item.id) }, `${item.name} excluído.`, undefined,
       { undoable: true })) close();
@@ -241,7 +249,8 @@ export function Supplies({ data, busy, save, reload }: { data: Data; busy: boole
         <Button size="small" disabled={busy} onClick={() => open('rename', selected)}>
           <Pencil aria-hidden="true" /> {isFilament(selected) ? 'Editar filamento' : 'Editar insumo'}</Button>
         <Button size="small" disabled={busy} onClick={() => void archive(selected)}>
-          {selected.archived ? 'Reativar insumo' : 'Arquivar insumo'}</Button>
+          {selected.archived ? (isFilament(selected) ? 'Reativar filamento' : 'Reativar insumo')
+            : isFilament(selected) ? 'Arquivar filamento' : 'Arquivar insumo'}</Button>
       </div>
       <h3 className="supply-history">Compras</h3>
       <Table columns={['Data', 'Quantidade', 'Valor pago', 'Ações']}

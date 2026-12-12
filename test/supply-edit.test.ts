@@ -33,3 +33,18 @@ test('conta as cotações e encomendas em aberto que usam o insumo', () => {
   assert.deepEqual(supplyReferences(data, 'ring'), { products: 1, openOrders: 1 });
   assert.deepEqual(supplyReferences(data, 'bag'), { products: 0, openOrders: 0 });
 });
+
+test('um filamento conta como usado pela cor da cotação e pelo rolo escolhido na encomenda', () => {
+  const inputs = { printerId: 'creality-hi', channelId: 'direct', minutes: 60, materials: [{ grams: 10, purge: 0, supplyId: 'preto' }],
+    labor: 0, packaging: 0, extras: 0, waste: 0, mode: 'margin' as const, target: 55, discount: 0 };
+  const at = '2026-12-01T00:00:00.000Z';
+  const data = { ...initial(),
+    products: [{ id: 'p', name: 'Vaso', channel: 'Venda direta', units: 1, cost: 1, price: 5, fees: 0, estimated: false,
+      taxPending: false, date: '2026-12-01', inputs }],
+    orders: [
+      { id: 'o1', name: 'Vaso', units: 1, total: 5, status: 'printing' as const, updatedAt: at, productionPlan: { units: 1, inputs } },
+      { id: 'o2', name: 'Avulso', units: 1, total: 5, status: 'queued' as const, updatedAt: at, filamentId: 'branco' }
+    ] };
+  assert.deepEqual(supplyReferences(data, 'preto'), { products: 1, openOrders: 1 });
+  assert.deepEqual(supplyReferences(data, 'branco'), { products: 0, openOrders: 1 });
+});

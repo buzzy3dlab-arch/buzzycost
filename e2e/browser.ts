@@ -184,6 +184,12 @@ async function checkBuyFlow(page: Page, width: number) {
   await dialog.getByLabel('Rolos', { exact: true }).fill('2');
   await dialog.getByLabel('Data da compra').fill('2026-12-05');
   if (!await dialog.locator('input[name=includedInCount]').count()) report(where, ['sem a opção "já estavam na balança" para data anterior à pesagem']);
+  // A price typed the Brazilian way keeps its cents: 99,90 must not become 9990.
+  const price = dialog.getByLabel('Valor de cada rolo (R$)');
+  await price.fill('');
+  await price.click();
+  await page.keyboard.type('99,90');
+  if (await price.inputValue() !== '99.90') report(where, [`valor digitado 99,90 ficou ${await price.inputValue()}`]);
   report(`${where} › compra`, await audit(page));
   await save();
   await page.waitForTimeout(400);

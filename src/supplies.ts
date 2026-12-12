@@ -506,11 +506,13 @@ export function totalSupplyCost(uses: readonly SupplyUsage[], units: number) {
 
 /** Where a supply is in use, to explain what deleting it means. */
 export function supplyReferences(data: Pick<Data, 'products' | 'orders'>, supplyId: string) {
-  const uses = (supplies?: SupplyUsage[]) => Boolean(supplies?.some(use => use.supplyId === supplyId));
+  // A filament is used as the roll of a color in a quote, or as the roll chosen on an order.
+  const uses = (inputs?: { supplies?: SupplyUsage[]; materials?: { supplyId?: string }[] }) =>
+    Boolean(inputs?.supplies?.some(use => use.supplyId === supplyId) || inputs?.materials?.some(material => material.supplyId === supplyId));
   return {
-    products: data.products.filter(product => uses(product.inputs?.supplies)).length,
-    openOrders: data.orders.filter(order => order.status !== 'delivered' && orderItems(order).some(item =>
-      uses((itemOrder(order, item).profitReview ?? item.productionPlan)?.inputs.supplies))).length
+    products: data.products.filter(product => uses(product.inputs)).length,
+    openOrders: data.orders.filter(order => order.status !== 'delivered' && (order.filamentId === supplyId || orderItems(order).some(item =>
+      uses((itemOrder(order, item).profitReview ?? item.productionPlan)?.inputs)))).length
   };
 }
 
