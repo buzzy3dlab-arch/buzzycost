@@ -214,9 +214,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     if (page === 'products') window.scrollTo({ top: catalogScroll.current });
   }, [page]);
 
-  function navigate(next: Page) {
+  /** `keepFocus`: the move comes from a shortcut to one record. Any other move forgets it, so the page opens plain next time. */
+  function navigate(next: Page, keepFocus = false) {
     setMenu(false);
     if (next === page) return;
+    if (!keepFocus) setFocus(current => current.order || current.customer || current.product
+      ? { order: null, customer: null, product: null } : current);
     model.setStatus({ message: '' });
     if (page === 'products') catalogScroll.current = window.scrollY;
     if (next === 'products') setCatalogVisited(true);
@@ -259,7 +262,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   }
   function point(type: keyof typeof focus, id: string, page: Page, details?: boolean) {
     setFocus(current => ({ ...current, [type]: { id, nonce: (current[type]?.nonce ?? 0) + 1, details } }));
-    navigate(page);
+    navigate(page, true);
   }
   const links: Links = {
     openOrder: (id, details = true) => { setProposalId(null); point('order', id, 'orders', details); },
@@ -277,9 +280,20 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
     markSeen([item]);
     const { target } = item;
     if (target.type === 'order') links.openOrder(target.id);
-    else if (target.type === 'proposal') links.openProposal(target.id);
-    else navigate(target.page);
+    else if (target.type === 'proposal') {
+      // The quote opens over its list, so closing it leaves you among the other quotes.
+      navigate('proposals');
+      links.openProposal(target.id);
+    } else navigate(target.page);
   }
+
+  // Being on a page is seeing its notices, however you got there; new ones that show up while you are there count too.
+  useEffect(() => {
+    const here = unseen.filter(item => item.page === page);
+    if (here.length) markSeen(here);
+    // markSeen is rebuilt every render; page and unseen are what decide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, unseen]);
   const context = { data, busy: model.busy || model.loading || model.conflict, save: model.save, notify: model.setStatus };
   const reload = model.conflict && !model.loading && !model.busy ? model.reload : undefined;
 

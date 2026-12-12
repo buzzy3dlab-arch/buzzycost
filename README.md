@@ -107,7 +107,7 @@ No topo do **Início**, os cartões de **Agora** mostram: **Atrasadas** (em verm
 
 Em **Início → Prioridades**, os quatro avisos mais urgentes aparecem primeiro. Use os filtros para ver só Encomendas, Insumos, Orçamentos ou Outros. **Ver mais** expande a lista. Toque em um aviso para abrir o registro ou a seção. Na Calculadora, **Ver todas** leva ao Início.
 
-O menu conta só os avisos ainda não vistos. Abra uma seção pelo menu para limpar o número dela ou use **Marcar todos como vistos** em Prioridades. As pendências continuam no quadro até serem resolvidas. O app lembra os avisos vistos para essa conta no navegador que você usou.
+O menu conta só os avisos ainda não vistos. Estar numa tela conta como ter visto os avisos dela, de qualquer jeito que você chegou (pelo menu, tocando num aviso ou num atalho): tocar em **Encomenda atrasada** abre a encomenda e já limpa o número de Encomendas, e avisos novos que surgem enquanto você está na tela também não acumulam. Um aviso de orçamento abre o orçamento sobre a lista de Orçamentos. Ao voltar depois a uma tela pelo menu, ela abre normal, sem reabrir a encomenda ou o cliente do último atalho. Use **Marcar todos como vistos** em Prioridades para limpar tudo de uma vez. As pendências continuam no quadro até serem resolvidas. O app lembra os avisos vistos para essa conta no navegador que você usou.
 
 Os insumos são reservados para as encomendas em **Arquivo** e **A produzir** pela ordem dos prazos. Quando o estoque não cobre uma encomenda, o cartão mostra **Faltam insumos** e o sistema confirma antes de colocá-la em produção.
 

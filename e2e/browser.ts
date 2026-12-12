@@ -251,6 +251,27 @@ async function checkNextStep(page: Page, width: number, mobile: boolean) {
   report(where, await audit(page));
 }
 
+/** Opening a notice clears its page's number, and the order it opened does not open again on the next visit. */
+async function checkNotices(page: Page, width: number) {
+  const where = `${width} avisos`;
+  const badge = () => page.evaluate(`(() => {
+    const button = [...document.querySelectorAll('nav[aria-label="Menu principal"] button')]
+      .find(button => button.textContent.trim().startsWith('Encomendas'));
+    return button?.querySelector('.nav-badge')?.textContent ?? '';
+  })()`) as Promise<string>;
+  await go(page, 'Início');
+  if (!await badge()) return report(where, ['a amostra deveria ter avisos novos em Encomendas']);
+  await page.locator('.attention-item').filter({ hasText: 'Encomenda atrasada' }).first().click();
+  await page.waitForTimeout(500);
+  const left = await badge();
+  if (left) report(where, [`depois de abrir um aviso, Encomendas ainda mostra ${left}`]);
+  await page.locator('dialog[open]').getByRole('button', { name: 'Fechar' }).first().click();
+  await go(page, 'Início');
+  await go(page, 'Encomendas');
+  if (await page.locator('dialog[open]').count()) report(where, ['a encomenda aberta pelo aviso abriu de novo ao voltar a Encomendas']);
+  report(where, await audit(page));
+}
+
 async function main() {
   try { await stat(join(site, 'index.html')); } catch { throw new Error('Rode npm run build antes: a pasta out/ não existe.'); }
   const { server, url } = await serve();
@@ -260,6 +281,8 @@ async function main() {
       const started = Date.now();
       const { context, page, errors } = await open(browser, url, size);
       try {
+        if (dialogWidths.has(size.width)) await checkNotices(page, size.width)
+          .catch((error: Error) => report(`${size.width} avisos`, [error.message.split('\n')[0]]));
         for (const name of pages) {
           await go(page, name);
           report(`${size.width} ${name}`, await audit(page));
