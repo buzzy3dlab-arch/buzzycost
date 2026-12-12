@@ -135,7 +135,7 @@ Em **Configurações**, informe o **imposto sobre a venda** (por exemplo, a alí
 
 ## Vendas
 
-A tela abre em **Este mês** em **Período das vendas**, para a lista ficar curta; escolha **Todas as vendas**, **Mês passado** ou **Escolher datas** para ver outras. O gráfico **Evolução financeira** mostra sempre os últimos 12 meses, qualquer que seja o período escolhido. Além do resumo do período, a tela mostra as peças que mais lucraram, o lucro por hora de impressão das peças do Catálogo e o valor das encomendas em aberto.
+A tela abre em **Este mês** em **Período das vendas**, para a lista ficar curta; escolha **Todas as vendas**, **Mês passado** ou **Escolher datas** para ver outras. O gráfico **Evolução financeira** mostra sempre os últimos 12 meses, qualquer que seja o período escolhido. Além do resumo do período, a tela mostra as peças que mais lucraram (numa encomenda com várias peças, cada peça conta separada: o valor é o de cada peça, o custo se divide pelo custo de cada uma na cotação e as taxas pelo valor), o lucro por hora de impressão das peças do Catálogo e o valor das encomendas em aberto.
 
 Ao excluir uma peça do Catálogo, a foto também é apagada. O aviso informa quando há encomendas ou orçamentos ligados a ela.
 

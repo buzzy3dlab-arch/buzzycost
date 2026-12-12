@@ -1,5 +1,5 @@
-import type { Order, Product, Sale } from './data';
-import { orderPayment } from './orders';
+import type { Order, OrderItem, Product, Sale } from './data';
+import { orderPayment, spreadTotal } from './orders';
 
 export function summarizeSales(sales: Sale[]) {
   const totals = { revenue: 0, cost: 0, fees: 0 };
@@ -41,16 +41,42 @@ export function salesPeriod(preset: SalesPreset, reference: string): SalesPeriod
 
 const searchName = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLocaleLowerCase('pt-BR');
 
-/** Products that brought the most profit in the given sales. */
-export function topSellers(sales: Sale[], limit = 5) {
+type SoldPiece = Pick<Sale, 'name' | 'units' | 'revenue' | 'cost' | 'fees'>;
+
+/**
+ * The pieces of one sale. A sale of an order with several pieces is split by piece: each takes its own value,
+ * a share of the cost in proportion to what each piece costs to make (`pieceCost`, else its value) and a share
+ * of the fees in proportion to its value, so the parts add up to the sale.
+ */
+export function salePieces(sale: Sale, order: Order | undefined, pieceCost?: (order: Order, item: OrderItem) => number): SoldPiece[] {
+  const items = order?.items;
+  if (!order || !items || items.length < 2) return [sale];
+  const revenues = spreadTotal(items.map(item => item.total), sale.revenue);
+  const weights = items.map(item => {
+    const cost = pieceCost?.(order, item) ?? 0;
+    return Number.isFinite(cost) && cost > 0 ? cost : 0;
+  });
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const share = (index: number) => totalWeight > 0 ? weights[index] / totalWeight
+    : sale.revenue > 0 ? revenues[index] / sale.revenue : 1 / items.length;
+  const feeShare = (index: number) => sale.revenue > 0 ? revenues[index] / sale.revenue : 1 / items.length;
+  return items.map((item, index) => ({ name: item.name, units: item.units, revenue: revenues[index],
+    cost: sale.cost * share(index), fees: sale.fees * feeShare(index) }));
+}
+
+/** Pieces that brought the most profit in the given sales; an order with several pieces counts each piece apart. */
+export function topSellers(sales: Sale[], limit = 5, orders: readonly Order[] = [], pieceCost?: (order: Order, item: OrderItem) => number) {
+  const byId = new Map(orders.map(order => [order.id, order]));
   const groups = new Map<string, { name: string; units: number; revenue: number; profit: number }>();
   for (const sale of sales) {
-    const key = searchName(sale.name);
-    const group = groups.get(key) ?? { name: sale.name, units: 0, revenue: 0, profit: 0 };
-    group.units += sale.units;
-    group.revenue += sale.revenue;
-    group.profit += sale.revenue - sale.cost - sale.fees;
-    groups.set(key, group);
+    for (const piece of salePieces(sale, sale.orderId ? byId.get(sale.orderId) : undefined, pieceCost)) {
+      const key = searchName(piece.name);
+      const group = groups.get(key) ?? { name: piece.name, units: 0, revenue: 0, profit: 0 };
+      group.units += piece.units;
+      group.revenue += piece.revenue;
+      group.profit += piece.revenue - piece.cost - piece.fees;
+      groups.set(key, group);
+    }
   }
   return [...groups.values()].sort((a, b) => b.profit - a.profit).slice(0, limit);
 }

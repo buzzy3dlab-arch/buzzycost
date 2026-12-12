@@ -5,6 +5,8 @@ import { ArrowUpRight, Box, Percent, Receipt, Wallet } from 'lucide-react';
 import type { Links } from './links';
 import type { Data, Product, Sale } from '../data';
 import { catalogSaleEstimate } from '../catalog-review';
+import { estimateOrderSale } from '../order-sync';
+import { itemOrder } from '../orders';
 import { planFilamentGrams, readyStock, saleSupplyNeeds } from '../supplies';
 import { NeedsPreview, useMainRoll } from './ready-stock';
 import { hourlyRanking, monthlySales, openOrders, salesPeriod, summarizeSales, topSellers, type SalesPeriod, type SalesPreset } from '../finance';
@@ -48,7 +50,8 @@ export function Dashboard({ data, busy, save, links }: Props) {
     .sort((a, b) => b.date.localeCompare(a.date)), [data.sales, from, until]);
   const totals = useMemo(() => summarizeSales(sales), [sales]);
   const series = useMemo(() => monthlySales(data.sales), [data.sales]);
-  const best = useMemo(() => topSellers(sales), [sales]);
+  // Each piece of an order with several pieces counts apart, with its share of the cost from the quote.
+  const best = useMemo(() => topSellers(sales, 5, data.orders, (order, item) => estimateOrderSale(itemOrder(order, item), data).cost), [sales, data]);
   const hourly = useMemo(() => hourlyRanking(data.products), [data.products]);
   const pipeline = openOrders(data.orders);
   const estimatedSales = sales.filter(sale => sale.estimated).length;

@@ -276,3 +276,21 @@ test('excluir encomenda devolve o estoque, tira a venda e solta o orçamento', (
   const dropped = syncOrders(failed.data, deleteOrder(failed.data, order.id), day, newId);
   assert.equal(supplyStock(dropped.data.supplies[0]).quantity, 95);
 });
+
+test('mais vendidos: encomenda com várias peças conta cada peça separada', () => {
+  const order = { id: 'o', name: 'Chaveiro + Vaso', units: 12, total: 100, status: 'delivered' as const, updatedAt: '2026-12-01T12:00:00.000Z',
+    items: [{ id: 'a', name: 'Chaveiro', units: 10, total: 40 }, { id: 'b', name: 'Vaso', units: 2, total: 60 }] };
+  const sales = [
+    { id: '1', name: 'Chaveiro + Vaso', units: 12, revenue: 100, cost: 40, fees: 10, date: day, orderId: 'o' },
+    { id: '2', name: 'Vaso', units: 1, revenue: 30, cost: 10, fees: 3, date: day }
+  ];
+  // Custo da cotação: chaveiros 10, vaso 30 → 1/4 e 3/4 do custo da venda; taxas pelo valor de cada peça.
+  const cost = (_: unknown, item: { id: string }) => item.id === 'a' ? 10 : 30;
+  const best = topSellers(sales, 5, [order], cost).map(item => [item.name, Math.round(item.profit * 100) / 100, item.units, item.revenue]);
+  assert.deepEqual(best, [['Vaso', 41, 3, 90], ['Chaveiro', 26, 10, 40]]);
+  // Sem custo por peça, o custo se divide pelo valor; a soma do lucro continua a da venda.
+  const even = topSellers(sales, 5, [order]);
+  assert.equal(Math.round(even.reduce((sum, item) => sum + item.profit, 0) * 100) / 100, 50 + 17);
+  // Sem a encomenda, a venda continua um item só.
+  assert.deepEqual(topSellers(sales.slice(0, 1)).map(item => item.name), ['Chaveiro + Vaso']);
+});
