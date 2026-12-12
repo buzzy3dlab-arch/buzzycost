@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { BackupPhotos } from './backup';
-import { initial, parseData, type Data } from './data';
+import { dataBytes, initial, parseData, STORAGE_LIMIT_BYTES, type Data } from './data';
 import { today } from './format';
 import { syncOrders } from './order-sync';
 import { isProductPhoto, type Photos, type ReadCatalogPhotos } from './photos';
@@ -36,9 +36,14 @@ export function useWorkspace() {
   const user = useRef<string | null | undefined>(undefined);
   const inFlight = useRef(false);
   const demoPhotos = useRef(new Map<string, string>());
+  /** Photos already read from the account, so going back to the catalog or saving does not download them again. Null: no photo. */
+  const photoCache = useRef(new Map<string, string | null>());
   const [undo, setUndo] = useState<Undo | null>(null);
   const [autoBackups, setAutoBackups] = useState<AutoBackups>('demo');
   const pendingUndo = useRef<Undo | null>(null);
+  const backingUp = useRef(false);
+  /** When a weekly copy was last attempted after a save; a failing table is not retried on every click. */
+  const backupTried = useRef(0);
   const version = useRef(0);
   const pendingRestore = useRef<{ data: Data; message: string } | null>(null);
 
@@ -54,6 +59,7 @@ export function useWorkspace() {
     const current = ++generation.current;
     settleUndo(); // before switching user, so a pending photo removal still runs for the account it belongs to
     user.current = userId;
+    photoCache.current = new Map();
     if (!userId) demoPhotos.current.clear();
     setAccount(previous => preserveWorkspace && previous.userId === userId
       ? { ...previous, loading: Boolean(userId) }
@@ -102,7 +108,8 @@ export function useWorkspace() {
   /** Lists the account's weekly copies and keeps a new one when the newest is a week old. Never blocks or fails the app. */
   async function keepAutoBackup(userId: string, data: Data, current: number) {
     const instance = client.current;
-    if (!instance) return;
+    if (!instance || backingUp.current) return;
+    backingUp.current = true;
     const list = async () => {
       const { data: rows, error } = await instance.from('buzzy_backups').select('id,created_at')
         .eq('user_id', userId).order('created_at', { ascending: false }).limit(8);
@@ -118,6 +125,8 @@ export function useWorkspace() {
       if (current === generation.current) setAutoBackups(copies ?? 'unavailable');
     } catch {
       if (current === generation.current) setAutoBackups('unavailable');
+    } finally {
+      backingUp.current = false;
     }
   }
 
@@ -178,7 +187,7 @@ export function useWorkspace() {
       const synced = photos === undefined && !restore ? syncOrders(snapshot.data, value, today()) : { data: value, notes: [] };
       const data = parseData(synced.data);
       if (synced.notes.length) message = [message, ...synced.notes].join(' ');
-      if (new TextEncoder().encode(JSON.stringify(data)).length > 1_800_000) throw new Error('A base excede o limite de armazenamento.');
+      if (dataBytes(data) > STORAGE_LIMIT_BYTES) throw new Error('Os dados chegaram ao limite de armazenamento. Em Configurações, compacte o histórico ou exclua orçamentos antigos.');
       const current = generation.current;
       let revision = snapshot.revision;
       if (userId && client.current) {
@@ -199,12 +208,20 @@ export function useWorkspace() {
           ? 'Não foi possível gravar os dados. Tente novamente.'
           : 'Não foi possível restaurar o backup. Os dados atuais foram preservados.');
         revision = Number(photos === undefined ? result.data.revision : result.data);
-      } else if (photos !== undefined) {
+      }
+      if (photos !== undefined) photoCache.current = new Map();
+      if ((!userId || !client.current) && photos !== undefined) {
         for (const { id } of data.products) demoPhotos.current.delete(id);
         for (const [id, image] of Object.entries(photos)) demoPhotos.current.set(id, image);
       }
       setAccount(previous => ({ ...previous, snapshot: { data, revision } }));
       version.current++;
+      // An app left open for weeks still keeps its weekly copy.
+      if (userId && Array.isArray(autoBackups) && Date.now() - backupTried.current >= 3_600_000 &&
+          (!autoBackups.length || Date.now() - Date.parse(autoBackups[0].createdAt) >= autoBackupEvery)) {
+        backupTried.current = Date.now();
+        void keepAutoBackup(userId, data, current);
+      }
       // Any other save closes the previous undo window: undoing it would drop the newer change.
       if (pendingUndo.current) settleUndo();
       if (options?.undoable) {
@@ -220,10 +237,15 @@ export function useWorkspace() {
     const userId = user.current;
     const instance = client.current;
     if (!userId || !instance) throw new Error('Entre na sua conta para acessar a foto.');
+    const cache = photoCache.current;
+    const cached = cache.get(productId);
+    if (cached !== undefined) return cached;
     const { data, error } = await instance.from('buzzy_product_photos').select('image')
       .eq('user_id', userId).eq('product_id', productId).maybeSingle();
     if (user.current !== userId || error) throw new Error('Não foi possível carregar a foto.');
-    return isProductPhoto(data?.image) ? data.image : null;
+    const image = isProductPhoto(data?.image) ? data.image : null;
+    cache.set(productId, image);
+    return image;
   }, []);
 
   const readCatalogPhotos = useCallback<ReadCatalogPhotos>(async (productIds, signal) => {
@@ -238,11 +260,21 @@ export function useWorkspace() {
     const userId = user.current;
     const instance = client.current;
     if (!userId || !instance) throw new Error('Entre na sua conta para acessar as fotos.');
-    const { data, error } = await instance.from('buzzy_product_photos').select('product_id,image')
-      .eq('user_id', userId).in('product_id', productIds).abortSignal(signal);
-    if (user.current !== userId || error) throw new Error('Não foi possível carregar as fotos.');
-    for (const { product_id, image } of data) {
-      if (typeof product_id === 'string' && isProductPhoto(image)) images.set(product_id, image);
+    const cache = photoCache.current;
+    const missing = productIds.filter(id => !cache.has(id));
+    if (missing.length) {
+      const { data, error } = await instance.from('buzzy_product_photos').select('product_id,image')
+        .eq('user_id', userId).in('product_id', missing).abortSignal(signal);
+      if (user.current !== userId || error) throw new Error('Não foi possível carregar as fotos.');
+      if (cache !== photoCache.current) throw new Error('Não foi possível carregar as fotos.');
+      for (const id of missing) cache.set(id, null);
+      for (const { product_id, image } of data) {
+        if (typeof product_id === 'string' && isProductPhoto(image)) cache.set(product_id, image);
+      }
+    }
+    for (const id of productIds) {
+      const image = cache.get(id);
+      if (image) images.set(id, image);
     }
     return images;
   }, []);
@@ -261,7 +293,11 @@ export function useWorkspace() {
     const { error } = image === null
       ? await photos.delete().eq('user_id', userId).eq('product_id', productId)
       : await photos.upsert({ user_id: userId, product_id: productId, image }, { onConflict: 'user_id,product_id' });
-    if (user.current !== userId || error) throw new Error('Não foi possível salvar a alteração da foto. Tente novamente.');
+    if (user.current !== userId || error) {
+      photoCache.current.delete(productId);
+      throw new Error('Não foi possível salvar a alteração da foto. Tente novamente.');
+    }
+    photoCache.current.set(productId, image);
   }, []);
 
   const login = (email: string, password: string) => run(async () => {

@@ -32,9 +32,11 @@ export function Customers({ data, busy, save, reload, focus, links }: {
   }, [focus]);
   const [query, setQuery] = useState('');
   const search = searchKey(query.trim());
-  const summaries = useMemo(() => customerSummaries(data)
-    .filter(({ customer }) => searchKey(`${customer.name} ${customer.phone ?? ''} ${customer.email ?? ''} ${customer.instagram ? '@' + customer.instagram : ''}`).includes(search))
-    .sort((a, b) => b.total - a.total || a.customer.name.localeCompare(b.customer.name, 'pt-BR')), [data, search]);
+  // Totals change only with the data; typing in the search only filters them.
+  const all = useMemo(() => customerSummaries(data).map(summary => ({ ...summary,
+    searchText: searchKey(`${summary.customer.name} ${summary.customer.phone ?? ''} ${summary.customer.email ?? ''} ${summary.customer.instagram ? '@' + summary.customer.instagram : ''}`) }))
+    .sort((a, b) => b.total - a.total || a.customer.name.localeCompare(b.customer.name, 'pt-BR')), [data]);
+  const summaries = useMemo(() => all.filter(summary => summary.searchText.includes(search)), [all, search]);
 
   return <>
     <PageTitle title="Clientes" description="Contatos e histórico de pedidos. Os nomes usados em encomendas e orçamentos entram aqui automaticamente.">

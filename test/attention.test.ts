@@ -101,3 +101,15 @@ test('lembra de baixar o backup quando nunca baixou ou faz 30 dias', () => {
   old.settings = { ...old.settings, backupDownloadedAt: '2026-11-06' };
   assert.equal(backup(old)?.title, 'Último backup baixado há 30 dias');
 });
+
+test('avisa quando os dados se aproximam do limite de armazenamento', async () => {
+  const { STORAGE_LIMIT_BYTES } = await import('../src/data.ts');
+  const current = data();
+  assert.equal(attentionItems(current, day).some(item => item.id === 'storage'), false);
+  const big = { ...current, customers: [{ id: 'x', name: 'Ana', notes: 'a'.repeat(500) }],
+    products: Array.from({ length: Math.ceil(STORAGE_LIMIT_BYTES * 0.8 / 700) }, (_, i) => ({ id: `p${i}`, name: 'Peça', channel: 'Venda direta',
+      units: 1, cost: 1, price: 2, fees: 0, estimated: false, taxPending: false, date: day, description: 'd'.repeat(500) })) };
+  const warning = attentionItems(big, day).find(item => item.id === 'storage');
+  assert.equal(warning?.severity, 'medium');
+  assert.match(warning!.title, /^Dados em (7[5-9]|8\d)% do limite$/);
+});

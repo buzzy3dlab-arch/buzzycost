@@ -37,17 +37,40 @@ export function updateCustomer(data: Data, customer: Customer): Data {
   };
 }
 
+/** Groups records by customer name once, so the summaries stay fast with years of orders. */
+function byCustomer<T>(records: readonly T[], name: (record: T) => string | undefined) {
+  const groups = new Map<string, T[]>();
+  for (const record of records) {
+    const value = name(record);
+    if (!value) continue;
+    const key = customerKey(value);
+    const group = groups.get(key);
+    if (group) group.push(record);
+    else groups.set(key, [record]);
+  }
+  return groups;
+}
+
+/** The day of an ISO timestamp in Brazil, so an order edited at night counts on that day. */
+const localDay = (timestamp: string) => {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? timestamp.slice(0, 10)
+    : new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(date);
+};
+
 export function customerSummaries(data: Data, day = today()) {
+  const ordersBy = byCustomer(data.orders, order => order.customer);
+  const proposalsBy = byCustomer(data.proposals, proposal => proposal.customer);
   return data.customers.map(customer => {
     const key = customerKey(customer.name);
-    const orders = data.orders.filter(order => order.customer && customerKey(order.customer) === key);
-    const proposals = data.proposals.filter(proposal => customerKey(proposal.customer) === key);
+    const orders = ordersBy.get(key) ?? [];
+    const proposals = proposalsBy.get(key) ?? [];
     const delivered = orders.filter(order => order.status === 'delivered');
     const cents = (value: number) => Math.round(value * 100);
     // Every order counts, not only the delivered ones: what the customer has ordered, and how much of it came in.
     const total = orders.reduce((sum, order) => sum + cents(order.total), 0) / 100;
     const paid = orders.reduce((sum, order) => sum + cents(orderPayment(order).paid), 0) / 100;
-    const last = [...orders.map(order => order.updatedAt.slice(0, 10)), ...proposals.map(proposal => proposal.issuedOn)]
+    const last = [...orders.map(order => localDay(order.updatedAt)), ...proposals.map(proposal => proposal.issuedOn)]
       .sort().at(-1);
     return {
       customer, orders: orders.length, open: orders.length - delivered.length,

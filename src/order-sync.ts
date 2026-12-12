@@ -81,7 +81,7 @@ export function syncOrders(previous: Data, next: Data, day: string, newId: () =>
 
   for (const order of next.orders) {
     const old = before.get(order.id);
-    if (old && JSON.stringify(old) === JSON.stringify(order)) continue;
+    if (old && (old === order || JSON.stringify(old) === JSON.stringify(order))) continue;
 
     const existing = sales.find(sale => sale.orderId === order.id);
     if (order.status === 'delivered') {

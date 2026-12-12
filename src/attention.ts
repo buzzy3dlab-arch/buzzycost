@@ -1,4 +1,4 @@
-import type { Data, Order } from './data';
+import { dataBytes, STORAGE_LIMIT_BYTES, type Data, type Order } from './data';
 import { decimal, displayDate, money } from './format';
 import { dueMaintenance } from './maintenance';
 import { costPending } from './month-close';
@@ -117,6 +117,15 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
       title: estimated === 1 ? '1 venda com custo a conferir' : `${estimated} vendas com custo a conferir`,
       detail: 'O lucro delas ainda é estimado. Confira o lucro na encomenda ou informe o custo da venda.', action: 'Ver vendas',
       target: { type: 'page', page: 'dashboard' } });
+  }
+
+  // Saving stops at the limit, so warn well before it.
+  const used = dataBytes(data) / STORAGE_LIMIT_BYTES;
+  if (used >= 0.75) {
+    items.push({ id: 'storage', page: 'settings', severity: used >= 0.9 ? 'high' : 'medium', version: used >= 0.9 ? '90' : '75',
+      title: `Dados em ${Math.floor(used * 100)}% do limite`,
+      detail: 'Ao chegar a 100%, o app não salva mais. Baixe um backup e veja em Configurações o que dá para reduzir.',
+      action: 'Ver configurações', target: { type: 'page', page: 'settings' } });
   }
 
   const backup = backupDue(data, day);

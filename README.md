@@ -125,7 +125,7 @@ Em **Impressoras**, a coluna **Horas impressas** soma o tempo das encomendas que
 
 ## Clientes e WhatsApp
 
-Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail, o Instagram e observações. No Instagram, informe o @usuário ou o link do perfil. A ficha mostra um atalho para abrir o perfil. A lista mostra pedidos, o total em encomendas (todas, não só as entregues), quanto falta receber e clientes recorrentes. A ficha mostra o total em encomendas, o recebido e o a receber, as encomendas e só os orçamentos em aberto; os aprovados ficam recolhidos em **N orçamentos aprovados**, porque já aparecem como encomendas. Ao mudar o nome, as encomendas e os orçamentos acompanham.
+Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail, o Instagram e observações. No Instagram, informe o @usuário ou o link do perfil. A ficha mostra um atalho para abrir o perfil. O **Último contato** usa a data do Brasil, mesmo para encomendas alteradas à noite. A lista mostra pedidos, o total em encomendas (todas, não só as entregues), quanto falta receber e clientes recorrentes. A ficha mostra o total em encomendas, o recebido e o a receber, as encomendas e só os orçamentos em aberto; os aprovados ficam recolhidos em **N orçamentos aprovados**, porque já aparecem como encomendas. Ao mudar o nome, as encomendas e os orçamentos acompanham.
 
 No orçamento, use **Enviar no WhatsApp** para abrir a conversa com a mensagem pronta. Orçamentos que vencem em até 2 dias ou já venceram sem resposta ganham o botão **Lembrar cliente** e podem ser filtrados em Orçamentos. Encomendas prontas têm **Avisar cliente**. Os orçamentos novos são numerados em sequência (BZ-2026-0001). Os antigos mantêm o número original.
 
@@ -145,7 +145,7 @@ Ao excluir uma venda, despesa, compra de insumo, pagamento, falha, produção de
 
 ## Backup automático e lembrete
 
-Uma vez por semana, ao abrir o app com a conta conectada, uma cópia dos dados fica guardada na própria conta (tabela privada `buzzy_backups`). As 4 cópias mais recentes aparecem em **Configurações → Cópias automáticas na conta**, com **Restaurar** em cada uma; a restauração também oferece **Desfazer**. As fotos não entram nessas cópias, porque continuam salvas na conta.
+Uma vez por semana, ao abrir o app com a conta conectada (ou ao salvar, se o app ficou aberto por dias), uma cópia dos dados fica guardada na própria conta (tabela privada `buzzy_backups`). As 4 cópias mais recentes aparecem em **Configurações → Cópias automáticas na conta**, com **Restaurar** em cada uma; a restauração também oferece **Desfazer**. As fotos não entram nessas cópias, porque continuam salvas na conta.
 
 A cópia automática protege contra erros no uso do app, mas fica no mesmo lugar dos dados. Por isso, baixe também um arquivo em **Configurações → Baixar backup** e guarde fora da conta (computador ou nuvem). O app registra o dia do último download e, depois de 30 dias sem backup (ou se nunca baixou), mostra **Último backup baixado há N dias** nas pendências.
 
@@ -165,7 +165,7 @@ A tabela armazena um documento JSON por usuário. As políticas de RLS restringe
 
 ## Tamanho dos dados
 
-Em **Configurações → Tamanho dos dados**, veja quanto os dados ocupam. Com mais de um ano de uso, **Compactar histórico antigo** junta as baixas antigas de cada encomenda, venda e produção num registro só. O estoque, o que cada encomenda usou e os relatórios dos últimos 12 meses não mudam.
+Em **Configurações → Tamanho dos dados**, veja quanto os dados ocupam e quanto isso representa do limite de 1,8 MB. A partir de 75% o Início mostra o aviso **Dados em N% do limite** (urgente a partir de 90%), porque ao chegar a 100% o app deixa de salvar. Com mais de um ano de uso, **Compactar histórico antigo** junta as baixas antigas de cada encomenda, venda e produção num registro só. O estoque, o que cada encomenda usou e os relatórios dos últimos 12 meses não mudam.
 
 ## Instalação como app
 
@@ -175,7 +175,7 @@ No iPhone, abra o endereço privado no Safari, toque em Compartilhar e selecione
 
 ## Fotos do catálogo e filamento
 
-Toque na miniatura para abrir, trocar ou remover a foto. As fotos são compactadas no aparelho e salvas na tabela privada `buzzy_product_photos`. O backup JSON inclui as fotos vinculadas às peças. A restauração de arquivos antigos mantém as fotos salvas na conta.
+Toque na miniatura para abrir, trocar ou remover a foto. As fotos são compactadas no aparelho e salvas na tabela privada `buzzy_product_photos`. Cada foto é baixada uma vez por sessão: voltar ao Catálogo ou às Encomendas e salvar alterações reaproveitam as fotos já carregadas. O backup JSON inclui as fotos vinculadas às peças. A restauração de arquivos antigos mantém as fotos salvas na conta.
 
 Em **Filamento**, escolha um rolo cadastrado em **Insumos → Filamentos** (o valor por kg vem da última compra dele) ou PLA genérico (R$ 130/kg), PETG genérico (R$ 100/kg) ou Outro para informar o valor por kg. Inclua o peso das peças, suportes e purga. Peça com várias cores? Toque em **Outra cor** e informe o peso e o rolo de cada uma, como o fatiador mostra por filamento; cada cor entra no custo com o valor do seu rolo. Os cadastros de filamento e os movimentos antigos continuam no backup para preservar os registros históricos.
 

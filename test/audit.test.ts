@@ -172,3 +172,19 @@ test('cliente com pagamento a mais numa encomenda continua devendo a outra', () 
   const [summary] = customerSummaries({ ...data, orders, customers: [{ id: 'c', name: 'Ana' }] }, day);
   assert.equal(summary.receivable, 40);
 });
+
+test('ficha do cliente junta nomes com acento e espaço diferentes e usa a data do Brasil', () => {
+  const data = start();
+  const orders: Order[] = [
+    // 23:30 em São Paulo do dia 10 ainda é dia 10, embora em UTC já seja dia 11.
+    { id: 'a', name: 'A', customer: 'José  Silva', units: 1, total: 50, status: 'queued', updatedAt: '2026-12-11T02:30:00.000Z', payments: [] },
+    { id: 'b', name: 'B', customer: 'jose silva', units: 1, total: 40, status: 'queued', updatedAt: '2026-12-01T12:00:00.000Z', payments: [] },
+    { id: 'c', name: 'C', customer: 'Outra', units: 1, total: 10, status: 'queued', updatedAt: '2026-12-01T12:00:00.000Z', payments: [] }
+  ];
+  const [summary, other] = customerSummaries({ ...data, orders, customers: [{ id: 'c', name: 'José Silva' }, { id: 'd', name: 'Sem pedidos' }] }, day);
+  assert.equal(summary.orders, 2);
+  assert.equal(summary.total, 90);
+  assert.equal(summary.lastActivity, '2026-12-10');
+  assert.equal(other.orders, 0);
+  assert.equal(other.lastActivity, undefined);
+});

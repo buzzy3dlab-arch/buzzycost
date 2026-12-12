@@ -228,6 +228,11 @@ export const initial = (): Data => ({
   stockRuns: []
 });
 
+/** Largest account data the app saves; the table accepts up to 2 MB. */
+export const STORAGE_LIMIT_BYTES = 1_800_000;
+/** Size of the data as it is saved, in bytes. */
+export const dataBytes = (data: Data) => new TextEncoder().encode(JSON.stringify(data)).length;
+
 export function parseData(value: unknown): Data {
   const parsed = z.safeParse(schema, value);
   if (!parsed.success) throw new Error('Dados inválidos ou incompatíveis. Confira os campos preenchidos.');

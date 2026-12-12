@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, History } from 'lucide-react';
 import { BACKUP_REMINDER_DAYS, backupDue, createBackup, parseBackup } from '../backup';
-import { csv, type Data, type Profile } from '../data';
+import { csv, STORAGE_LIMIT_BYTES, type Data, type Profile } from '../data';
 import { csvMoney, displayDate, download, number, text, today } from '../format';
 import { DEFAULT_DEPOSIT_PERCENT } from '../orders';
 import type { ReadCatalogPhotos } from '../photos';
@@ -194,8 +194,9 @@ export function Settings({ data, busy, save, notify, installApp, readPhotos, onP
       </section>
       <AutoBackupList copies={autoBackups} busy={busy} restore={restoreAutoBackup} />
       <section className="panel data-size"><h2>Tamanho dos dados</h2>
-        <p>Seus dados ocupam <strong>{kilobytes(size.bytes)}</strong>, com {size.records.toLocaleString('pt-BR')} registros de baixa no estoque.
-          Quanto menor, mais rápido o app salva.</p>
+        <p>Seus dados ocupam <strong>{kilobytes(size.bytes)}</strong> de {kilobytes(STORAGE_LIMIT_BYTES)}{' '}
+          ({Math.floor(size.bytes / STORAGE_LIMIT_BYTES * 100)}% do limite), com {size.records.toLocaleString('pt-BR')} registros de baixa no estoque.
+          Quanto menor, mais rápido o app salva. Perto de 75% o Início avisa.</p>
         {size.removable > 0 ? <>
           <p>Dá para juntar {size.removable.toLocaleString('pt-BR')} registros de mais de um ano: as baixas de cada encomenda, venda e
             produção viram uma só. O estoque e os relatórios dos últimos 12 meses não mudam. Baixe um backup antes, por segurança.</p>

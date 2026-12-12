@@ -1,4 +1,4 @@
-import type { Data, Supply } from './data';
+import { dataBytes, type Data, type Supply } from './data';
 import { addDays } from './proposals';
 
 type Consumption = NonNullable<Supply['consumptions']>[number];
@@ -48,7 +48,7 @@ export function historySize(data: Data, day: string) {
     records += supply.consumptions?.length ?? 0;
     compacted += compactSupply(supply, cutoff).consumptions?.length ?? 0;
   }
-  return { bytes: new Blob([JSON.stringify(data)]).size, records, removable: records - compacted, cutoff };
+  return { bytes: dataBytes(data), records, removable: records - compacted, cutoff };
 }
 
 export function compactHistory(data: Data, day: string): Data {
