@@ -42,7 +42,9 @@ const quoteInputs = z.object({
     /** The filament roll this color is printed with; production takes its grams out of that roll. */
     supplyId: z.optional(text),
     /** Cost of this color when it differs from `filament`, taken from the roll's last purchase. */
-    pricePerKg: z.optional(amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG))) })).check(z.minLength(1), z.maxLength(32)),
+    pricePerKg: z.optional(amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG))),
+    /** The price per kg was typed for this quote (a sale price, for instance), not taken from the roll. */
+    manualPrice: z.optional(z.boolean()) })).check(z.minLength(1), z.maxLength(32)),
   filament: z.optional(z.object({ type: z.enum(filamentTypes),
     pricePerKg: amount.check(z.gte(0.01), z.lte(MAX_FILAMENT_PRICE_PER_KG)) })),
   labor: amount, packaging: amount, finishing: z.optional(amount), extras: amount, waste: amount.check(z.lte(100)),

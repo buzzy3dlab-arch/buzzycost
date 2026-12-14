@@ -188,15 +188,15 @@ export function rollQuotePrice(roll: Supply) {
     (roll.filamentType && roll.filamentType !== 'other' ? filamentPresetPrices[roll.filamentType] : FILAMENT_PRICE_PER_KG));
 }
 
-/** A saved quote with each color priced by what its roll costs today. */
+/** A saved quote with each color priced by what its roll costs today; a price typed in the quote stays as typed. */
 export function withCurrentRollPrices(inputs: QuoteInputs, supplies: readonly Supply[]): QuoteInputs {
   if (!inputs.materials.some(material => material.supplyId)) return inputs;
   const rollOf = (id?: string) => id ? supplies.find(supply => supply.id === id && supply.filamentType) : undefined;
-  const main = rollOf(inputs.materials[0]?.supplyId);
+  const main = inputs.materials[0]?.manualPrice ? undefined : rollOf(inputs.materials[0]?.supplyId);
   return { ...inputs,
     filament: main?.filamentType ? { type: inputs.filament?.type ?? main.filamentType, pricePerKg: rollQuotePrice(main) } : inputs.filament,
     materials: inputs.materials.map((material, index) => {
-      const roll = index > 0 ? rollOf(material.supplyId) : undefined;
+      const roll = index > 0 && !material.manualPrice ? rollOf(material.supplyId) : undefined;
       return roll ? { ...material, pricePerKg: rollQuotePrice(roll) } : material;
     }) };
 }
@@ -237,6 +237,8 @@ export function filamentPriceRises(product: Pick<Product, 'inputs'>, supplies: r
   inputs.materials.forEach((material, index) => {
     const roll = material.supplyId ? supplies.find(supply => supply.id === material.supplyId && supply.filamentType) : undefined;
     const from = index === 0 ? inputs.filament?.pricePerKg : material.pricePerKg;
+    // A typed price (a sale) is the user's choice, not a price that went up.
+    if (material.manualPrice) return;
     if (!roll || from === undefined || rises.some(rise => rise.roll.id === roll.id)) return;
     const to = rollQuotePrice(roll);
     if (to - from >= 0.01) rises.push({ roll, from, to });

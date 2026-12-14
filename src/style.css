@@ -1107,3 +1107,6 @@ form.pricing-grid ~ .setup-guide { margin-top: 1rem; }
 }
 @media (max-width: 380px) { .orders-views { gap: .35rem; } .orders-views button { padding-inline: .5rem; } .orders-views svg { display: none; } }
 .supply-search { margin-bottom: .75rem; }
+.quote-manual-price { display: grid; gap: .35rem; }
+.quote-manual-price small { color: var(--muted); }
+.quote-manual-price .link-button { font-size: inherit; }

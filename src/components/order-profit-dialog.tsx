@@ -103,7 +103,7 @@ function PieceProfit({ order, data, busy, onSave, reload, several, channelHint }
   const [failed, setFailed] = useState(false);
   const [rows, setRows] = useState(() => (source.materials ?? [{ grams: 0, purge: 0 }]).map((_, index) => String(index)));
   const [colors, setColors] = useState<Record<string, string | undefined>>(() => source.materials
-    ? colorFields(source.materials, source.materials.map((_, index) => String(index)))
+    ? colorFields(source.materials, source.materials.map((_, index) => String(index)), source.filament)
     : { 'grams-0': source.grams === undefined ? '' : String(Number(source.grams.toFixed(4))),
       filamentPrice: source.filament.type === 'other' ? String(source.filament.pricePerKg) : '' });
   const rolls = colorRolls(data.supplies, source.materials);
@@ -206,7 +206,7 @@ function PieceProfit({ order, data, busy, onSave, reload, several, channelHint }
         ? <p className="order-profit-notice">A quantidade mudou desde a última conferência. Peso e tempo foram ajustados para {order.units} {order.units === 1 ? 'peça' : 'peças'}; confira antes de salvar.</p>
         : source.scaled && <p className="order-profit-notice">Peso e tempo sugeridos para esta quantidade. Confira o consumo do lote.</p>}
       <FilamentColors rows={rows} fields={colors} rolls={rolls} type={filamentType} onType={setFilamentType} onRows={setRows}
-        firstLabel="Peso total usado (g)" hint={false}
+        firstLabel="Peso total usado (g)" hint={false} defaultPrice={source.filament}
         onField={(name, value) => setColors(({ [name]: _old, ...current }) => value === undefined ? current : { ...current, [name]: value })} />
       <fieldset className="quote-duration">
         <legend>Tempo total de impressão</legend>

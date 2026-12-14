@@ -86,7 +86,7 @@ export function Pricing({ data, busy, save, showCatalog, openPhoto, repriceProdu
     installment: String(restoredShop?.payment === 'card' ? restoredShop.additional : 0),
     'external-percent': restoredShop?.payment === 'external' ? String(restoredShop.additional) : '',
     'external-fixed': restoredShop?.payment === 'external' ? String(restoredShop.fixed) : '',
-    ...(restored ? colorFields(restored.materials, restored.materials.map((_, index) => String(index))) : { 'grams-0': '', 'purge-0': '0' })
+    ...(restored ? colorFields(restored.materials, restored.materials.map((_, index) => String(index)), restored.filament) : { 'grams-0': '', 'purge-0': '0' })
   }));
   const [externalConfirmed, setExternalConfirmed] = useState(restoredDraft?.externalConfirmed ?? restoredShop?.externalConfirmed ?? false);
   const channels = [{ id: 'direct', name: 'Venda direta' }, { id: 'nuvemshop', name: 'Nuvemshop' },
