@@ -11,7 +11,23 @@ const liveSchema = z.object({
   message: z.optional(z.nullable(z.string().check(z.maxLength(500))))
 });
 export type LiveStatus = z.infer<typeof liveSchema>;
-export type LiveRecord = { printerId: string; status: LiveStatus; updatedAt: string };
+/**
+ * updatedAt is the account's time of the last send; observedAt is this device's time when the app saw a new send arrive,
+ * so a phone or computer with the clock a few minutes off still shows the printer live.
+ */
+export type LiveRecord = { printerId: string; status: LiveStatus; updatedAt: string; observedAt?: number };
+
+/**
+ * Milliseconds of a time sent by the account. Postgres sends microseconds ("…:02.123456+00:00"), which some browsers
+ * (older Safari on iPhone) cannot read, so the parts are read here. NaN when it is not a time.
+ */
+export function timestamp(value: string) {
+  const parts = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:[.,](\d+))?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(value.trim());
+  if (!parts) return Date.parse(value);
+  const [, date, minutes, seconds = '00', fraction = '', zone = 'Z'] = parts;
+  const offset = /^[+-]\d{2}$/.test(zone) ? `${zone}:00` : /^[+-]\d{4}$/.test(zone) ? `${zone.slice(0, 3)}:${zone.slice(3)}` : zone.toUpperCase();
+  return Date.parse(`${date}T${minutes}:${seconds}.${fraction.padEnd(3, '0').slice(0, 3)}${offset}`);
+}
 
 export function parseLiveStatus(value: unknown): LiveStatus | null {
   const parsed = z.safeParse(liveSchema, value);
@@ -59,7 +75,9 @@ export type LiveView = {
 /** How a printer's live status reads on the screen. */
 export function liveView(record: LiveRecord, now: Date): LiveView {
   const { status } = record;
-  const updated = new Date(record.updatedAt);
+  const sent = timestamp(record.updatedAt);
+  // The latest of the two clocks: the account's, and this device's when it saw the send arrive.
+  const updated = new Date(Math.max(Number.isFinite(sent) ? sent : -Infinity, record.observedAt ?? -Infinity));
   const name = printName(status.file);
   const facts: string[] = [];
   if (status.layer && status.layers) facts.push(`Camada ${status.layer} de ${status.layers}`);

@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Download, Radio, Unplug } from 'lucide-react';
+import { Download, Radio, RefreshCw, Unplug } from 'lucide-react';
 import type { Data, Printer } from '../data';
 import { download } from '../format';
-import { bridgeScript, cleanPrinterAddress, liveView, type LiveRecord } from '../printer-live';
+import { bridgeScript, cleanPrinterAddress, finishTime, liveView, type LiveRecord } from '../printer-live';
 import type { PrinterLive } from '../use-printer-live';
 import { accountServer } from '../use-workspace';
 import { Button } from './ui/button';
@@ -54,7 +54,9 @@ export function PrinterLiveSetup({ printer, live, data }: { printer: Printer; li
   const { bridges } = live;
   const linked = Array.isArray(bridges) && bridges.some(item => item.printerId === printer.id);
   // Connected but nothing received yet: the steps stay on screen to help find what is missing.
-  const waiting = linked && !live.records.some(record => record.printerId === printer.id);
+  const record = live.records.find(item => item.printerId === printer.id);
+  const waiting = linked && !record;
+  const lastSignal = record && Math.max(Date.parse(record.updatedAt) || 0, record.observedAt ?? 0);
 
   async function downloadBridge() {
     const host = cleanPrinterAddress(address);
@@ -111,6 +113,14 @@ export function PrinterLiveSetup({ printer, live, data }: { printer: Printer; li
             <Unplug aria-hidden="true" /> Desconectar</Button>}
         </div>
         {error && <p className="status error" role="alert">{error}</p>}
+        {live.problem && <p className="status error" role="alert">Não foi possível ler o status na conta: {live.problem}</p>}
+        {linked && <p className="printer-live-note">
+          {lastSignal ? <>Último sinal da ponte {live.now.getTime() - lastSignal < 12 * 3_600_000
+            ? `às ${new Date(lastSignal).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
+            : finishTime(new Date(lastSignal), live.now)}. </>
+            : <>A conta ainda não recebeu nada desta ponte. </>}
+          <button type="button" className="link-button" onClick={() => void live.reload()}>
+            <RefreshCw aria-hidden="true" /> Atualizar agora</button></p>}
         {(downloaded || !linked || waiting) && <ol className="printer-live-steps">
           <li>No computador que fica ligado (Windows, Mac ou Linux), instale o Python em <strong>python.org</strong>.
             No Windows, marque <strong>Add python.exe to PATH</strong> na instalação.</li>

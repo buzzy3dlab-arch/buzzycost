@@ -7,7 +7,7 @@ import test from 'node:test';
 import { withLiveNotices, type AttentionItem } from '../src/attention.ts';
 import { initial, type Data } from '../src/data.ts';
 import { bridgeScript, cleanPrinterAddress, duration, finishTime, liveNotices, liveView, newBridgeKey, parseLiveStatus,
-  printName, type LiveRecord } from '../src/printer-live.ts';
+  printName, timestamp, type LiveRecord } from '../src/printer-live.ts';
 
 // 15/12/2026 14:00 in São Paulo (UTC-3).
 const now = new Date('2026-12-15T17:00:00.000Z');
@@ -153,4 +153,26 @@ test('the downloaded bridge carries the account settings and Python reads them i
     'import importlib.util,json,sys;s=importlib.util.spec_from_file_location("p",sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(json.dumps(m.CONFIG))',
     file], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(read), config);
+});
+
+test('account times with microseconds, space or short offsets are read the same way in every browser', () => {
+  const at = Date.parse('2026-12-16T02:56:02.123Z');
+  assert.equal(timestamp('2026-12-16T02:56:02.123456+00:00'), at);
+  assert.equal(timestamp('2026-12-16 02:56:02.123456+00'), at);
+  assert.equal(timestamp('2026-12-15T23:56:02.1234-03:00'), at);
+  assert.equal(timestamp('2026-12-15T23:56:02.123-0300'), at);
+  assert.equal(timestamp('2026-12-16T02:56:02.123Z'), at);
+  assert.equal(timestamp('2026-12-16T02:56:02+00:00'), Date.parse('2026-12-16T02:56:02Z'));
+  assert.ok(Number.isNaN(timestamp('ontem')));
+  // liveView reads the microsecond form directly too.
+  assert.equal(liveView(record({ state: 'printing', progress: 0.1 }, new Date(now.getTime() - 20_000).toISOString().replace('Z', '123+00:00')), now).kind,
+    'printing');
+});
+
+test('a device with the clock ahead still shows the printer live once it sees a send arrive', () => {
+  // The account says the send was 10 minutes "ago" for this device, but the device saw it change 15 seconds ago.
+  const skewed = record({ state: 'printing', progress: 0.2 }, new Date(now.getTime() - 10 * 60_000).toISOString());
+  assert.equal(liveView(skewed, now).kind, 'stale');
+  assert.equal(liveView({ ...skewed, observedAt: now.getTime() - 15_000 }, now).kind, 'printing');
+  assert.equal(liveView({ ...skewed, observedAt: now.getTime() - 4 * 60_000 }, now).kind, 'stale');
 });

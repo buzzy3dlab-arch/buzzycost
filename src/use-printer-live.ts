@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { newBridgeKey, parseLiveStatus, type LiveRecord } from './printer-live';
+import { newBridgeKey, parseLiveStatus, timestamp, type LiveRecord } from './printer-live';
 
 /** Printers with a bridge: the list, 'demo' without an account, 'unavailable' when the tables are missing. */
 export type Bridges = { printerId: string; createdAt: string }[] | 'loading' | 'demo' | 'unavailable';
@@ -15,6 +15,10 @@ export function usePrinterLive(getClient: () => SupabaseClient | null, userId: s
   const [records, setRecords] = useState<LiveRecord[]>([]);
   const [bridges, setBridges] = useState<Bridges>(userId ? 'loading' : 'demo');
   const [now, setNow] = useState(() => new Date());
+  /** Why the last read failed, in the account's words, to show in Impressoras. */
+  const [problem, setProblem] = useState<string | null>(null);
+  /** Per printer: the last send seen and when this device saw it change. */
+  const seen = useRef(new Map<string, { updatedAt: string; at?: number }>());
   const current = useRef(userId);
   current.current = userId;
 
@@ -27,13 +31,28 @@ export function usePrinterLive(getClient: () => SupabaseClient | null, userId: s
     ]);
     if (current.current !== userId) return;
     if (linked.error || statuses.error) {
+      const error = linked.error ?? statuses.error!;
       if (missingTable(linked.error?.code) || missingTable(statuses.error?.code)) setBridges('unavailable');
+      else setProblem(`${error.message || 'erro desconhecido'}${error.code ? ` (código ${error.code})` : ''}`);
       return;
     }
+    setProblem(null);
+    const at = Date.now();
     setBridges(linked.data.map(row => ({ printerId: String(row.printer_id), createdAt: String(row.created_at) })));
     setRecords(statuses.data.flatMap(row => {
       const status = parseLiveStatus(row.status);
-      return status ? [{ printerId: String(row.printer_id), status, updatedAt: String(row.updated_at) }] : [];
+      const printerId = String(row.printer_id);
+      const updatedAt = String(row.updated_at);
+      const before = seen.current.get(printerId);
+      // The first read may be old news; a change seen afterwards is a send that just arrived.
+      const observed = !before ? undefined : before.updatedAt === updatedAt ? before.at : at;
+      seen.current.set(printerId, { updatedAt, at: observed });
+      if (!status) {
+        setProblem('A ponte enviou um status que o app não entendeu. Baixe a ponte de novo.');
+        return [];
+      }
+      const sent = timestamp(updatedAt);
+      return [{ printerId, status, updatedAt: Number.isFinite(sent) ? new Date(sent).toISOString() : updatedAt, observedAt: observed }];
     }));
     setNow(new Date());
   }, [getClient, userId]);
@@ -79,7 +98,7 @@ export function usePrinterLive(getClient: () => SupabaseClient | null, userId: s
     await load();
   }
 
-  return { records, bridges, now, connect, disconnect, reload: load };
+  return { records, bridges, now, problem, connect, disconnect, reload: load };
 }
 
 export type PrinterLive = ReturnType<typeof usePrinterLive>;
