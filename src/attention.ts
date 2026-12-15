@@ -6,6 +6,7 @@ import { orderDeadline, orderPayment, readyToPrint } from './orders';
 import { printQueue } from './print-queue';
 import { proposalFollowUp, proposalNumber } from './proposals';
 import { backupDue } from './backup';
+import type { LiveNotice } from './printer-live';
 import { lowStockAlert, orderStockNeeds, supplyStock, supplyUnit } from './supplies';
 
 export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard' | 'printers' | 'settings';
@@ -162,4 +163,13 @@ export function attentionCounts(items: readonly AttentionItem[]) {
     if (item.severity !== 'low') counts[item.page] = (counts[item.page] ?? 0) + 1;
   }
   return counts;
+}
+
+/** Adds the notices of the printer bridge to the list, keeping the most urgent first. */
+export function withLiveNotices(items: AttentionItem[], notices: readonly LiveNotice[]): AttentionItem[] {
+  if (!notices.length) return items;
+  const live = notices.map((notice): AttentionItem => notice.id.startsWith('live-done-')
+    ? { ...notice, page: 'orders', action: 'Ver encomendas', target: { type: 'page', page: 'orders' } }
+    : { ...notice, page: 'printers', action: 'Ver impressora', target: { type: 'page', page: 'printers' } });
+  return [...live, ...items].sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 }

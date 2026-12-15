@@ -123,6 +123,18 @@ Vendas com custo estimado (encomenda entregue sem conferência) ou sem custo inf
 
 Em **Impressoras**, a coluna **Horas impressas** soma o tempo das encomendas que entraram em produção e das vendas do Catálogo. Em **Manutenção**, adicione tarefas sugeridas (limpar e lubrificar eixos, nivelar a mesa, trocar o bico, conferir correias) ou crie as suas, com o intervalo em horas, e informe as horas que a máquina já tinha. Quando uma tarefa vence, ela aparece em **Precisa de atenção**. Toque em **Feito** depois de fazer.
 
+## Impressora em tempo real
+
+O Início e Encomendas mostram a impressora ao vivo: o arquivo que está imprimindo, a porcentagem, quanto falta e a hora em que termina (no horário do Brasil), a camada e as temperaturas. Quando a impressão termina e há encomendas em **Imprimindo**, aparece **Impressão concluída** em Precisa de atenção, para marcar as prontas. Pausa (por exemplo, filamento acabou) e erro também avisam, com o erro como urgente.
+
+Funciona com impressoras Klipper/Moonraker, como a Creality Hi (o status fica em `http://IP-DA-IMPRESSORA:7125/printer/info`). O app roda na internet e não alcança a rede da sua casa, por isso um programa pequeno, a **ponte** (`buzzy-ponte.py`, só Python, sem instalar mais nada), roda num computador ligado no mesmo Wi-Fi. Ela só lê o status (não comanda a impressora), envia a cada 10 segundos enquanto imprime e a cada minuto quando está parada.
+
+1. Aplique no Supabase a migração `20261215120000_buzzy_printer_live.sql`.
+2. Em **Impressoras → acompanhar em tempo real**, informe o endereço da impressora (tela da impressora → Rede) e toque em **Baixar a ponte**.
+3. Instale o Python em python.org (no Windows, marque **Add python.exe to PATH**) e dê dois cliques no `buzzy-ponte.py`. Deixe a janela aberta. Para iniciar com o Windows, coloque um atalho em `shell:startup`. O computador não pode entrar em suspensão.
+
+O arquivo baixado tem uma chave que só serve para enviar o status daquela impressora: a conta guarda apenas o SHA-256 dela (tabela `buzzy_printer_bridges`) e a função `buzzy_printer_push` só grava o status da impressora daquela chave (tabela `buzzy_printer_status`, cada conta só lê o seu). **Baixar a ponte de novo** cria uma chave nova e a anterior para de funcionar; **Desconectar** apaga a chave e o status. Se o endereço da impressora mudar, a ponte procura a impressora na rede local sozinha. Para testar sem enviar nada, rode `python buzzy-ponte.py --teste`. Sem sinal da ponte por 3 minutos, o cartão mostra **Sem sinal da ponte**. Sem a migração, Impressoras avisa que ela falta e o resto do app funciona normalmente.
+
 ## Clientes e WhatsApp
 
 Os nomes usados em encomendas e orçamentos entram em **Clientes** automaticamente. Cadastre o WhatsApp, o e-mail, o Instagram e observações. No Instagram, informe o @usuário ou o link do perfil. A ficha mostra um atalho para abrir o perfil. O **Último contato** usa a data do Brasil, mesmo para encomendas alteradas à noite. A lista mostra pedidos, o total em encomendas (todas, não só as entregues), quanto falta receber e clientes recorrentes. A ficha mostra o total em encomendas, o recebido e o a receber, as encomendas e só os orçamentos em aberto; os aprovados ficam recolhidos em **N orçamentos aprovados**, porque já aparecem como encomendas. Ao mudar o nome, as encomendas e os orçamentos acompanham.
@@ -153,7 +165,7 @@ A cópia automática protege contra erros no uso do app, mas fica no mesmo lugar
 
 1. Instale Node.js 22.12+ e execute `npm ci`.
 2. Copie `.env.example` para `.env.local` e preencha `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com a chave pública `sb_publishable_…` do projeto. Use `NEXT_PUBLIC_SUPABASE_URL` para informar a URL do projeto.
-3. Aplique as migrações em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Elas adicionam a revisão à tabela `buzzy_data`, criam a tabela privada das fotos, habilitam a restauração de cadastros e fotos em uma única transação e criam a tabela `buzzy_backups` das cópias semanais (uma por semana, as 4 mais recentes, cada conta só vê as suas). Sem essa última migração o app funciona normalmente e Configurações avisa que as cópias automáticas ainda não estão ativas.
+3. Aplique as migrações em `supabase/migrations/` pelo Supabase CLI ou SQL Editor. Elas adicionam a revisão à tabela `buzzy_data`, criam a tabela privada das fotos, habilitam a restauração de cadastros e fotos em uma única transação criam a tabela `buzzy_backups` das cópias semanais (uma por semana, as 4 mais recentes, cada conta só vê as suas) e as tabelas da impressora em tempo real. Sem essa última migração o app funciona normalmente e Configurações avisa que as cópias automáticas ainda não estão ativas.
 4. Habilite o provedor de e-mail no Supabase Auth e crie ou convide os usuários autorizados pelo painel do Supabase.
 5. Execute `npm run dev`. Quando a configuração pública está ausente, a tela oferece uma demonstração em memória. Exporte um backup para conservar os dados da demonstração.
 

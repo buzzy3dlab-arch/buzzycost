@@ -1,0 +1,85 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { newBridgeKey, parseLiveStatus, type LiveRecord } from './printer-live';
+
+/** Printers with a bridge: the list, 'demo' without an account, 'unavailable' when the tables are missing. */
+export type Bridges = { printerId: string; createdAt: string }[] | 'loading' | 'demo' | 'unavailable';
+
+const POLL_MS = 10_000;
+const missingTable = (code?: string) => code === 'PGRST205' || code === '42P01' || code === 'PGRST202';
+
+/** Live status of the printers sent by the bridge, read every few seconds while the app is on screen. */
+export function usePrinterLive(getClient: () => SupabaseClient | null, userId: string | null) {
+  const [records, setRecords] = useState<LiveRecord[]>([]);
+  const [bridges, setBridges] = useState<Bridges>(userId ? 'loading' : 'demo');
+  const [now, setNow] = useState(() => new Date());
+  const current = useRef(userId);
+  current.current = userId;
+
+  const load = useCallback(async () => {
+    const client = getClient();
+    if (!client || !userId) return;
+    const [linked, statuses] = await Promise.all([
+      client.from('buzzy_printer_bridges').select('printer_id,created_at').eq('user_id', userId),
+      client.from('buzzy_printer_status').select('printer_id,status,updated_at').eq('user_id', userId)
+    ]);
+    if (current.current !== userId) return;
+    if (linked.error || statuses.error) {
+      if (missingTable(linked.error?.code) || missingTable(statuses.error?.code)) setBridges('unavailable');
+      return;
+    }
+    setBridges(linked.data.map(row => ({ printerId: String(row.printer_id), createdAt: String(row.created_at) })));
+    setRecords(statuses.data.flatMap(row => {
+      const status = parseLiveStatus(row.status);
+      return status ? [{ printerId: String(row.printer_id), status, updatedAt: String(row.updated_at) }] : [];
+    }));
+    setNow(new Date());
+  }, [getClient, userId]);
+
+  const watching = Array.isArray(bridges) && bridges.length > 0;
+  useEffect(() => {
+    if (!userId) return;
+    void load();
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', refresh);
+    // Without a bridge there is nothing to follow: only the first read, and again when one is connected.
+    const timer = watching ? window.setInterval(refresh, POLL_MS) : undefined;
+    const clock = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.clearInterval(timer);
+      window.clearInterval(clock);
+    };
+  }, [load, userId, watching]);
+
+  /** Creates the key of a new bridge for a printer; the previous bridge of that printer stops working. */
+  async function connect(printerId: string) {
+    const client = getClient();
+    if (!client || !userId) throw new Error('Entre na sua conta para conectar a impressora.');
+    const { token, hash } = await newBridgeKey();
+    const { error } = await client.from('buzzy_printer_bridges').insert({ token_hash: hash, user_id: userId, printer_id: printerId });
+    if (error) throw new Error(missingTable(error.code)
+      ? 'Aplique no Supabase a migração da impressora em tempo real antes de conectar.'
+      : 'Não foi possível criar a ponte. Tente novamente.');
+    await load();
+    return token;
+  }
+
+  /** Turns off the bridge of a printer and clears its last status. */
+  async function disconnect(printerId: string) {
+    const client = getClient();
+    if (!client || !userId) return;
+    const [a, b] = await Promise.all([
+      client.from('buzzy_printer_bridges').delete().eq('user_id', userId).eq('printer_id', printerId),
+      client.from('buzzy_printer_status').delete().eq('user_id', userId).eq('printer_id', printerId)
+    ]);
+    if (a.error || b.error) throw new Error('Não foi possível desconectar. Tente novamente.');
+    await load();
+  }
+
+  return { records, bridges, now, connect, disconnect, reload: load };
+}
+
+export type PrinterLive = ReturnType<typeof usePrinterLive>;

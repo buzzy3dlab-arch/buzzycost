@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { defaultDirect } from '../catalog';
 import type { Channel, Data } from '../data';
@@ -23,8 +23,8 @@ const labels = {
 };
 type RegistryKey = keyof typeof labels;
 
-export function Registry({ kind, data, busy, save }: {
-  kind: RegistryKey; data: Data; busy: boolean; save: Save;
+export function Registry({ kind, data, busy, save, live }: {
+  kind: RegistryKey; data: Data; busy: boolean; save: Save; live?: ReactNode;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [caring, setCaring] = useState<string | null>(null);
@@ -109,6 +109,7 @@ export function Registry({ kind, data, busy, save }: {
       </form>}
       <Table cardsOnMobile labeled columns={labelsForKind.columns} items={items} cells={rowCells} empty="Nenhum cadastro encontrado." />
     </section>
+    {live}
   </>;
 }
 

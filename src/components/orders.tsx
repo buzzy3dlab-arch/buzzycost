@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, Check, ChevronRight, ClipboardList, MessageCircle, PackageCheck, Play, Plus, Wallet } from 'lucide-react';
 import { orderSupplyShortage, supplyShortages } from '../attention';
 import type { Focus, Links } from './links';
@@ -30,9 +30,9 @@ const cardsPerStage = 12;
 /** The board is the daily tool; the queue and the week stay one tap away instead of pushing it down the page. */
 type OrdersView = 'board' | 'queue' | 'week';
 
-export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, focus, links }: {
+export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, focus, links, printerLive }: {
   data: Data; busy: boolean; save: Save; readPhotos: ReadCatalogPhotos; onNew: () => void; onEdit: (order: Order) => void;
-  onProfit: (id: string, piece?: number) => void; focus: Focus; links: Links;
+  onProfit: (id: string, piece?: number) => void; focus: Focus; links: Links; printerLive?: ReactNode;
 }) {
   const [highlight, setHighlight] = useState<string | null>(null);
   const [view, setView] = useState<OrdersView>('board');
@@ -150,6 +150,7 @@ export function Orders({ data, busy, save, readPhotos, onNew, onEdit, onProfit, 
     <PageTitle title="Encomendas">
       <Button variant="primary" onClick={onNew} disabled={busy}><Plus aria-hidden="true" /> Nova encomenda</Button>
     </PageTitle>
+    {printerLive}
     {hasPlanning && <div className="orders-views" role="group" aria-label="O que mostrar">
       <Button variant={view === 'board' ? 'primary' : 'secondary'} aria-pressed={view === 'board'} onClick={() => setView('board')}>
         <ClipboardList aria-hidden="true" /> Quadro</Button>

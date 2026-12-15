@@ -30,8 +30,8 @@ const grams = new Intl.NumberFormat('pt-BR').format;
 const names = (list: readonly string[], shown = 2) =>
   list.slice(0, shown).join(', ') + (list.length > shown ? ` e mais ${list.length - shown}` : '');
 
-export function Home({ day, orders, supplies, attention, onCalculate, onOpen, onOpenOrder, onOpenPage, onMarkSeen }: {
-  day: string; orders: readonly Order[]; supplies: readonly Supply[]; attention: readonly AttentionItem[];
+export function Home({ day, orders, supplies, attention, printerLive, onCalculate, onOpen, onOpenOrder, onOpenPage, onMarkSeen }: {
+  day: string; orders: readonly Order[]; supplies: readonly Supply[]; attention: readonly AttentionItem[]; printerLive?: ReactNode;
   onCalculate: () => void; onOpen: (item: AttentionItem) => void; onOpenOrder: (id: string) => void;
   onOpenPage: (page: 'orders' | 'supplies') => void; onMarkSeen?: () => void;
 }) {
@@ -64,6 +64,7 @@ export function Home({ day, orders, supplies, attention, onCalculate, onOpen, on
     <PageTitle title="Início" description={displayDate(day)}>
       <Button variant="primary" onClick={onCalculate}><Calculator aria-hidden="true" /> Abrir calculadora</Button>
     </PageTitle>
+    {printerLive}
     <section className="home-now" aria-label="Agora">
       <NowCard icon={<Clock />} label="Atrasadas" value={late.length} tone={late.length ? 'danger' : 'calm'}
         detail={late.length ? names(late.map(order => order.name)) : 'Nenhuma encomenda atrasada'}

@@ -11,6 +11,8 @@ import { isProductPhoto, type Photos, type ReadCatalogPhotos } from './photos';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const configured = Boolean(url && key);
+/** The public address and key of the account server, for the printer bridge. */
+export const accountServer = url && key ? { url, key } : null;
 
 type Status = { message: string; error?: boolean };
 /** A deletion that can still be undone: the data before it and the save that made it. */
@@ -232,6 +234,8 @@ export function useWorkspace() {
     });
   }
 
+  const getClient = useCallback(() => client.current, []);
+
   const readPhoto = useCallback<Photos['read']>(async productId => {
     if (!configured) return demoPhotos.current.get(productId) ?? null;
     const userId = user.current;
@@ -317,7 +321,7 @@ export function useWorkspace() {
 
   return {
     data: account.snapshot?.data, userId: account.userId, loading: account.loading, conflict: account.conflict,
-    busy, configured, status, setStatus, login, logout, save, undo, undoLast, settleUndo, autoBackups, restoreAutoBackup, readPhoto, readCatalogPhotos, writePhoto,
+    busy, configured, status, setStatus, login, logout, save, getClient, undo, undoLast, settleUndo, autoBackups, restoreAutoBackup, readPhoto, readCatalogPhotos, writePhoto,
     reload: () => {
       if (!account.loading && !inFlight.current && account.userId) void load(account.userId, Boolean(account.snapshot));
     },

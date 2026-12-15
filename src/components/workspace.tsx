@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Boxes, Calculator, ClipboardList, FileText, House, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
-import { attentionCounts, attentionItems, type AttentionItem } from '../attention';
+import { attentionCounts, attentionItems, withLiveNotices, type AttentionItem } from '../attention';
 import { findCustomer } from '../customers';
 import type { Order, OrderItem, Product } from '../data';
 import { text, today } from '../format';
@@ -14,6 +14,9 @@ import { emptyBasket, readBasket, writeBasket, type Basket } from '../basket';
 import { useWorkspace } from '../use-workspace';
 import { acceptDecimalComma } from '../decimal-input';
 import { useAttention } from '../use-attention';
+import { usePrinterLive } from '../use-printer-live';
+import { liveNotices } from '../printer-live';
+import { PrinterLiveCards, PrinterLiveSetup } from './printer-live';
 import { AttentionStrip } from './attention-strip';
 import { Home } from './home';
 import { UndoToast } from './undo-toast';
@@ -175,7 +178,10 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const proposal = data.proposals.find(item => item.id === proposalId);
   const userId = model.userId;
   const [day, setDay] = useState(today);
-  const attention = useMemo(() => attentionItems(data, day), [data, day]);
+  const live = usePrinterLive(model.getClient, userId);
+  const dayAttention = useMemo(() => attentionItems(data, day), [data, day]);
+  const attention = useMemo(() => withLiveNotices(dayAttention, liveNotices(live.records, data, live.now)),
+    [dayAttention, data, live.records, live.now]);
   const { unseen, markSeen } = useAttention(attention, userId);
   const badges: Partial<Record<Page, number>> = attentionCounts(unseen);
   const moreBadge = moreNavigation.reduce((total, item) => total + (badges[item.key] ?? 0), 0);
@@ -324,6 +330,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
           {model.loading ? 'Recarregando…' : 'Recarregar dados'}
         </Button>}
         {page === 'home' && <Home day={day} orders={data.orders} supplies={data.supplies} attention={attention}
+          printerLive={<PrinterLiveCards live={live} data={data} onSetup={() => navigate('printers')} />}
           onCalculate={() => navigate('pricing')} onOpen={openNotice} onOpenOrder={id => links.openOrder(id)}
           onOpenPage={visitPage} onMarkSeen={unseen.length ? () => {
             markSeen(unseen);
@@ -348,13 +355,15 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
             createOrder={product => setOrderEditor({ product })} createProposal={setProposalSeed} />
         </div>}
         {page === 'orders' && <Orders {...context} readPhotos={model.readCatalogPhotos} focus={focus.order} links={links}
+          printerLive={<PrinterLiveCards live={live} data={data} compact onSetup={() => navigate('printers')} />}
           onNew={() => setOrderEditor({})} onEdit={order => setOrderEditor({ order })} onProfit={(id, piece) => setProfitTarget({ id, piece })} />}
         {page === 'proposals' && <Proposals proposals={data.proposals}
           onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
         {page === 'supplies' && <Supplies {...context} reload={reload} />}
         {page === 'customers' && <Customers {...context} reload={reload} focus={focus.customer} links={links} />}
         {(page === 'printers' || page === 'channels') &&
-          <Registry key={page} {...context} kind={page} />}
+          <Registry key={page} {...context} kind={page} live={page === 'printers' ? data.printers.filter(printer => !printer.archived)
+            .map(printer => <PrinterLiveSetup key={printer.id} printer={printer} live={live} data={data} />) : null} />}
         {page === 'settings' && <Settings {...context} installApp={installApp} readPhotos={model.readCatalogPhotos}
           autoBackups={model.autoBackups} restoreAutoBackup={model.restoreAutoBackup}
           onPhotosRestored={() => setPhotoRevision(revision => revision + 1)} />}

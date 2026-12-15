@@ -131,7 +131,7 @@ test('cadastra clientes novos e propaga a troca de nome', () => {
   const renamed = updateCustomer(withProposal, { ...created.data.customers[0], name: 'Ana S. Lima', phone: '(11) 91234-5678' });
   assert.equal(renamed.orders[0].customer, 'Ana S. Lima');
   assert.equal(renamed.proposals[0].customer, 'Ana S. Lima');
-  const [summary] = customerSummaries(renamed);
+  const [summary] = customerSummaries(renamed, day);
   assert.equal(summary.orders, 1);
   assert.equal(summary.pendingProposals, 1);
   assert.doesNotThrow(() => parseData(renamed));
