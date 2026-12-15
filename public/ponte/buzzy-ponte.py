@@ -14,6 +14,7 @@ import concurrent.futures
 import ipaddress
 import json
 import os
+import re
 import socket
 import ssl
 import sys
@@ -23,7 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 2
+VERSION = 3
 # Preenchido pelo app ao baixar a ponte. A chave so serve para enviar o status desta impressora.
 try:
     CONFIG = json.loads(r'''__BUZZY_CONFIG__''')
@@ -148,6 +149,17 @@ def discover(hostname):
     return found[0][0] if len(found) == 1 else None
 
 
+def file_estimate(filename):
+    """Tempo do fatiador escrito no nome do arquivo (Creality Print, Orca): ..._PLA_12h16m30s.gcode."""
+    name = re.sub(r'\.(gcode|g|gco|bgcode)$', '', os.path.basename(filename or ''), flags=re.I)
+    for part in reversed(re.split(r'[_\s.-]+', name)):
+        if re.fullmatch(r'(\d{1,3}d)?(\d{1,3}h)?(\d{1,3}m)?(\d{1,2}s)?', part, re.I) and re.search(r'\d[hm]', part, re.I):
+            units = {'d': 86400, 'h': 3600, 'm': 60, 's': 1}
+            total = sum(int(amount) * units[unit] for amount, unit in re.findall(r'(\d+)([dhms])', part.lower()))
+            return total or None
+    return None
+
+
 def number(value):
     return value if isinstance(value, (int, float)) and value == value else None
 
@@ -196,13 +208,16 @@ class Printer:
         progress = number((objects.get('display_status') or {}).get('progress')) or number((objects.get('virtual_sdcard') or {}).get('progress')) or 0
         remaining = None
         if state in ('printing', 'paused'):
-            estimate = self.estimated_time(filename)
-            if progress >= 0.1 and printed > 0:
-                remaining = max(0, printed / progress - printed)
-            elif estimate:
-                remaining = max(0, estimate - printed)
-            elif progress > 0.01 and printed > 0:
-                remaining = max(0, printed / progress - printed)
+            estimate = self.estimated_time(filename) or file_estimate(filename)
+            by_file = printed / progress - printed if progress > 0.01 and printed > 0 else None
+            by_slicer = (estimate - printed if printed > 0 else estimate * (1 - progress)) if estimate else None
+            if by_slicer is not None and by_file is not None and progress >= 0.1:
+                # Comeca pela estimativa do fatiador e passa a confiar no ritmo real conforme a impressao anda.
+                remaining = max(0, (1 - progress) * by_slicer + progress * by_file)
+            elif by_slicer is not None:
+                remaining = max(0, by_slicer)
+            elif by_file is not None:
+                remaining = max(0, by_file)
         info = stats.get('info') or {}
         status = {
             'state': state, 'file': filename, 'progress': round(min(1, max(0, progress)), 4),

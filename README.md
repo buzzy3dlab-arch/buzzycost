@@ -125,7 +125,7 @@ Em **Impressoras**, a coluna **Horas impressas** soma o tempo das encomendas que
 
 ## Impressora em tempo real
 
-O Início e Encomendas mostram a impressora ao vivo: o arquivo que está imprimindo, a porcentagem, quanto falta e a hora em que termina (no horário do Brasil), a camada e as temperaturas. Quando a impressão termina e há encomendas em **Imprimindo**, aparece **Impressão concluída** em Precisa de atenção, para marcar as prontas. Pausa (por exemplo, filamento acabou) e erro também avisam, com o erro como urgente.
+O Início e Encomendas mostram a impressora ao vivo: o arquivo que está imprimindo, a porcentagem, quanto falta e a hora em que termina (no horário do Brasil), a camada e as temperaturas. Quanto falta começa pela estimativa do fatiador (lida do arquivo ou do nome dele, como `…_PLA_12h16m30s.gcode` do Creality Print) e passa a usar o ritmo real conforme a impressão avança; entre um envio e outro o app continua descontando o tempo. Quando a impressão termina e há encomendas em **Imprimindo**, aparece **Impressão concluída** em Precisa de atenção, para marcar as prontas. Pausa (por exemplo, filamento acabou) e erro também avisam, com o erro como urgente.
 
 Funciona com impressoras Klipper/Moonraker, como a Creality Hi (o status fica em `http://IP-DA-IMPRESSORA:7125/printer/info`). O app roda na internet e não alcança a rede da sua casa, por isso um programa pequeno, a **ponte** (`buzzy-ponte.py`, só Python, sem instalar mais nada), roda num computador ligado no mesmo Wi-Fi. Ela só lê o status (não comanda a impressora), envia a cada 10 segundos enquanto imprime e a cada minuto quando está parada.
 

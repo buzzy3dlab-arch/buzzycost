@@ -7,7 +7,7 @@ import test from 'node:test';
 import { withLiveNotices, type AttentionItem } from '../src/attention.ts';
 import { initial, type Data } from '../src/data.ts';
 import { bridgeScript, cleanPrinterAddress, duration, finishTime, liveNotices, liveView, newBridgeKey, parseLiveStatus,
-  printName, timestamp, type LiveRecord } from '../src/printer-live.ts';
+  printName, fileEstimate, remaining, timestamp, type LiveRecord } from '../src/printer-live.ts';
 
 // 15/12/2026 14:00 in São Paulo (UTC-3).
 const now = new Date('2026-12-15T17:00:00.000Z');
@@ -175,4 +175,21 @@ test('a device with the clock ahead still shows the printer live once it sees a 
   assert.equal(liveView(skewed, now).kind, 'stale');
   assert.equal(liveView({ ...skewed, observedAt: now.getTime() - 15_000 }, now).kind, 'printing');
   assert.equal(liveView({ ...skewed, observedAt: now.getTime() - 4 * 60_000 }, now).kind, 'stale');
+});
+
+test('the time left comes from the slicer estimate in the file name when the bridge has none', () => {
+  assert.equal(fileEstimate('jesus parts.obj_PLA_12h16m30s.gcode'), 12 * 3600 + 16 * 60 + 30);
+  assert.equal(fileEstimate('Vaso_PETG_45m10s.gcode'), 45 * 60 + 10);
+  assert.equal(fileEstimate('caixa 1d2h3m.gcode'), 26 * 3600 + 180);
+  assert.equal(fileEstimate('Vaso.gcode'), null);
+  assert.equal(fileEstimate('modelo_v2_20s.gcode'), null);
+  const sent = new Date(now.getTime() - 20_000).toISOString();
+  // 1 h 16 min 30 s printed of 12 h 16 min 30 s: 11 h left at the send, 20 s ago (10 h 59 min 40 s now).
+  const view = liveView(record({ state: 'printing', file: 'jesus parts.obj_PLA_12h16m30s.gcode', progress: 0.01, printedSeconds: 3600 + 990,
+    remainingSeconds: null }, sent), now);
+  assert.equal(view.detail, '1% · faltam 11 h 00 min · termina amanhã às 01:00');
+  // Nothing printed yet (heating): the whole estimate is left.
+  assert.equal(remaining({ state: 'printing', file: 'a_2h0m0s.gcode', progress: 0, printedSeconds: 0 }), 7200);
+  // The bridge's own figure wins.
+  assert.equal(remaining({ state: 'printing', file: 'a_2h0m0s.gcode', remainingSeconds: 100 }), 100);
 });

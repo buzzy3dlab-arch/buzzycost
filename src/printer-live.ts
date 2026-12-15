@@ -66,6 +66,28 @@ export function printName(file?: string | null) {
   return file.split('/').pop()!.replace(/\.(gcode|g|gco|bgcode)$/i, '');
 }
 
+/** The slicer's time estimate written in the file name, like "…_PLA_12h16m30s.gcode" (Creality Print, Orca). Seconds or null. */
+export function fileEstimate(file?: string | null) {
+  // The last piece of the name that is only a duration: 12h16m30s, 1d2h3m, 45m10s.
+  const piece = printName(file).split(/[_\s.-]+/).reverse()
+    .find(part => /^(\d{1,3}d)?(\d{1,3}h)?(\d{1,3}m)?(\d{1,2}s)?$/i.test(part) && /\d[hm]/i.test(part));
+  if (!piece) return null;
+  const unit = { d: 86_400, h: 3_600, m: 60, s: 1 } as const;
+  let total = 0;
+  for (const [, amount, name] of piece.toLowerCase().matchAll(/(\d+)([dhms])/g)) total += Number(amount) * unit[name as keyof typeof unit];
+  return total > 0 ? total : null;
+}
+
+/** Seconds left: the bridge's figure, or else the file name's estimate less what was printed. */
+export function remaining(status: LiveStatus) {
+  if (status.remainingSeconds != null) return status.remainingSeconds;
+  const estimate = fileEstimate(status.file);
+  if (!estimate) return null;
+  const printed = status.printedSeconds ?? 0;
+  const progress = Math.min(1, Math.max(0, status.progress ?? 0));
+  return Math.max(0, printed > 0 ? estimate - printed : estimate * (1 - progress));
+}
+
 export type LiveView = {
   kind: LiveKind; title: string; detail: string; progress: number | null;
   /** Small facts for the card: layer and temperatures. */
@@ -95,9 +117,11 @@ export function liveView(record: LiveRecord, now: Date): LiveView {
   const ended = status.endedAt ? new Date(status.endedAt * 1000) : null;
   switch (status.state) {
     case 'printing': {
-      const left = status.remainingSeconds;
-      const detail = left != null
-        ? `${percent} · faltam ${duration(left)} · termina ${finishTime(new Date(now.getTime() + left * 1000), now)}`
+      const sentLeft = remaining(status);
+      // Counted from the send, so the time keeps going down between sends.
+      const finish = sentLeft == null ? null : updated.getTime() + sentLeft * 1000;
+      const detail = finish != null
+        ? `${percent} · faltam ${duration(Math.max(0, finish - now.getTime()) / 1000)} · termina ${finishTime(new Date(Math.round(finish / 60_000) * 60_000), now)}`
         : percent;
       return { kind: 'printing', title: `Imprimindo${name ? `: ${name}` : ''}`, detail, progress, facts };
     }
