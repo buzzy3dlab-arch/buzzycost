@@ -53,6 +53,8 @@ export function PrinterLiveSetup({ printer, live, data }: { printer: Printer; li
   const [downloaded, setDownloaded] = useState(false);
   const { bridges } = live;
   const linked = Array.isArray(bridges) && bridges.some(item => item.printerId === printer.id);
+  // Connected but nothing received yet: the steps stay on screen to help find what is missing.
+  const waiting = linked && !live.records.some(record => record.printerId === printer.id);
 
   async function downloadBridge() {
     const host = cleanPrinterAddress(address);
@@ -109,12 +111,15 @@ export function PrinterLiveSetup({ printer, live, data }: { printer: Printer; li
             <Unplug aria-hidden="true" /> Desconectar</Button>}
         </div>
         {error && <p className="status error" role="alert">{error}</p>}
-        {(downloaded || !linked) && <ol className="printer-live-steps">
+        {(downloaded || !linked || waiting) && <ol className="printer-live-steps">
           <li>No computador que fica ligado (Windows, Mac ou Linux), instale o Python em <strong>python.org</strong>.
             No Windows, marque <strong>Add python.exe to PATH</strong> na instalação.</li>
           <li>Coloque o arquivo <strong>buzzy-ponte.py</strong> numa pasta fixa (por exemplo, Documentos) e dê dois cliques nele.
             Abre uma janela preta: deixe ela aberta. No Mac ou Linux, rode <code>python3 buzzy-ponte.py</code>.</li>
           <li>Em alguns segundos esta tela e o Início mostram a impressora ao vivo.</li>
+          <li>Se nada aparecer, leia a janela da ponte: ela diz o que falta (linhas com <strong>[!!]</strong>). Se a janela não abrir
+            ou fechar sozinha, abra a pasta do arquivo, digite <code>cmd</code> na barra de endereço, aperte Enter e rode
+            {' '}<code>py buzzy-ponte.py</code>. A ponte também grava tudo em <strong>buzzy-ponte-log.txt</strong>, na mesma pasta.</li>
           <li>Para iniciar sozinho com o Windows: aperte Win+R, digite <code>shell:startup</code> e coloque ali um atalho do arquivo.
             Deixe o computador sem entrar em suspensão, senão a ponte para.</li>
         </ol>}

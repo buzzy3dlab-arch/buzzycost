@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """
 Ponte Buzzy Cost: le o status da impressora 3D (Klipper/Moonraker) na rede da sua casa
 e envia para a sua conta do Buzzy Cost, para o app mostrar a impressao em tempo real.
@@ -6,7 +6,7 @@ e envia para a sua conta do Buzzy Cost, para o app mostrar a impressao em tempo 
 So le: nao comanda, nao pausa e nao altera nada na impressora.
 Deixe esta janela aberta (ou o programa rodando) num computador ligado na mesma rede Wi-Fi da impressora.
 
-Uso:  python buzzy-ponte.py            (Windows: de dois cliques no arquivo)
+Uso:  python buzzy-ponte.py            (Windows: de dois cliques no arquivo ou rode: py buzzy-ponte.py)
       python buzzy-ponte.py --teste    (mostra o status uma vez, sem enviar)
       python buzzy-ponte.py --impressora 192.168.0.50   (troca o endereco da impressora)
 """
@@ -15,13 +15,15 @@ import ipaddress
 import json
 import os
 import socket
+import ssl
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 1
+VERSION = 2
 # Preenchido pelo app ao baixar a ponte. A chave so serve para enviar o status desta impressora.
 try:
     CONFIG = json.loads(r'''__BUZZY_CONFIG__''')
@@ -34,16 +36,50 @@ EVERY_PRINTING = 5        # segundos entre leituras durante a impressao
 EVERY_IDLE = 15           # segundos entre leituras com a impressora parada
 SEND_PRINTING = 10        # envia no maximo a cada 10 s durante a impressao
 HEARTBEAT = 60            # envia pelo menos a cada 60 s, para o app saber que a ponte esta ligada
-LOCAL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'buzzy-ponte-local.json')
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+LOCAL_FILE = os.path.join(FOLDER, 'buzzy-ponte-local.json')
+LOG_FILE = os.path.join(FOLDER, 'buzzy-ponte-log.txt')
+AGENT = f'BuzzyPonte/{VERSION} Python/{sys.version.split()[0]}'
 
 
 def log(message):
-    print(time.strftime('%H:%M:%S'), message, flush=True)
+    line = f'{time.strftime("%d/%m %H:%M:%S")} {message}'
+    try:
+        print(line, flush=True)
+    except (OSError, UnicodeError):
+        pass
+    # A copia em arquivo ajuda a descobrir o que houve depois que a janela fechou.
+    try:
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 300_000:
+            os.replace(LOG_FILE, LOG_FILE + '.old')
+        with open(LOG_FILE, 'a', encoding='utf-8') as file:
+            file.write(line + '\n')
+    except OSError:
+        pass
 
 
 def get_json(url, timeout=5.0):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={'Accept': 'application/json'}), timeout=timeout) as response:
+    request = urllib.request.Request(url, headers={'Accept': 'application/json', 'User-Agent': AGENT})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode('utf-8'))
+
+
+def reason(error):
+    """O motivo de uma falha de rede, em palavras."""
+    inner = getattr(error, 'reason', error)
+    if isinstance(inner, ssl.SSLCertVerificationError) or 'CERTIFICATE_VERIFY_FAILED' in str(inner):
+        if sys.platform == 'darwin':
+            return ('o Python nao tem os certificados de seguranca. No Mac, abra a pasta Aplicativos > Python 3.x '
+                    'e de dois cliques em "Install Certificates.command"; depois abra a ponte de novo.')
+        return ('o certificado de seguranca da conexao nao foi aceito. Um antivirus ou proxy pode estar '
+                'interceptando a internet deste computador.')
+    if isinstance(inner, socket.gaierror):
+        return 'este computador nao encontrou o endereco da conta (sem internet ou DNS com problema).'
+    if isinstance(inner, (socket.timeout, TimeoutError)):
+        return 'a conexao demorou demais.'
+    if isinstance(inner, ConnectionRefusedError):
+        return 'a conexao foi recusada.'
+    return f'{type(inner).__name__}: {inner}'
 
 
 def load_local():
@@ -190,12 +226,46 @@ class Printer:
         return status
 
 
+class Rejected(Exception):
+    """A conta nao aceitou o envio; message diz o motivo e o que fazer."""
+
+    def __init__(self, message, wait=True):
+        super().__init__(message)
+        self.wait = wait  # so adianta tentar de novo depois de alguem mudar algo
+
+
 def send(status):
     body = json.dumps({'bridge_token': CONFIG['token'], 'printer_status': status}).encode('utf-8')
-    request = urllib.request.Request(CONFIG['url'].rstrip('/') + '/rest/v1/rpc/buzzy_printer_push', data=body, method='POST', headers={
-        'apikey': CONFIG['key'], 'Content-Type': 'application/json', 'Prefer': 'return=minimal'})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        response.read()
+    headers = {'apikey': CONFIG['key'], 'Content-Type': 'application/json', 'Prefer': 'return=minimal', 'User-Agent': AGENT}
+    if not CONFIG['key'].startswith('sb_'):
+        # Chave anon antiga (JWT): o Supabase tambem espera no Authorization.
+        headers['Authorization'] = 'Bearer ' + CONFIG['key']
+    request = urllib.request.Request(CONFIG['url'].rstrip('/') + '/rest/v1/rpc/buzzy_printer_push', data=body, method='POST',
+                                     headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            response.read()
+    except urllib.error.HTTPError as error:
+        try:
+            text = error.read().decode('utf-8', 'replace')[:400]
+        except Exception:
+            text = ''
+        try:
+            detail = json.loads(text)
+        except ValueError:
+            detail = {}
+        detail = detail if isinstance(detail, dict) else {}
+        code = str(detail.get('code') or '')
+        message = str(detail.get('message') or text.strip() or error.reason)
+        if code == '42501' and 'Bridge key' in message:
+            raise Rejected('A conta recusou esta ponte: ela foi desconectada ou trocada por outra no app. '
+                           'Baixe a ponte de novo em Impressoras.')
+        if code in ('PGRST202', '42883') or error.code == 404:
+            raise Rejected('A conta ainda nao tem a funcao da impressora em tempo real. Aplique no Supabase a migracao '
+                           f'20261215120000_buzzy_printer_live.sql. (erro {error.code}: {message})')
+        if error.code in (401, 403) and ('apikey' in message.lower() or 'api key' in message.lower() or code.startswith('PGRST3')):
+            raise Rejected(f'A conta nao aceitou a chave publica do app (erro {error.code}: {message}). Baixe a ponte de novo.')
+        raise Rejected(f'A conta respondeu com erro {error.code}: {message}', wait=error.code < 500)
 
 
 def summary(status):
@@ -208,12 +278,34 @@ def summary(status):
     return state
 
 
+def pause():
+    """No Windows a janela fecha sozinha ao terminar: espera o Enter para a mensagem poder ser lida."""
+    if os.name == 'nt' and sys.stdin and sys.stdin.isatty():
+        try:
+            input('Aperte Enter para fechar.')
+        except (EOFError, OSError):
+            pass
+
+
+def check(host):
+    """Confere a impressora e a conta ao abrir, e diz em palavras o que funcionou e o que falta."""
+    log(f'Ponte Buzzy Cost {VERSION} para {CONFIG.get("name") or "a impressora"}. So leitura. Feche a janela para parar.')
+    log(f'Registro desta janela: {LOG_FILE}')
+    try:
+        result = get_json(f'http://{host}:{PORT}/printer/info').get('result') or {}
+        log(f'[ok] Impressora encontrada em {host} ({result.get("hostname") or "Klipper"}, {result.get("state") or "?"}).')
+    except Exception as error:
+        log(f'[!!] A impressora nao respondeu em {host}: {reason(error)}')
+        log('     Confira se a impressora esta ligada, no mesmo Wi-Fi deste computador, e se o endereco esta certo '
+            f'(abra http://{host}:{PORT}/printer/info no navegador deste computador). A ponte continua tentando e procura na rede.')
+
+
 def main():
     args = sys.argv[1:]
     test = '--teste' in args
     if CONFIG == {} or not all(CONFIG.get(name) for name in ('url', 'key', 'token', 'printer')):
         print('Esta ponte nao tem a configuracao da conta. Baixe a ponte pelo app: Impressoras > Acompanhar em tempo real.')
-        input('Enter para sair.') if os.name == 'nt' else None
+        pause()
         return 1
     local = load_local()
     host = local.get('host') or CONFIG['printer']
@@ -222,13 +314,14 @@ def main():
         local = {'host': host}
         save_local(local)
     hostname = local.get('hostname')
-    log(f'Ponte Buzzy Cost para {CONFIG.get("name") or "a impressora"} em {host}. So leitura. Feche a janela para parar.')
+    check(host)
 
     printer = Printer(host)
     last_sent = 0.0
     last_key = None
     failures = 0
     rejected = False
+    sent_once = False
     while True:
         try:
             status = printer.read()
@@ -260,19 +353,23 @@ def main():
         if due and not (rejected and now - last_sent < 300):
             try:
                 send(status)
+                if not sent_once:
+                    log('[ok] Status enviado para a conta. Abra o app: o Inicio mostra a impressora ao vivo.')
+                    sent_once = True
                 if key != last_key or rejected:
                     log(summary(status))
                 last_sent, last_key, rejected = now, key, False
-            except urllib.error.HTTPError as error:
+            except Rejected as error:
                 last_sent = now
-                if error.code in (401, 403):
-                    if not rejected:
-                        log('A conta recusou esta ponte. Ela foi desconectada ou trocada por outra no app. Baixe a ponte de novo.')
-                    rejected = True
-                else:
-                    log(f'Nao foi possivel enviar o status (erro {error.code}). Tentando de novo.')
-            except Exception:
-                log('Sem internet para enviar o status. Tentando de novo.')
+                if not error.wait:
+                    log(f'[!!] {error} Tentando de novo.')
+                elif not rejected:
+                    log(f'[!!] {error}')
+                    log('     Tentando de novo a cada 5 minutos.')
+                rejected = error.wait
+            except Exception as error:
+                last_sent = now
+                log(f'[!!] Nao foi possivel enviar o status: {reason(error)} Tentando de novo.')
         time.sleep(EVERY_PRINTING if printing else EVERY_IDLE)
 
 
@@ -281,3 +378,9 @@ if __name__ == '__main__':
         sys.exit(main())
     except KeyboardInterrupt:
         log('Ponte encerrada.')
+    except Exception:
+        log('[!!] A ponte parou por um erro inesperado:')
+        log(traceback.format_exc())
+        log('Envie esta mensagem (ou o arquivo buzzy-ponte-log.txt) para o suporte.')
+        pause()
+        sys.exit(1)

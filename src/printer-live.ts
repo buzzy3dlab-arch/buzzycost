@@ -69,7 +69,8 @@ export function liveView(record: LiveRecord, now: Date): LiveView {
     return { kind: 'stale', title: 'Sem sinal da ponte',
       detail: Number.isFinite(updated.getTime())
         ? `Último sinal ${finishTime(updated, now)}. O computador da ponte está ligado e com o programa aberto?`
-        : 'A ponte ainda não enviou nada.', progress: null, facts: [] };
+        : 'A ponte ainda não enviou nada. Veja a mensagem na janela da ponte (ou no arquivo buzzy-ponte-log.txt, na pasta dela).',
+      progress: null, facts: [] };
   }
   const progress = status.progress == null ? null : Math.min(1, Math.max(0, status.progress));
   const percent = progress === null ? '' : `${Math.floor(progress * 100)}%`;

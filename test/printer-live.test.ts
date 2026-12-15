@@ -137,6 +137,8 @@ test('the downloaded bridge carries the account settings and Python reads them i
   const template = readFileSync(new URL('../public/ponte/buzzy-ponte.py', import.meta.url), 'utf8');
   const config = { url: 'https://abc.supabase.co', key: 'sb_publishable_x', token: 'f'.repeat(64), printer: '192.168.0.50',
     name: 'Creality "Hi" \\ $& $1 ção' };
+  // On Windows a double-click goes through the py launcher: "/usr/bin/env python3" can land on the Microsoft Store stub.
+  assert.equal(template.split('\n')[0], '#!/usr/bin/python3');
   const script = bridgeScript(template, config);
   assert.ok(!script.includes('__BUZZY_CONFIG__'));
   assert.throws(() => bridgeScript('sem marcador', config), /incompleto/);
