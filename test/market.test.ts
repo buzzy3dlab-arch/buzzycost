@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { attentionItems } from '../src/attention.ts';
 import { initial, parseData, type Data, type MarketItem } from '../src/data.ts';
-import { analyzeMarketItem, importMarketPrices, marketCompetitors, marketResults, newMarketItem, referencePrice, seasonDate, upcomingSeasons } from '../src/market.ts';
+import { analyzeMarketItem, importMarketPrices, marketCompetitors, marketResults, newMarketItem, referencePrice, upcomingSeasons } from '../src/market.ts';
+import { seasonDate } from '../supabase/functions/market-radar/seasons.ts';
 import { syncOrders } from '../src/order-sync.ts';
 
 const day = '2026-12-10';

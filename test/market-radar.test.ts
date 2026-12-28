@@ -4,9 +4,12 @@ import { initial, parseData } from '../src/data.ts';
 import { analyzeMarketItem, newMarketItem } from '../src/market.ts';
 import { marketDemands, marketEases, marketSeasons } from '../src/market-options.ts';
 import { favoriteTrend, linkSource, parseRadarRun, radarSummary, withRadar } from '../src/market-radar.ts';
-import { radarRequest, readRadar } from '../supabase/functions/market-radar/core.ts';
+import { radarRequest, radarUsage, readRadar } from '../supabase/functions/market-radar/core.ts';
+import { nextSeasons, seasons } from '../supabase/functions/market-radar/seasons.ts';
 
-const trend = (name: string, extra = {}) => ({ name, reason: 'Entre os mais vendidos', demand: 'high', direction: 'rising', ease: 'easy', season: null,
+const day = '2026-12-28';
+
+const trend = (name: string, extra = {}) => ({ name, evidence: 'sales', reason: 'Entre os mais vendidos', demand: 'high', direction: 'rising', ease: 'easy', season: null,
   price: 39.9, links: ['https://www.shopee.com.br/item?id=1&utm_source=x'], ...extra });
 const response = (answer: unknown) => ({ status: 'completed', output: [
   { type: 'web_search_call', action: { type: 'search', sources: [{ type: 'url', url: 'https://shopee.com.br/item?id=1' }] } },
@@ -17,13 +20,13 @@ test('o radar descarta link inventado, favorito desconhecido e produto repetido'
   const result = readRadar(response({ trends: [trend('Organizador'), trend('organizador'), trend('Inventado', { links: ['https://falso.com/a'] }),
     trend('Perigoso', { links: ['javascript:alert(1)'] })],
   favorites: [{ id: 'm1', price: 25.555, seller: 'Loja', link: 'https://loja.com.br', demand: null, note: '' }, { id: 'outro', price: 1, link: 'https://loja.com.br' }],
-  stores: [{ name: 'Falsa', reason: '', link: 'https://falso.com' }] }), [{ id: 'm1', name: 'Vaso' }]);
+  stores: [{ name: 'Falsa', reason: '', link: 'https://falso.com' }] }), [{ id: 'm1', name: 'Vaso' }], day);
   assert.deepEqual(result.trends.map(entry => entry.name), ['Organizador']);
   assert.deepEqual(result.favorites.map(entry => [entry.id, entry.price]), [['m1', 25.56]]);
   assert.equal(result.stores.length, 0);
   assert.ok(row(1, result), 'o app lê o que o servidor grava');
-  assert.throws(() => readRadar(response({ trends: [] }), []), /fonte verificável/);
-  assert.throws(() => readRadar({ status: 'incomplete' }, []), /não terminou/);
+  assert.throws(() => readRadar(response({ trends: [] }), [], day), /prova verificável/);
+  assert.throws(() => readRadar({ status: 'incomplete' }, [], day), /não terminou/);
 });
 
 test('o servidor usa as mesmas opções do app e envia só nomes', () => {
@@ -31,7 +34,9 @@ test('o servidor usa as mesmas opções do app e envia só nomes', () => {
   const fields = JSON.parse(JSON.stringify(request.text.format.schema)).properties.trends.items.properties;
   assert.deepEqual(fields.demand.enum, [...marketDemands]);
   assert.deepEqual(fields.ease.enum, [...marketEases]);
-  assert.deepEqual(fields.season.enum, [...marketSeasons, null]);
+  assert.deepEqual([...seasons], [...marketSeasons]);
+  assert.deepEqual(fields.season.enum, ['back-to-school', 'carnival', null]);
+  assert.deepEqual(nextSeasons('2026-12-25', 0), [{ season: 'christmas', date: '2026-12-25' }]);
   assert.equal(request.input[1].content, '{"favoritos":[{"id":"m1","name":"Vaso"}],"nomes_da_rodada_anterior":["Chaveiro"]}');
 });
 
@@ -57,4 +62,21 @@ test('mostra o que é novo desde a pesquisa anterior e favorita um produto váli
   const item = favoriteTrend(summary.latest.result!.trends[1], summary.latest, 'n1', 'p1');
   assert.equal(parseData({ ...initial(), market: [item] }).market![0].license, 'unknown');
   assert.equal(item.prices[0].price, 39.9);
+});
+
+test('só fica o que tem prova, na época certa e sem uma loja dominar', () => {
+  const shop = (name: string, extra = {}) => trend(name, { links: ['https://loja.com.br/'], ...extra });
+  const result = readRadar(response({ favorites: [], stores: [], trends: [shop('A'), shop('B', { evidence: 'popularity' }), shop('C'),
+    trend('Só catálogo', { evidence: 'none' }), trend('Presépio', { season: 'christmas' }), trend('Porta-lápis', { season: 'back-to-school' }), trend('D'), trend('E')] }), [], day);
+  assert.deepEqual(result.trends.map(entry => entry.name), ['A', 'B', 'Porta-lápis', 'D', 'E']);
+});
+
+test('custo soma buscas e texto, inclusive de pesquisa que falhou', () => {
+  const answer = { usage: { input_tokens: 200_000, output_tokens: 10_000 }, output: [{ type: 'web_search_call', action: { type: 'search' } },
+    { type: 'web_search_call', action: { type: 'open_page' } }] };
+  const usage = radarUsage(answer, 'gpt-6-luna');
+  assert.deepEqual(usage, { searches: 1, input: 200_000, output: 10_000, cost: 0.035 });
+  assert.equal('cost' in radarUsage(answer, 'outro'), false);
+  const failed = parseRadarRun({ id: 9, created_at: '2026-12-28T12:00:00Z', status: 'failed', error: 'x', result: { usage } })!;
+  assert.ok(Math.abs(radarSummary([failed, { ...failed, id: 8 }]).monthCost - 0.07) < 1e-9);
 });

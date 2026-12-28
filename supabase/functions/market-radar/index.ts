@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { MAX_FAVORITES, radarRequest, readRadar, type Favorite } from './core.ts';
+import { MAX_FAVORITES, radarRequest, radarUsage, readRadar, type Favorite } from './core.ts';
 
 // The free plan stops a function at 150 s: give up a little before, in time to record it.
 const TIMEOUT_MS = 135_000;
@@ -15,6 +15,7 @@ async function research(userId: string, run: number) {
     const { error } = await admin.from('buzzy_market_radar').update(values).eq('id', run);
     if (error) console.error('radar: could not record the run', run, error.message);
   };
+  let usage: ReturnType<typeof radarUsage> | undefined;
   try {
     const [account, last] = await Promise.all([
       admin.from('buzzy_data').select('market:data->market').eq('user_id', userId).maybeSingle(),
@@ -26,21 +27,25 @@ async function research(userId: string, run: number) {
       .map((item: Favorite) => ({ id: item.id, name: item.name }));
     const previous = (last.data?.result?.trends ?? []).map((trend: { name: string }) => trend.name);
     const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const model = Deno.env.get('OPENAI_MODEL') || 'gpt-6-luna';
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { 'content-type': 'application/json', authorization: `Bearer ${Deno.env.get('OPENAI_API_KEY')}` },
-      body: JSON.stringify(radarRequest(Deno.env.get('OPENAI_MODEL') || 'gpt-6-luna', favorites, previous, day))
+      body: JSON.stringify(radarRequest(model, favorites, previous, day))
     });
     if (!response.ok) {
       console.error('radar: OpenAI', response.status, (await response.text()).slice(0, 500));
       throw new Error(response.status === 401 ? 'A OpenAI recusou a chave. Confira OPENAI_API_KEY no Supabase.'
         : response.status === 429 ? 'A conta da OpenAI está sem crédito ou no limite de uso.' : `A OpenAI respondeu com erro ${response.status}.`);
     }
-    await finish({ status: 'done', result: readRadar(await response.json(), favorites) });
+    const answer = await response.json();
+    usage = radarUsage(answer, model);
+    await finish({ status: 'done', result: { ...readRadar(answer, favorites, day), usage } });
   } catch (error) {
     const slow = error instanceof DOMException && error.name === 'TimeoutError';
     console.error('radar: run failed', run, error);
-    await finish({ status: 'failed', error: slow ? 'A pesquisa demorou demais.' : error instanceof Error ? error.message.slice(0, 300) : 'Erro desconhecido.' });
+    // A search with an answer that is no good was charged all the same.
+    await finish({ status: 'failed', ...(usage ? { result: { usage } } : {}), error: slow ? 'A pesquisa demorou demais.' : error instanceof Error ? error.message.slice(0, 300) : 'Erro desconhecido.' });
   }
 }
 

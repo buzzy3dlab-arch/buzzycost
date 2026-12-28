@@ -185,7 +185,7 @@ O CSV tem as colunas `produto`, `fonte`, `vendedor`, `preco`, `data` e `link`; s
 
 Toda semana uma IA com busca na web procura o que está vendendo ou ganhando procura em impressão 3D no Brasil. O resultado aparece em **Mercado → Em alta na impressão 3D**, com o motivo e os links. Toque em **Favoritar** para acompanhar: nas pesquisas seguintes, o radar procura também um preço atual de cada favorito (até 20). Produtos novos geram aviso no Início.
 
-São indícios, não números oficiais de venda. O servidor descarta produto cujo link não veio da busca, mas preço e motivo ainda podem estar errados. Preços achados para os favoritos aparecem como **encontrado pela IA** e podem ser excluídos. Para a OpenAI vão só os nomes dos favoritos e dos produtos da pesquisa anterior.
+São indícios, não números oficiais de venda. **Indício de venda** quer dizer quantidade vendida, avaliações ou posição em mais vendidos; **Modelo popular** é número de downloads ou curtidas, que não prova venda. O servidor descarta produto cujo link não veio da busca, que só aparece em catálogo, de data fora dos próximos 60 dias, e o terceiro com a mesma loja ou blog como prova. Ainda assim, preço e motivo ainda podem estar errados. Preços achados para os favoritos aparecem como **encontrado pela IA** e podem ser excluídos. Para a OpenAI vão só os nomes dos favoritos e dos produtos da pesquisa anterior.
 
 Para ativar, com o [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) ligado ao projeto (`supabase link`):
 
@@ -211,7 +211,7 @@ Para ativar, com o [Supabase CLI](https://supabase.com/docs/guides/local-develop
        body := '{}'::jsonb) $$);
    ```
 
-Defina também um limite de gasto na conta da OpenAI. Cada pesquisa faz até 15 buscas na web.
+Defina também um limite de gasto na conta da OpenAI. Cada pesquisa faz até 15 buscas na web, e a tela mostra o custo estimado pelos preços de dezembro de 2026.
 
 ## Configuração local
 

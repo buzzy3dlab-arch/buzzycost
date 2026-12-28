@@ -11,6 +11,8 @@ import { Button } from './ui/button';
 import { Tag } from './ui/display';
 
 const directions = { rising: 'Em alta', stable: 'Estável', falling: 'Em queda' };
+const evidenceNames = { sales: 'Indício de venda', popularity: 'Modelo popular' };
+const dollars = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format;
 const siteName = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 const preview = 6;
 
@@ -20,9 +22,10 @@ export function MarketRadarPanel({ radar, items, busy, onFavorite, onOpen }: {
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState('');
   const [expanded, setExpanded] = useState(false);
-  const { latest, running, failure, fresh } = radarSummary(radar.runs);
+  const { latest, running, failure, fresh, monthCost } = radarSummary(radar.runs);
   const followed = new Map(items.map(item => [searchKey(item.name), item.id]));
-  const trends = latest?.result?.trends ?? [];
+  // Proof of sale first; the AI's order is kept inside each kind.
+  const trends = [...latest?.result?.trends ?? []].sort((a, b) => Number(b.evidence === 'sales') - Number(a.evidence === 'sales'));
   const problem = message || (failure ? `A última pesquisa falhou: ${failure}` : '');
 
   async function search() {
@@ -51,7 +54,8 @@ export function MarketRadarPanel({ radar, items, busy, onFavorite, onOpen }: {
         const id = followed.get(searchKey(trend.name));
         return <li key={trend.name}>
           <strong>{trend.name}</strong>
-          <span className="row">{fresh.has(trend.name) && <Tag>Novo</Tag>}<Tag neutral>{directions[trend.direction]}</Tag>
+          <span className="row">{trend.evidence && <Tag neutral={trend.evidence !== 'sales'}>{evidenceNames[trend.evidence]}</Tag>}
+            {fresh.has(trend.name) && <Tag>Novo</Tag>}<Tag neutral>{directions[trend.direction]}</Tag>
             <Tag neutral>Procura {marketDemandNames[trend.demand].toLocaleLowerCase('pt-BR')}</Tag>
             {trend.season && <Tag neutral>{marketSeasonNames[trend.season]}</Tag>}</span>
           <p>{trend.reason}</p>
@@ -63,6 +67,7 @@ export function MarketRadarPanel({ radar, items, busy, onFavorite, onOpen }: {
       })}</ul>
       {trends.length > preview && <Button size="small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? 'Mostrar menos' : `Ver mais (${trends.length - preview})`}</Button>}
+      {latest.cost !== undefined && <p>Custo estimado: {dollars(latest.cost)} nesta pesquisa, {dollars(monthCost)} no mês.</p>}
       {latest.result!.stores.length > 0 && <details className="market-help"><summary>Lojas em destaque</summary>
         <ul className="market-stores">{latest.result!.stores.map(store => <li key={store.link}>
           <a href={store.link} target="_blank" rel="noopener noreferrer">{store.name}</a> <small>{store.reason}</small></li>)}</ul></details>}
