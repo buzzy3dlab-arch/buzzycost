@@ -55,3 +55,13 @@ grant execute on function public.buzzy_market_radar_claim(uuid) to service_role;
 
 -- A função lê os nomes dos favoritos para procurar o preço deles.
 grant select on public.buzzy_data to service_role;
+
+-- Confere a senha do agendamento, que o próprio banco gera e guarda no Vault: ninguém precisa ver nem copiar.
+-- $1, e não o nome: a view do Vault também tem uma coluna secret.
+create or replace function public.buzzy_market_radar_is_schedule(secret text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from vault.decrypted_secrets as saved where saved.name = 'radar_secret'
+    and extensions.digest(saved.decrypted_secret, 'sha256') = extensions.digest($1, 'sha256'));
+$$;
+revoke all on function public.buzzy_market_radar_is_schedule(text) from public, anon, authenticated;
+grant execute on function public.buzzy_market_radar_is_schedule(text) to service_role;

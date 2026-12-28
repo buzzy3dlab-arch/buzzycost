@@ -10,12 +10,6 @@ const reply = (status: number, body: unknown) => Response.json(body, { status, h
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}').default;
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
-async function sameSecret(a: string, b: string) {
-  const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
-  const [x, y] = await Promise.all([digest(a), digest(b)]);
-  return x.reduce((difference, byte, index) => difference | (byte ^ y[index]), 0) === 0;
-}
-
 async function research(userId: string, run: number) {
   const finish = async (values: Record<string, unknown>) => {
     const { error } = await admin.from('buzzy_market_radar').update(values).eq('id', run);
@@ -65,9 +59,10 @@ Deno.serve(async request => {
   try {
     if (!Deno.env.get('OPENAI_API_KEY')) return reply(503, { reason: 'key' });
     const cron = request.headers.get('x-radar-secret');
-    const secret = Deno.env.get('RADAR_CRON_SECRET');
     if (cron !== null) {
-      if (!secret || !await sameSecret(cron, secret)) return reply(401, { reason: 'auth' });
+      const check = await admin.rpc('buzzy_market_radar_is_schedule', { secret: cron });
+      if (check.error) throw check.error;
+      if (check.data !== true) return reply(401, { reason: 'auth' });
       const { data, error } = await admin.from('buzzy_market_radar_access').select('user_id').eq('weekly', true).limit(5);
       if (error) throw error;
       const results = await Promise.all(data.map(({ user_id }) => start(user_id)));

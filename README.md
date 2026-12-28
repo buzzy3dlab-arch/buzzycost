@@ -190,7 +190,7 @@ São indícios, não números oficiais de venda. O servidor descarta produto cuj
 Para ativar, com o [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) ligado ao projeto (`supabase link`):
 
 1. Aplique `supabase/migrations/20261228210000_buzzy_market_radar.sql` no **SQL Editor**.
-2. Em **Edge Functions → Secrets**, cadastre `OPENAI_API_KEY` e `RADAR_CRON_SECRET` (uma senha longa e aleatória). `OPENAI_MODEL` é opcional; o padrão é `gpt-6-luna`. Nunca coloque essas chaves no app nem na Vercel.
+2. Em **Edge Functions → Secrets**, cadastre `OPENAI_API_KEY`. `OPENAI_MODEL` é opcional; o padrão é `gpt-6-luna`. Nunca coloque a chave no app nem na Vercel.
 3. Publique a função: `supabase functions deploy market-radar`.
 4. Libere a sua conta no SQL Editor. O limite padrão é de 10 pesquisas por mês, contando as que falham:
 
@@ -199,14 +199,13 @@ Para ativar, com o [Supabase CLI](https://supabase.com/docs/guides/local-develop
      select id from auth.users where email = 'SEU_EMAIL';
    ```
 
-5. Ative as extensões `pg_cron` e `pg_net` e agende para segunda-feira às 8h17 (11h17 UTC):
+5. Ative as extensões `pg_cron` e `pg_net` e agende para segunda-feira às 8h17 (11h17 UTC). O banco gera a senha do agendamento:
 
    ```sql
-   select vault.create_secret('https://SEU_PROJETO.supabase.co', 'radar_url');
-   select vault.create_secret('O_MESMO_RADAR_CRON_SECRET', 'radar_secret');
+   select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'radar_secret');
    select cron.schedule('market-radar', '17 11 * * 1', $$
      select net.http_post(
-       url := (select decrypted_secret from vault.decrypted_secrets where name = 'radar_url') || '/functions/v1/market-radar',
+       url := 'https://SEU_PROJETO.supabase.co/functions/v1/market-radar',
        headers := jsonb_build_object('Content-Type', 'application/json',
          'x-radar-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'radar_secret')),
        body := '{}'::jsonb) $$);
