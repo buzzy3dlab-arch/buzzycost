@@ -9,7 +9,7 @@ import { nextSeasons, seasons } from '../supabase/functions/market-radar/seasons
 
 const day = '2026-12-28';
 
-const trend = (name: string, extra = {}) => ({ name, evidence: 'sales', reason: 'Entre os mais vendidos', demand: 'high', direction: 'rising', ease: 'easy', season: null,
+const trend = (name: string, extra = {}) => ({ name, printed: true, evidence: 'sales', reason: 'Entre os mais vendidos', demand: 'high', direction: 'rising', ease: 'easy', season: null,
   price: 39.9, links: ['https://www.shopee.com.br/item?id=1&utm_source=x'], ...extra });
 const response = (answer: unknown) => ({ status: 'completed', output: [
   { type: 'web_search_call', action: { type: 'search', sources: [{ type: 'url', url: 'https://shopee.com.br/item?id=1' }] } },
@@ -67,9 +67,9 @@ test('mostra o que é novo desde a pesquisa anterior e favorita um produto váli
 test('só fica o que tem prova, na época certa e sem uma loja dominar', () => {
   const shop = (name: string, extra = {}) => trend(name, { links: ['https://loja.com.br/'], ...extra });
   const result = readRadar(response({ favorites: [], stores: [], trends: [shop('A'), shop('B', { evidence: 'popularity' }), shop('C'),
-    trend('Só catálogo', { evidence: 'none' }), trend('Presépio', { season: 'christmas' }), trend('Porta-lápis', { season: 'back-to-school' }), trend('D'), trend('E')] }), [], day);
+    trend('Mochila', { printed: false }), trend('Só catálogo', { evidence: 'none' }), trend('Presépio', { season: 'christmas' }), trend('Porta-lápis', { season: 'back-to-school' }), trend('D'), trend('E')] }), [], day);
   assert.deepEqual(result.trends.map(entry => entry.name), ['A', 'B', 'Porta-lápis', 'D', 'E']);
-  assert.deepEqual(result.discarded.map(entry => [entry.name, entry.why]), [['C', 'site'], ['Só catálogo', 'evidence'], ['Presépio', 'season']]);
+  assert.deepEqual(result.discarded.map(entry => [entry.name, entry.why]), [['C', 'site'], ['Mochila', 'not-3d'], ['Só catálogo', 'evidence'], ['Presépio', 'season']]);
 });
 
 test('custo soma buscas e texto, inclusive de pesquisa que falhou', () => {
