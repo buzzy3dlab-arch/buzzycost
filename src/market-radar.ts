@@ -10,7 +10,8 @@ const link = z.string().check(z.maxLength(500), z.regex(/^https?:\/\/\S+$/i));
 const price = z.optional(z.number().check(z.positive(), z.lte(1e6)));
 const resultSchema = z.object({
   trends: z.array(z.object({ name: short, evidence: z.optional(z.enum(['sales', 'popularity'])), reason: note, links: z.array(link), demand: z.enum(marketDemands),
-    direction: z.enum(['rising', 'stable', 'falling']), ease: z.optional(z.enum(marketEases)), season: z.optional(z.enum(marketSeasons)), price })),
+    direction: z.enum(['rising', 'stable', 'falling']), ease: z.optional(z.enum(marketEases)), season: z.optional(z.enum(marketSeasons)), price,
+    photo: z.optional(z.object({ url: z.string().check(z.maxLength(1000), z.regex(/^https:\/\/\S+$/)), source: link })) })),
   favorites: z.array(z.object({ id: short, link, price, seller: z.optional(short), demand: z.optional(z.enum(marketDemands)), note })),
   stores: z.array(z.object({ name: short, reason: note, link }))
 });

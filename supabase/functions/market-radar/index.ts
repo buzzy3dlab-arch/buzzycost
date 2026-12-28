@@ -28,11 +28,18 @@ async function research(userId: string, run: number) {
     const previous = (last.data?.result?.trends ?? []).map((trend: { name: string }) => trend.name);
     const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const model = Deno.env.get('OPENAI_MODEL') || 'gpt-6-luna';
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS),
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const ask = (photos: boolean) => fetch('https://api.openai.com/v1/responses', {
+      method: 'POST', signal,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${Deno.env.get('OPENAI_API_KEY')}` },
-      body: JSON.stringify(radarRequest(model, favorites, previous, day))
+      body: JSON.stringify(radarRequest(model, favorites, previous, day, photos))
     });
+    let response = await ask(true);
+    if (response.status === 400) {
+      // Refused before any search, so not charged: a model without picture search still finds the products.
+      console.error('radar: OpenAI refused the request with pictures', (await response.text()).slice(0, 500));
+      response = await ask(false);
+    }
     if (!response.ok) {
       console.error('radar: OpenAI', response.status, (await response.text()).slice(0, 500));
       throw new Error(response.status === 401 ? 'A OpenAI recusou a chave. Confira OPENAI_API_KEY no Supabase.'

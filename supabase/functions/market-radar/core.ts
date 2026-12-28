@@ -28,19 +28,20 @@ const list = (properties: Json) => ({ type: 'array', items: object(properties) }
 
 const answerSchema = (seasons: string[]) => object({
   trends: list({ name: string, printed: { type: 'boolean' }, evidence: pick(evidences), reason: string, demand: pick(demands), direction: pick(directions), ease: pick(eases), season: maybe(seasons),
-    price, links: { type: 'array', items: string } }),
+    price, photo: { type: ['string', 'null'], description: 'image_url de um resultado de imagem da busca, ou null.' }, links: { type: 'array', items: string } }),
   favorites: list({ id: string, price, seller: { type: ['string', 'null'] }, link: { type: ['string', 'null'] }, demand: maybe(demands), note: string }),
   stores: list({ name: string, reason: string, link: string })
 });
 
 /** The request to OpenAI's Responses API. Only product names leave the account: no customers, costs or sales. */
-export function radarRequest(model: string, favorites: Favorite[], previous: string[], day: string) {
+export function radarRequest(model: string, favorites: Favorite[], previous: string[], day: string, photos = true) {
   const dates = nextSeasons(day, SEASON_DAYS);
   const data = JSON.stringify({ favoritos: favorites, nomes_da_rodada_anterior: previous });
   return {
     model, store: false, max_tool_calls: MAX_SEARCHES, max_output_tokens: 16_000, reasoning: { effort: 'low' },
-    tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' } }],
-    include: ['web_search_call.action.sources'],
+    tools: [{ type: 'web_search', search_context_size: 'low',
+      ...(photos ? { search_content_types: ['text', 'image'], image_settings: { max_results: 5, caption: true } } : {}), user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' } }],
+    include: ['web_search_call.action.sources', ...(photos ? ['web_search_call.results'] : [])],
     text: { format: { type: 'json_schema', name: 'radar', strict: true, schema: answerSchema(dates.map(entry => entry.season)) } },
     input: [
       { role: 'system', content: `Você pesquisa o mercado brasileiro para uma oficina pequena de impressão 3D (FDM, PLA e PETG, uma Creality Hi). Hoje é ${day}.
@@ -54,6 +55,8 @@ Descubra na web o que está vendendo mais ou ganhando procura agora em produtos 
 - reason: até 200 caracteres, com o número encontrado e onde. Não invente números.
 - demand: "very-high" e "high" só com evidence "sales".
 - links: de 1 a 3 páginas que você abriu ou que apareceram na busca e comprovam o indício, a mais forte primeiro. No máximo ${MAX_PER_SITE} produtos com a mesma loja ou blog como prova.
+- Prefira o link direto do anúncio ou do modelo ao de uma lista de busca.
+- photo: a imagem do próprio produto entre os resultados de imagem da busca, de preferência a do anúncio citado. Se nenhuma mostrar esse produto, use null.
 - Repita o nome da rodada anterior quando for o mesmo produto, mas só se ainda houver prova atual.
 - favorites: para cada favorito, um anúncio atual da peça impressa em 3D com preço, vendedor e link, a procura e uma observação curta. Se não achar, use null.
 - stores: até 5 lojas brasileiras que vendem peças impressas em 3D, em destaque, com link.
@@ -93,6 +96,34 @@ const clean = (value: unknown, limit: number) => typeof value === 'string' ? val
 const among = (value: unknown, values: string[]) => typeof value === 'string' && values.includes(value) ? value : undefined;
 const amount = (value: unknown) => typeof value === 'number' && value > 0 && value <= 1e6 ? Math.round(value * 100) / 100 || undefined : undefined;
 
+type Photo = { url: string; source: string };
+const plainWords = (text: string) => new Set(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
+/** Words nearly every result has, which say nothing about which product is in the picture. */
+const commonWords = new Set(['impresso', 'impressa', 'impressao', 'para', 'personalizado', 'personalizada', 'suporte', 'organizador', 'printed', 'print', 'modelo', 'produto']);
+
+/** The pictures the search returned, by address. */
+function searchPhotos(output: unknown) {
+  const photos = new Map<string, Photo & { caption: string }>();
+  for (const call of objects(output)) for (const image of objects(call.type === 'web_search_call' ? call.results : [])) {
+    const { image_url: full, thumbnail_url: thumbnail, source_website_url: source } = image;
+    const url = [thumbnail, full].find(entry => typeof entry === 'string' && entry.length <= 1000 && /^https:\/\/\S+$/.test(entry)) as string | undefined;
+    if (image.type !== 'image_result' || !url || !pageKey(source)) continue;
+    const photo = { url, source: source as string, caption: clean(image.caption, 500) };
+    for (const key of [full, thumbnail]) if (typeof key === 'string') photos.set(key, photo);
+  }
+  return photos;
+}
+
+/** The picture the AI chose, when the search really returned it; without one, the picture whose caption has every word of the name that matters. */
+function photoOf(name: string, chosen: unknown, photos: ReturnType<typeof searchPhotos>): Photo | undefined {
+  const wanted = [...plainWords(name)].filter(word => !commonWords.has(word));
+  const photo = (typeof chosen === 'string' ? photos.get(chosen) : undefined) ?? (wanted.length ? [...photos.values()].find(entry => {
+    const caption = plainWords(entry.caption);
+    return wanted.every(word => caption.has(word));
+  }) : undefined);
+  return photo && { url: photo.url, source: photo.source };
+}
+
 /**
  * Reads the answer and keeps only what has a page the search really returned: a link the AI made up is dropped,
  * and a product without any real page goes with it. The same for a product that is not 3D printed, only on offer, out of season,
@@ -119,6 +150,7 @@ export function readRadar(response: unknown, favorites: Favorite[], day: string)
   if (!isObject(parsed)) throw new Error('A resposta da IA veio incompleta.');
   const real = (link: unknown) => { const key = pageKey(link); return key !== null && pages.has(key); };
 
+  const photos = searchPhotos(response.output);
   const names = new Set<string>();
   const perSite = new Map<string, number>();
   const near = nextSeasons(day, SEASON_DAYS).map(entry => entry.season as string);
@@ -143,7 +175,8 @@ export function readRadar(response: unknown, favorites: Favorite[], day: string)
     perSite.set(site, used + 1);
     names.add(name.toLowerCase());
     return [{ name, evidence, reason: clean(entry.reason, 300), links, demand: among(entry.demand, demands) ?? 'medium',
-      direction: among(entry.direction, directions) ?? 'stable', ease: among(entry.ease, eases), season: among(entry.season, near), price: amount(entry.price) }];
+      direction: among(entry.direction, directions) ?? 'stable', ease: among(entry.ease, eases), season: among(entry.season, near), price: amount(entry.price),
+      photo: photoOf(name, entry.photo, photos) }];
   }).slice(0, 15);
   const known = new Set(favorites.map(favorite => favorite.id));
   const found = objects(parsed.favorites).flatMap(entry => {

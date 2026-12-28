@@ -81,3 +81,15 @@ test('custo soma buscas e texto, inclusive de pesquisa que falhou', () => {
   const failed = parseRadarRun({ id: 9, created_at: '2026-12-28T12:00:00Z', status: 'failed', error: 'x', result: { usage } })!;
   assert.ok(Math.abs(radarSummary([failed, { ...failed, id: 8 }]).monthCost - 0.07) < 1e-9);
 });
+
+test('foto só entra quando veio da busca: a escolhida pela IA ou a que a legenda confirma', () => {
+  const image = (url: string, caption: string | null, thumbnail: string | null = null) => ({ type: 'image_result', image_url: url, thumbnail_url: thumbnail,
+    source_website_url: 'https://loja.com.br/p', caption });
+  const answer = response({ favorites: [], stores: [], trends: [trend('Vaso canelado', { photo: 'https://img.com/a.jpg' }), trend('Suporte para tablet'),
+    trend('Porta-lápis', { photo: 'https://inventada.com/x.jpg' })] }) as { output: object[] };
+  answer.output.push({ type: 'web_search_call', action: { type: 'search' }, results: [image('https://img.com/a.jpg', null, 'https://img.com/a-min.jpg'),
+    image('http://img.com/sem-https.jpg', 'Porta-lápis'), image('https://img.com/b.jpg', 'Suporte de Tablet impresso em 3D')] });
+  const { trends } = readRadar(answer, [], day);
+  assert.deepEqual(trends.map(entry => entry.photo?.url), ['https://img.com/a-min.jpg', 'https://img.com/b.jpg', undefined]);
+  assert.equal('search_content_types' in radarRequest('m', [], [], day, false).tools[0], false);
+});

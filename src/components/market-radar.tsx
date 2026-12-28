@@ -16,6 +16,14 @@ const dollars = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'U
 const siteName = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 const preview = 6;
 
+/** A picture from another site can stop loading at any time: then the product goes without it. */
+function TrendPhoto({ name, photo }: { name: string; photo: NonNullable<RadarTrend['photo']> }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return <a className="market-photo" href={photo.source} target="_blank" rel="noopener noreferrer" aria-label={`Foto de ${name}, em ${siteName(photo.source)}`}>
+    <img src={photo.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} /></a>;
+}
+
 export function MarketRadarPanel({ radar, items, busy, onFavorite, onOpen }: {
   radar: MarketRadar; items: readonly MarketItem[]; busy: boolean; onFavorite: (trend: RadarTrend, run: RadarRun) => void; onOpen: (id: string) => void;
 }) {
@@ -49,10 +57,11 @@ export function MarketRadarPanel({ radar, items, busy, onFavorite, onOpen }: {
     {!running && problem && <p className="status error" role="alert">{problem}</p>}
     {radar.state === 'ready' && !latest && !running && <p>Nenhuma pesquisa concluída ainda.</p>}
     {latest && <>
-      <p>Pesquisa de {displayDate(latest.date)}. São indícios encontrados pela IA na web, não números oficiais de venda. Confira as fontes antes de produzir.</p>
+      <p>Pesquisa de {displayDate(latest.date)}. São indícios encontrados pela IA na web, não números oficiais de venda. Confira as fontes antes de produzir. As fotos vêm da busca e podem mostrar um produto parecido.</p>
       <ul className="market-trends">{(expanded ? trends : trends.slice(0, preview)).map(trend => {
         const id = followed.get(searchKey(trend.name));
         return <li key={trend.name}>
+          {trend.photo && <TrendPhoto key={trend.photo.url} name={trend.name} photo={trend.photo} />}
           <strong>{trend.name}</strong>
           <span className="row">{trend.evidence && <Tag neutral={trend.evidence !== 'sales'}>{evidenceNames[trend.evidence]}</Tag>}
             {fresh.has(trend.name) && <Tag>Novo</Tag>}<Tag neutral>{directions[trend.direction]}</Tag>
