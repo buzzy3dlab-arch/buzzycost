@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { DEFAULT_MARGIN, FILAMENT_PRICE_PER_KG, filamentTypes, MAX_FILAMENT_PRICE_PER_KG } from './catalog';
 import { instagramUsername } from './customers';
+import { marketDemands, marketEases, marketLicenses, marketSeasons, marketSources, marketStages } from './market-options';
 import { nuvemshopPlans } from './nuvemshop';
 import { orderStages, paymentMethodIds } from './orders';
 import { maxSuppliesPerQuote, maxSupplyQuantity, maxSupplyStock, supplyBases } from './supplies';
@@ -167,6 +168,29 @@ const expense = z.object({ id: text, name: text, amount: amount.check(z.positive
   /** Repeats every month from `date` until `until`, when given. */
   monthly: z.optional(z.boolean()), until: z.optional(date) });
 
+/** A price seen in the market. Prices of the same source and seller make that competitor's history. */
+const marketPrice = z.object({ id: text, date, source: z.enum(marketSources), seller: z.optional(text),
+  price: amount.check(z.positive()), link: z.optional(link) });
+/** A product followed in Mercado, in the catalog or not. */
+const marketItem = z.object({ id: text, name: text, stage: z.enum(marketStages), createdOn: date,
+  /** The catalog piece, whose cost and printing time are used. */
+  productId: z.optional(text),
+  /** Weight and time of one piece in the slicer, for a product not in the catalog yet. */
+  estimate: z.optional(z.object({ grams: amount.check(z.positive(), z.lte(100_000)),
+    minutes: z.int().check(z.gte(1), z.lte(100_000)), extras: z.optional(amount) })),
+  /** Same ids as in a quote: direct, nuvemshop or custom:<id>. */
+  channelId: z.string().check(z.minLength(1), z.maxLength(167)),
+  demand: z.optional(z.enum(marketDemands)),
+  /** How many ads the search shows. */
+  competitors: z.optional(z.int().check(z.gte(0), z.lte(10_000_000))),
+  /** Change of interest in %, as read in Google Trends. */
+  trend: z.optional(z.number().check(z.gte(-100), z.lte(10_000))),
+  ease: z.optional(z.enum(marketEases)),
+  /** When demand, ads or trend were last informed. */
+  checkedOn: z.optional(date),
+  license: z.enum(marketLicenses), modelLink: z.optional(link), season: z.optional(z.enum(marketSeasons)), notes: z.optional(note),
+  prices: records(marketPrice) });
+
 const schema = z.object({
   version: z.literal(1),
   settings: z.object({ energy: amount, target: amount.check(z.lt(100)),
@@ -189,7 +213,8 @@ const schema = z.object({
   customers: z._default(records(customer), []),
   expenses: z._default(records(expense), []),
   stockRuns: z._default(records(stockRun), []),
-  readyStockCounts: z.optional(records(readyStockCount))
+  readyStockCounts: z.optional(records(readyStockCount)),
+  market: z.optional(records(marketItem))
 });
 
 export type Data = z.infer<typeof schema>;
@@ -212,6 +237,8 @@ export type PrintFailure = z.infer<typeof printFailure>;
 export type StockRun = z.infer<typeof stockRun>;
 export type ProposalItem = z.infer<typeof proposalItem>;
 export type MaintenanceTask = z.infer<typeof maintenanceTask>;
+export type MarketItem = z.infer<typeof marketItem>;
+export type MarketPrice = z.infer<typeof marketPrice>;
 export type Profile = z.infer<typeof profile>;
 
 export const initial = (): Data => ({

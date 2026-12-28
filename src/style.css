@@ -1143,3 +1143,52 @@ form.pricing-grid ~ .setup-guide { margin-top: 1rem; }
   .printer-live[data-kind="printing"] .printer-live-dot { animation: none; }
   .printer-live-bar span { transition: none; }
 }
+
+/* Mercado */
+.market-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin-bottom: 1rem; }
+.market-metric { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: .1rem .5rem; }
+.market-metric svg { display: block; width: 1.05rem; color: var(--accent); }
+.market-metric p { margin: 0; line-height: 1.3; }
+.market-metric strong { grid-column: 1 / -1; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.market-metric small { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+.market-tools { display: flex; gap: .6rem; margin-bottom: .7rem; }
+.market-tools select { width: auto; min-height: 44px; }
+.market-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: .7rem; }
+.market-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .75rem; padding: .85rem; text-align: left; font-weight: 400; border-radius: .7rem; }
+.market-card-head { display: flex; align-items: flex-start; gap: .75rem; }
+.market-score { flex: none; display: grid; place-items: center; align-content: center; width: 3.2rem; height: 3.2rem; border-radius: .6rem; background: #2e2e2e; line-height: 1.1; }
+.market-score strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.market-score small { color: var(--muted); font-size: .66rem; }
+.market-score[data-good] { background: var(--accent-panel); color: var(--accent-text); }
+.market-name { display: grid; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
+.market-name > strong { font-size: .95rem; }
+.market-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.market-figures > span { display: grid; align-content: space-between; gap: .15rem; min-width: 0; }
+.market-figures strong { font-variant-numeric: tabular-nums; }
+.market-figures small, .market-pending { color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.market-help { margin-top: .9rem; font-size: .85rem; color: var(--muted); }
+.market-help summary { cursor: pointer; padding: .35rem 0; }
+.market-seasons { margin-top: 1rem; }
+.market-seasons h2 { display: flex; align-items: center; gap: .5rem; }
+.market-seasons h2 svg { width: 1.05rem; }
+.market-seasons ul, .market-criteria, .market-prices { list-style: none; margin: .5rem 0 0; padding: 0; }
+.market-seasons li { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; align-items: center; gap: .4rem .8rem; padding: .6rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
+.market-seasons li > span:first-child, .market-prices li > span { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
+.market-seasons small, .market-criteria small, .market-prices small { color: var(--muted); }
+.market-heading { margin: 1.1rem 0 .4rem; font-size: .95rem; }
+.market-criteria li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 2rem; align-items: center; gap: .6rem; padding: .35rem 0; font-size: .85rem; }
+.market-criteria strong { text-align: right; font-variant-numeric: tabular-nums; }
+.market-bar { height: .4rem; border-radius: 1rem; background: #333; overflow: hidden; }
+.market-bar i { display: block; height: 100%; background: var(--accent); }
+.market-prices li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .7rem; padding: .5rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
+.market-prices a { color: var(--accent-text); }
+.market-prices .market-price { justify-items: end; }
+.market-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.market-errors { margin: 0; padding-left: 1.1rem; font-size: .83rem; color: #ffb6a9; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .market-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .market-seasons li { grid-template-columns: minmax(0, 1fr) auto; }
+  .market-seasons li > small { grid-column: 1 / -1; grid-row: 2; }
+  .market-prices button { min-height: 44px; min-width: 44px; }
+}
+@media (max-width: 470px) { .market-tools { flex-direction: column; } .market-tools select { width: 100%; } }

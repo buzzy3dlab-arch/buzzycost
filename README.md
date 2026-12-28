@@ -163,6 +163,24 @@ Uma vez por semana, ao abrir o app com a conta conectada (ou ao salvar, se o app
 
 A cópia automática protege contra erros no uso do app, mas fica no mesmo lugar dos dados. Por isso, baixe também um arquivo em **Configurações → Baixar backup** e guarde fora da conta (computador ou nuvem). O app registra o dia do último download e, depois de 30 dias sem backup (ou se nunca baixou), mostra **Último backup baixado há N dias** nas pendências.
 
+## Mercado
+
+Em **Mercado** você acompanha produtos que pensa em produzir e vê quais compensam na sua impressora. Os dados de mercado são informados por você ou importados por CSV: o app não coleta nada sozinho dos sites.
+
+1. **Novo produto:** ligue a uma peça do catálogo (custo e tempo vêm dela, com os preços atuais) ou informe peso e tempo do fatiador. Escolha onde vender, para descontar as taxas do canal e o imposto.
+2. **Pesquisar:** a ficha abre a busca pronta no Mercado Livre, Shopee, Google Trends, MakerWorld e Printables. Anote a procura, a quantidade de anúncios e a tendência.
+3. **Registrar preço** ou **Importar preços:** preços da mesma fonte e vendedor formam o histórico daquele concorrente, com a variação.
+
+- **Preço de mercado:** mediana do último preço de cada concorrente visto nos últimos 90 dias.
+- **Lucro por hora de impressora:** lucro de uma peça vendida ao preço de mercado, dividido pelo tempo de impressão. A lista pode ser ordenada por ele.
+- **Nota de 0 a 100:** demanda 30%, margem 25% (60% de margem vale a nota cheia), baixa concorrência 20% (nenhum anúncio vale 100 e mil anúncios valem 0), facilidade 15% e tendência 10%. Faltando algum dado, a nota usa os demais, desde que somem 60% do peso.
+- **Oportunidade:** nota 70 ou mais, lucro positivo e licença própria ou que permite venda. A licença é a que você marcou: o app não confere o site do modelo.
+- **Resultado real:** nas peças do catálogo, soma o que já foi vendido, inclusive em encomendas com várias peças.
+- **Próximas datas:** calendário comemorativo do Brasil, com aviso 45 dias antes para os produtos marcados.
+- **Avisos no Início:** oportunidades, concorrente que baixou o preço 10% ou mais, datas chegando e produtos sem conferência há mais de 30 dias.
+
+O CSV tem as colunas `produto`, `fonte`, `vendedor`, `preco`, `data` e `link`; só `produto` e `preco` são obrigatórias. Os dados ficam junto com os demais da conta e entram no backup, sem migração no banco. Versões anteriores do app não conhecem o Mercado: salvar por uma delas apaga esses dados.
+
 ## Configuração local
 
 1. Instale Node.js 22.12+ e execute `npm ci`.

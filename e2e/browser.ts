@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const site = join(root, 'out');
 const auditScript = join(root, 'e2e', 'layout-audit.js');
 
-const pages = ['Início', 'Calculadora', 'Vendas', 'Encomendas', 'Catálogo', 'Orçamentos', 'Clientes', 'Insumos', 'Impressoras', 'Canais', 'Configurações'];
+const pages = ['Início', 'Calculadora', 'Vendas', 'Encomendas', 'Catálogo', 'Orçamentos', 'Clientes', 'Insumos', 'Mercado', 'Impressoras', 'Canais', 'Configurações'];
 /** Views inside a page that replace its content: each one is checked too. */
 const pageViews: Record<string, string[]> = { Encomendas: ['Fila', 'Semana'] };
 const sizes = [
@@ -27,7 +27,7 @@ const sizes = [
   { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 768 }, { width: 1500, height: 900 }, { width: 1920, height: 1080 }
 ];
 /** Buttons that open a window; each one found on a page is opened and checked. */
-const openers = /^(Nova|Novo|Abrir ficha|Abrir orçamento|Registrar venda|Adicionar|Receber|Pagamentos|Mensagens|Conferir lucro|Falhou|Pesar|Comprar|Editar|Histórico|Opções do catálogo|Ver detalhes|Informar|Fechamento)/;
+const openers = /^(Nova|Novo|Abrir ficha|Abrir orçamento|Registrar venda|Adicionar|Receber|Pagamentos|Mensagens|Conferir lucro|Falhou|Pesar|Comprar|Editar|Histórico|Opções do catálogo|Ver detalhes|Informar|Fechamento|Ver análise|Importar preços)/;
 
 const args = process.argv.slice(2);
 const option = (name: string) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined; };
@@ -272,6 +272,43 @@ async function checkNotices(page: Page, width: number) {
   report(where, await audit(page));
 }
 
+/** A product seen in the market gets a score and a profit per hour once its data and a price are in. */
+async function checkMarket(page: Page, width: number) {
+  const where = `${width} mercado`;
+  await go(page, 'Mercado');
+  await page.getByRole('button', { name: 'Novo produto' }).click();
+  const dialog = page.locator('dialog[open]').last();
+  await dialog.getByLabel('Produto', { exact: true }).fill('Porta-chaves de parede');
+  await dialog.getByLabel('Peso no fatiador (g)').fill('20');
+  await dialog.getByLabel('Minutos', { exact: true }).fill('45');
+  await dialog.getByLabel('Procura', { exact: true }).selectOption('very-high');
+  await dialog.getByLabel('Anúncios concorrentes').fill('3');
+  await dialog.getByLabel('Produção', { exact: true }).selectOption('easy');
+  await dialog.getByLabel('Licença do modelo').selectOption('own');
+  await dialog.getByRole('button', { name: 'Salvar produto' }).click();
+  await dialog.getByText('Registre um preço').waitFor();
+  const price = dialog.getByLabel('Preço (R$)');
+  await price.click();
+  await page.keyboard.type('39,90');
+  await dialog.getByLabel('Vendedor (opcional)').fill('Loja Exemplo');
+  await dialog.getByRole('button', { name: 'Registrar preço' }).click();
+  await dialog.getByText('Boa oportunidade').waitFor();
+  report(where, await audit(page));
+  await screenshot(page, `${width}-Mercado-fluxo`);
+  await dialog.getByRole('button', { name: /^Excluir preço/ }).click();
+  await dialog.getByText('Registre um preço').waitFor();
+  await page.locator('.undo-toast').getByRole('button', { name: 'Desfazer' }).click();
+  await dialog.getByText('Boa oportunidade').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Importar preços' }).click();
+  await dialog.getByLabel('Arquivo CSV').setInputFiles({ name: 'precos.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('produto;fonte;preco\nPorta-chaves de parede;Shopee;35,00\nProduto importado;ML;abc\nProduto importado;ML;20') });
+  await dialog.getByText('2 preços novos, 1 produto novo').waitFor();
+  report(`${where} › importar`, await audit(page));
+  await dialog.getByRole('button', { name: 'Importar', exact: true }).click();
+  await page.locator('.market-card').filter({ hasText: 'Produto importado' }).waitFor();
+}
+
 async function main() {
   try { await stat(join(site, 'index.html')); } catch { throw new Error('Rode npm run build antes: a pasta out/ não existe.'); }
   const { server, url } = await serve();
@@ -304,6 +341,8 @@ async function main() {
             .catch((error: Error) => report(`${size.width} encomenda do orçamento`, [error.message.split('\n')[0]]));
           await checkBuyFlow(page, size.width)
             .catch((error: Error) => report(`${size.width} comprar filamento`, [error.message.split('\n')[0]]));
+          await checkMarket(page, size.width)
+            .catch((error: Error) => report(`${size.width} mercado`, [error.message.split('\n')[0]]));
           await checkNextStep(page, size.width, Boolean(size.mobile))
             .catch((error: Error) => report(`${size.width} próximo passo`, [error.message.split('\n')[0]]));
         }

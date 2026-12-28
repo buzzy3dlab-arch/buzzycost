@@ -1,6 +1,7 @@
 import { dataBytes, STORAGE_LIMIT_BYTES, type Data, type Order } from './data';
 import { decimal, displayDate, money } from './format';
 import { dueMaintenance } from './maintenance';
+import { marketNotices } from './market';
 import { costPending } from './month-close';
 import { orderDeadline, orderPayment, readyToPrint } from './orders';
 import { printQueue } from './print-queue';
@@ -9,7 +10,7 @@ import { backupDue } from './backup';
 import type { LiveNotice } from './printer-live';
 import { lowStockAlert, orderStockNeeds, supplyStock, supplyUnit } from './supplies';
 
-export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard' | 'printers' | 'settings';
+export type AttentionPage = 'orders' | 'proposals' | 'supplies' | 'dashboard' | 'printers' | 'settings' | 'market';
 export type AttentionTarget =
   | { type: 'order'; id: string }
   | { type: 'proposal'; id: string }
@@ -110,6 +111,10 @@ export function attentionItems(data: Data, day: string): AttentionItem[] {
     items.push({ id: `care-${printer.id}-${task.id}`, page: 'printers', severity: 'medium', version: String(task.doneAtHours),
       title: `Manutenção: ${task.name}`, detail: `${printer.name} · ${decimal(since)} h desde a última (a cada ${decimal(task.everyHours)} h)`,
       action: 'Ver impressoras', target: { type: 'page', page: 'printers' } });
+  }
+
+  for (const notice of marketNotices(data, day)) {
+    items.push({ ...notice, page: 'market', action: 'Ver mercado', target: { type: 'page', page: 'market' } });
   }
 
   const estimated = data.sales.filter(costPending).length;

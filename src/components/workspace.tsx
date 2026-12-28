@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Boxes, Calculator, ClipboardList, FileText, House, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, Users, X } from 'lucide-react';
+import { Boxes, Calculator, ClipboardList, FileText, House, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, TrendingUp, Users, X } from 'lucide-react';
 import { attentionCounts, attentionItems, withLiveNotices, type AttentionItem } from '../attention';
 import { findCustomer } from '../customers';
 import type { Order, OrderItem, Product } from '../data';
@@ -40,6 +40,7 @@ const Registry = dynamic(() => import('./registry').then(module => module.Regist
 const Settings = dynamic(() => import('./settings').then(module => module.Settings), { loading: sectionLoading });
 const Customers = dynamic(() => import('./customers').then(module => module.Customers), { loading: sectionLoading });
 const Supplies = dynamic(() => import('./supplies').then(module => module.Supplies), { loading: sectionLoading });
+const Market = dynamic(() => import('./market').then(module => module.Market), { loading: sectionLoading });
 
 const navigation = [
   { key: 'home', icon: House, name: 'Início', group: 'main', hint: '' },
@@ -50,6 +51,7 @@ const navigation = [
   { key: 'proposals', icon: FileText, name: 'Orçamentos', group: 'business', hint: 'Propostas em PDF e aprovação' },
   { key: 'customers', icon: Users, name: 'Clientes', group: 'business', hint: 'Contatos e histórico de pedidos' },
   { key: 'supplies', icon: Boxes, name: 'Insumos', group: 'business', hint: 'Estoque e lista de compras' },
+  { key: 'market', icon: TrendingUp, name: 'Mercado', group: 'business', hint: 'O que vale a pena produzir' },
   { key: 'printers', icon: Printer, name: 'Impressoras', group: 'setup', hint: 'Custo e consumo das máquinas' },
   { key: 'channels', icon: Percent, name: 'Canais de venda', group: 'setup', hint: 'Taxas da Nuvemshop e outros canais' },
   { key: 'settings', icon: SettingsIcon, name: 'Configurações', group: 'setup', hint: 'Margens, imposto, backup e instalação' }
@@ -360,6 +362,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {page === 'proposals' && <Proposals proposals={data.proposals}
           onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
         {page === 'supplies' && <Supplies {...context} reload={reload} />}
+        {page === 'market' && <Market {...context} day={day} reload={reload} links={links} onCalculate={() => navigate('pricing')} />}
         {page === 'customers' && <Customers {...context} reload={reload} focus={focus.customer} links={links} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} live={page === 'printers' ? data.printers.filter(printer => !printer.archived)

@@ -74,7 +74,20 @@ export function sampleData(): Data {
       { id: 'pr2', name: 'Troféus campeonato', customer: customers[3].name, units: 12, unitPrice: 35, issuedOn: '2026-11-15', validUntil: '2026-11-25', dueDate: '2026-12-01', number: 11 }],
     expenses: [{ id: 'e1', name: 'MEI / DAS', amount: 75.9, date: '2026-01-20', monthly: true }, { id: 'e2', name: 'Internet', amount: 120, date: '2026-03-10', monthly: true },
       { id: 'e3', name: 'Bico 0.4 reposição', amount: 45, date: '2026-12-03' }],
-    stockRuns: [{ id: 'run1', productId: 'prod1', name: products[1].name, units: 3, date: '2026-12-04' }]
+    stockRuns: [{ id: 'run1', productId: 'prod1', name: products[1].name, units: 3, date: '2026-12-04' }],
+    market: [
+      { id: 'mk1', name: 'Chaveiro personalizado com nome', stage: 'selling', createdOn: '2026-11-20', productId: 'prod0', channelId: 'custom:shopee', demand: 'high',
+        competitors: 340, trend: 12, ease: 'easy', checkedOn: daysFromNow(-3), license: 'own',
+        prices: [{ id: 'mp1', date: daysFromNow(-20), source: 'shopee', seller: 'Loja de Presentes Criativos', price: 24.9 },
+          { id: 'mp2', date: daysFromNow(-2), source: 'shopee', seller: 'Loja de Presentes Criativos', price: 19.9, link: 'https://shopee.com.br/exemplo' },
+          { id: 'mp3', date: daysFromNow(-2), source: 'mercadolivre', price: 27.5 }] },
+      { id: 'mk2', name: 'Organizador de baterias para ferramentas de várias marcas', stage: 'watching', createdOn: '2026-12-01', channelId: 'direct',
+        estimate: { grams: 90, minutes: 160 }, demand: 'very-high', competitors: 25, trend: 38, ease: 'easy', checkedOn: daysFromNow(-1), license: 'commercial',
+        modelLink: 'https://makerworld.com/exemplo', notes: 'Conferir medida da bateria de 20 V antes de imprimir.',
+        prices: [{ id: 'mp4', date: daysFromNow(-1), source: 'mercadolivre', seller: 'Oficina 3D', price: 59.9 }] },
+      { id: 'mk3', name: 'Miniatura religiosa', stage: 'testing', createdOn: '2026-12-01', productId: 'prod7', channelId: 'nuvemshop', demand: 'medium',
+        ease: 'hard', license: 'personal', season: 'easter', prices: [{ id: 'mp5', date: daysFromNow(-60), source: 'elo7', price: 49.9 }] },
+      { id: 'mk4', name: 'Case para tatuadores', stage: 'watching', createdOn: '2026-12-01', channelId: 'direct', license: 'unknown', prices: [] }]
   };
   return parseData(JSON.parse(JSON.stringify(data)));
 }
