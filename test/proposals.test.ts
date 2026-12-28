@@ -84,7 +84,7 @@ test('liga o orçamento a uma encomenda feita à mão, exclui orçamento e soma 
   assert.deepEqual(removed.proposals.map(item => item.id), ['q1']);
   assert.equal(removed.orders.length, data.orders.length, 'a encomenda do orçamento continua');
 
-  const [summary] = customerSummaries(data);
+  const [summary] = customerSummaries(data, '2026-12-09');
   assert.equal(summary.total, 440, 'todas as encomendas, não só as entregues');
   assert.equal(summary.paid, 250, 'sinal de 90 + entregue antiga considerada paga');
   assert.equal(summary.receivable, 190);
