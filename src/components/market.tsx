@@ -9,9 +9,12 @@ import { analyzeMarketItem, importMarketPrices, MINIMUM_COVERAGE, marketCompetit
   marketResults, marketSearches, marketWeights, newMarketItem, OPPORTUNITY_SCORE, PRICE_WINDOW_DAYS, upcomingSeasons, type MarketAnalysis } from '../market';
 import { marketDemandNames, marketDemands, marketEaseNames, marketEases, marketLicenseNames, marketLicenses, marketSeasonNames, marketSeasons,
   marketSourceNames, marketSources, marketStageNames, marketStages } from '../market-options';
+import { favoriteTrend, isRadarPrice, withRadar } from '../market-radar';
+import type { MarketRadar } from '../use-market-radar';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
 import type { Links } from './links';
+import { MarketRadarPanel } from './market-radar';
 import { Button } from './ui/button';
 import { PageTitle, Tag } from './ui/display';
 import { Field, Numeric, Select, Submit, submitData } from './ui/form';
@@ -23,7 +26,7 @@ type Sort = 'score' | 'hour' | 'margin' | 'name';
 const filters: { id: Filter; name: string; test: (entry: MarketAnalysis) => boolean }[] = [
   { id: 'active', name: 'Todos', test: entry => entry.item.stage !== 'dropped' },
   { id: 'opportunities', name: 'Oportunidades', test: entry => entry.opportunity },
-  { id: 'rising', name: 'Em alta', test: entry => entry.rising },
+  { id: 'rising', name: 'Com procura em alta', test: entry => entry.rising },
   { id: 'testing', name: 'Em teste', test: entry => entry.item.stage === 'testing' },
   { id: 'dropped', name: 'Descartados', test: entry => entry.item.stage === 'dropped' }
 ];
@@ -45,9 +48,9 @@ function pendingText({ item, score, missing, licensed, production, reference, sa
   return '';
 }
 
-export function Market({ data, busy, save, day, reload, links, onCalculate }: Context & { links: Links; onCalculate: () => void }) {
+export function Market({ data, busy, save, day, reload, links, radar, onCalculate }: Context & { links: Links; radar: MarketRadar; onCalculate: () => void }) {
   const items = useMemo(() => data.market ?? [], [data.market]);
-  const analyses = useMemo(() => items.map(item => analyzeMarketItem(item, data, day)), [items, data, day]);
+  const analyses = useMemo(() => withRadar(items, radar.runs).map(item => analyzeMarketItem(item, data, day)), [items, radar.runs, data, day]);
   const [filter, setFilter] = useState<Filter>('active');
   const [sort, setSort] = useState<Sort>('score');
   const [query, setQuery] = useState('');
@@ -77,10 +80,12 @@ export function Market({ data, busy, save, day, reload, links, onCalculate }: Co
         <Button variant="primary" disabled={busy} onClick={() => setEditing('new')}><Plus aria-hidden="true" /> Novo produto</Button>
       </div>
     </PageTitle>
+    <MarketRadarPanel radar={radar} items={items} busy={busy} onOpen={setViewing} onFavorite={(trend, run) => void save({ ...data,
+      market: [...items, favoriteTrend(trend, run, crypto.randomUUID(), crypto.randomUUID())] }, `${trend.name} entrou nos favoritos.`)} />
     <section className="market-metrics" aria-label="Resumo do mercado">
-      <Metric icon={<Package />} label="Monitorados" value={String(count('active'))} />
+      <Metric icon={<Package />} label="Favoritos" value={String(count('active'))} />
       <Metric icon={<Target />} label="Oportunidades" value={String(count('opportunities'))} />
-      <Metric icon={<Flame />} label="Em alta" value={String(count('rising'))} />
+      <Metric icon={<Flame />} label="Favoritos em alta" value={String(count('rising'))} />
       <Metric icon={<Gauge />} label="Melhor lucro por hora" value={best ? money(best.perHour!) : '—'} detail={best?.item.name} />
     </section>
     <section className="panel" aria-label="Radar de produtos">
@@ -99,7 +104,7 @@ export function Market({ data, busy, save, day, reload, links, onCalculate }: Co
       {visible.length ? <div className="market-list">{visible.map(entry =>
         <MarketCard key={entry.item.id} entry={entry} onOpen={() => setViewing(entry.item.id)} />)}</div>
         : <p className="empty">{items.length ? 'Nenhum produto neste filtro.'
-          : 'Cadastre um produto que você viu vendendo, registre os preços dos concorrentes e o sistema calcula a nota e o lucro por hora.'}</p>}
+          : 'Favorite um produto do radar ou cadastre um que você viu vendendo. O sistema calcula a nota e o lucro por hora.'}</p>}
       <details className="market-help"><summary>Como a nota é calculada</summary>
         <p>{marketCriteria.map(key => `${marketCriterionNames[key]} ${marketWeights[key]}%`).join(' · ')}. Sem algum dado, a nota usa os demais,
           desde que eles somem {MINIMUM_COVERAGE}% do peso. Vira oportunidade com nota {OPPORTUNITY_SCORE} ou mais, lucro positivo e licença que permite vender.</p>
@@ -162,9 +167,12 @@ function MarketDetail({ entry, data, busy, save, day, reload, links, onCalculate
   const pending = pendingText(entry);
   const [formVersion, setFormVersion] = useState(0);
   const [error, setError] = useState('');
-  const update = (prices: MarketPrice[], message: string, undoable = false) =>
-    save({ ...data, market: (data.market ?? []).map(other => other.id === item.id ? { ...item, prices } : other) }, message, undefined,
+  // `item` also carries what the radar found: only the saved product may be changed and saved.
+  const update = (change: (saved: MarketItem) => Partial<MarketItem>, message: string, undoable = false) =>
+    save({ ...data, market: (data.market ?? []).map(other => other.id === item.id ? { ...other, ...change(other) } : other) }, message, undefined,
       undoable ? { undoable: true } : undefined);
+  const removePrice = (id: string) => update(saved => isRadarPrice(id) ? { ignoredPrices: [...saved.ignoredPrices ?? [], id].slice(-1000) }
+    : { prices: saved.prices.filter(other => other.id !== id) }, 'Preço excluído.', true);
   const competitors = marketCompetitors(item.prices);
   const changes = new Map(competitors.map(({ latest, change }) => [latest.id, change]));
   const history = [...item.prices].reverse().sort((a, b) => b.date.localeCompare(a.date));
@@ -214,7 +222,7 @@ function MarketDetail({ entry, data, busy, save, day, reload, links, onCalculate
       const price: MarketPrice = { id: crypto.randomUUID(), source: text(values, 'source') as MarketPrice['source'], price: Number(text(values, 'price')),
         date: text(values, 'date'), ...(seller ? { seller } : {}), ...(link ? { link } : {}) };
       setError('');
-      if (await update([...item.prices, price], 'Preço registrado.')) setFormVersion(version => version + 1);
+      if (await update(saved => ({ prices: [...saved.prices, price] }), 'Preço registrado.')) setFormVersion(version => version + 1);
       else setError('Não foi possível registrar o preço. Tente novamente.');
     })}>
       <div className="fields">
@@ -232,11 +240,11 @@ function MarketDetail({ entry, data, busy, save, day, reload, links, onCalculate
     {history.length > 0 && <><h3 className="market-heading">Histórico de preços</h3><ul className="market-prices">{history.map(price => {
       const change = changes.get(price.id);
       return <li key={price.id}>
-        <span><strong>{price.seller ?? marketSourceNames[price.source]}</strong><small>{price.seller ? `${marketSourceNames[price.source]} · ` : ''}{displayDate(price.date)}
+        <span><strong>{price.seller ?? marketSourceNames[price.source]}</strong><small>{price.seller ? `${marketSourceNames[price.source]} · ` : ''}{displayDate(price.date)}{isRadarPrice(price.id) && ' · encontrado pela IA'}
           {price.link && <> · <a href={price.link} target="_blank" rel="noopener noreferrer">anúncio</a></>}</small></span>
         <span className="market-price"><strong>{money(price.price)}</strong>{change !== null && change !== undefined && change !== 0 && <small>{percent(change)}</small>}</span>
         <Button size="small" disabled={busy} aria-label={`Excluir preço de ${money(price.price)} em ${displayDate(price.date)}`}
-          onClick={() => void update(item.prices.filter(other => other.id !== price.id), 'Preço excluído.', true)}><Trash2 aria-hidden="true" /></Button>
+          onClick={() => void removePrice(price.id)}><Trash2 aria-hidden="true" /></Button>
       </li>;
     })}</ul></>}
     {item.notes && <><h3 className="market-heading">Observações</h3><p className="market-notes">{item.notes}</p></>}

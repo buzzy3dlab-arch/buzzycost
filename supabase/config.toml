@@ -1,0 +1,3 @@
+# The function checks the caller itself: the account's session in the app, or the schedule's secret.
+[functions.market-radar]
+verify_jwt = false

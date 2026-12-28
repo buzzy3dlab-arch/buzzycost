@@ -165,7 +165,7 @@ A cópia automática protege contra erros no uso do app, mas fica no mesmo lugar
 
 ## Mercado
 
-Em **Mercado** você acompanha produtos que pensa em produzir e vê quais compensam na sua impressora. Os dados de mercado são informados por você ou importados por CSV: o app não coleta nada sozinho dos sites.
+Em **Mercado** você acompanha produtos que pensa em produzir e vê quais compensam na sua impressora. O **radar automático** traz o que está em alta e atualiza os favoritos; você também pode cadastrar produtos e importar preços por CSV.
 
 1. **Novo produto:** ligue a uma peça do catálogo (custo e tempo vêm dela, com os preços atuais) ou informe peso e tempo do fatiador. Escolha onde vender, para descontar as taxas do canal e o imposto.
 2. **Pesquisar:** a ficha abre a busca pronta no Mercado Livre, Shopee, Google Trends, MakerWorld e Printables. Anote a procura, a quantidade de anúncios e a tendência.
@@ -180,6 +180,39 @@ Em **Mercado** você acompanha produtos que pensa em produzir e vê quais compen
 - **Avisos no Início:** oportunidades, concorrente que baixou o preço 10% ou mais, datas chegando e produtos sem conferência há mais de 30 dias.
 
 O CSV tem as colunas `produto`, `fonte`, `vendedor`, `preco`, `data` e `link`; só `produto` e `preco` são obrigatórias. Os dados ficam junto com os demais da conta e entram no backup, sem migração no banco. Versões anteriores do app não conhecem o Mercado: salvar por uma delas apaga esses dados.
+
+### Radar automático
+
+Toda semana uma IA com busca na web procura o que está vendendo ou ganhando procura em impressão 3D no Brasil. O resultado aparece em **Mercado → Em alta na impressão 3D**, com o motivo e os links. Toque em **Favoritar** para acompanhar: nas pesquisas seguintes, o radar procura também um preço atual de cada favorito (até 20). Produtos novos geram aviso no Início.
+
+São indícios, não números oficiais de venda. O servidor descarta produto cujo link não veio da busca, mas preço e motivo ainda podem estar errados. Preços achados para os favoritos aparecem como **encontrado pela IA** e podem ser excluídos. Para a OpenAI vão só os nomes dos favoritos e dos produtos da pesquisa anterior.
+
+Para ativar, com o [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) ligado ao projeto (`supabase link`):
+
+1. Aplique `supabase/migrations/20261228210000_buzzy_market_radar.sql` no **SQL Editor**.
+2. Em **Edge Functions → Secrets**, cadastre `OPENAI_API_KEY` e `RADAR_CRON_SECRET` (uma senha longa e aleatória). `OPENAI_MODEL` é opcional; o padrão é `gpt-6-luna`. Nunca coloque essas chaves no app nem na Vercel.
+3. Publique a função: `supabase functions deploy market-radar`.
+4. Libere a sua conta no SQL Editor. O limite padrão é de 10 pesquisas por mês, contando as que falham:
+
+   ```sql
+   insert into public.buzzy_market_radar_access (user_id)
+     select id from auth.users where email = 'SEU_EMAIL';
+   ```
+
+5. Ative as extensões `pg_cron` e `pg_net` e agende para segunda-feira às 8h17 (11h17 UTC):
+
+   ```sql
+   select vault.create_secret('https://SEU_PROJETO.supabase.co', 'radar_url');
+   select vault.create_secret('O_MESMO_RADAR_CRON_SECRET', 'radar_secret');
+   select cron.schedule('market-radar', '17 11 * * 1', $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'radar_url') || '/functions/v1/market-radar',
+       headers := jsonb_build_object('Content-Type', 'application/json',
+         'x-radar-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'radar_secret')),
+       body := '{}'::jsonb) $$);
+   ```
+
+Defina também um limite de gasto na conta da OpenAI. Cada pesquisa faz até 15 buscas na web.
 
 ## Configuração local
 

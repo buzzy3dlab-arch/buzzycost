@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .env*
+supabase/.temp/
 !.env.example
 .next/
 out/

@@ -1192,3 +1192,16 @@ form.pricing-grid ~ .setup-guide { margin-top: 1rem; }
   .market-prices button { min-height: 44px; min-width: 44px; }
 }
 @media (max-width: 470px) { .market-tools { flex-direction: column; } .market-tools select { width: 100%; } }
+
+.market-radar { margin-bottom: 1rem; }
+.market-radar h2 { display: flex; align-items: center; gap: .5rem; }
+.market-radar h2 svg { width: 1.05rem; color: var(--accent); }
+.market-trends { list-style: none; margin: .8rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .7rem; }
+.market-trends li { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; padding: .85rem; border: 1px solid var(--line); border-radius: .7rem; overflow-wrap: anywhere; }
+.market-trends p { margin: 0; }
+.market-trends small, .market-stores small { color: var(--muted); }
+.market-trends a, .market-stores a { color: var(--accent-text); }
+.market-trends a svg { display: inline; width: .75rem; height: .75rem; }
+.market-trends button { margin-top: auto; }
+.market-stores { margin: .4rem 0 0; padding-left: 1.1rem; display: grid; gap: .4rem; }
+@media (max-width: 760px) { .market-radar button { min-height: 44px; } }

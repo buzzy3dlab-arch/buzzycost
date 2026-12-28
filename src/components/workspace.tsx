@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Boxes, Calculator, ClipboardList, FileText, House, Receipt, Eye, EyeOff, LogOut, Menu, Package, Percent, Printer, Settings as SettingsIcon, TrendingUp, Users, X } from 'lucide-react';
-import { attentionCounts, attentionItems, withLiveNotices, type AttentionItem } from '../attention';
+import { attentionCounts, attentionItems, withLiveNotices, withRadarNotice, type AttentionItem } from '../attention';
 import { findCustomer } from '../customers';
 import type { Order, OrderItem, Product } from '../data';
 import { text, today } from '../format';
@@ -16,6 +16,8 @@ import { acceptDecimalComma } from '../decimal-input';
 import { useAttention } from '../use-attention';
 import { usePrinterLive } from '../use-printer-live';
 import { liveNotices } from '../printer-live';
+import { radarSummary, withRadar } from '../market-radar';
+import { useMarketRadar } from '../use-market-radar';
 import { PrinterLiveCards, PrinterLiveSetup } from './printer-live';
 import { AttentionStrip } from './attention-strip';
 import { Home } from './home';
@@ -181,7 +183,12 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
   const userId = model.userId;
   const [day, setDay] = useState(today);
   const live = usePrinterLive(model.getClient, userId);
-  const dayAttention = useMemo(() => attentionItems(data, day), [data, day]);
+  const radar = useMarketRadar(model.getClient, userId);
+  const dayAttention = useMemo(() => {
+    const items = attentionItems(data.market?.length ? { ...data, market: withRadar(data.market, radar.runs) } : data, day);
+    const { latest, fresh } = radarSummary(radar.runs);
+    return latest && fresh.size ? withRadarNotice(items, latest.id, [...fresh]) : items;
+  }, [data, day, radar.runs]);
   const attention = useMemo(() => withLiveNotices(dayAttention, liveNotices(live.records, data, live.now)),
     [dayAttention, data, live.records, live.now]);
   const { unseen, markSeen } = useAttention(attention, userId);
@@ -362,7 +369,7 @@ function Shell({ model, installApp }: { model: ReturnType<typeof useWorkspace>; 
         {page === 'proposals' && <Proposals proposals={data.proposals}
           onOpen={setProposalId} onCalculate={() => navigate('pricing')} />}
         {page === 'supplies' && <Supplies {...context} reload={reload} />}
-        {page === 'market' && <Market {...context} day={day} reload={reload} links={links} onCalculate={() => navigate('pricing')} />}
+        {page === 'market' && <Market {...context} radar={radar} day={day} reload={reload} links={links} onCalculate={() => navigate('pricing')} />}
         {page === 'customers' && <Customers {...context} reload={reload} focus={focus.customer} links={links} />}
         {(page === 'printers' || page === 'channels') &&
           <Registry key={page} {...context} kind={page} live={page === 'printers' ? data.printers.filter(printer => !printer.archived)

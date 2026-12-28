@@ -178,3 +178,12 @@ export function withLiveNotices(items: AttentionItem[], notices: readonly LiveNo
     : { ...notice, page: 'printers', action: 'Ver impressora', target: { type: 'page', page: 'printers' } });
   return [...live, ...items].sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 }
+
+/** Tells once per search that the radar found products that were not in the one before. */
+export function withRadarNotice(items: AttentionItem[], run: number, names: readonly string[]): AttentionItem[] {
+  const notice: AttentionItem = { id: 'market-radar', page: 'market', severity: 'medium', version: String(run),
+    title: names.length === 1 ? '1 produto novo em alta no radar' : `${names.length} produtos novos em alta no radar`,
+    detail: names.slice(0, 3).join(', ') + (names.length > 3 ? ` e mais ${names.length - 3}` : ''),
+    action: 'Ver mercado', target: { type: 'page', page: 'market' } };
+  return [notice, ...items].sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+}

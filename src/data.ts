@@ -189,7 +189,9 @@ const marketItem = z.object({ id: text, name: text, stage: z.enum(marketStages),
   /** When demand, ads or trend were last informed. */
   checkedOn: z.optional(date),
   license: z.enum(marketLicenses), modelLink: z.optional(link), season: z.optional(z.enum(marketSeasons)), notes: z.optional(note),
-  prices: records(marketPrice) });
+  prices: records(marketPrice),
+  /** Prices found by the radar that the person rejected. */
+  ignoredPrices: z.optional(z.array(text).check(z.maxLength(1000))) });
 
 const schema = z.object({
   version: z.literal(1),
