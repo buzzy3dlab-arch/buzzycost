@@ -40,7 +40,9 @@ async function research(userId: string, run: number) {
     }
     const answer = await response.json();
     usage = radarUsage(answer, model);
-    await finish({ status: 'done', result: { ...readRadar(answer, favorites, day), usage } });
+    const result = { ...readRadar(answer, favorites, day), usage };
+    await finish(result.trends.length ? { status: 'done', result }
+      : { status: 'failed', result, error: 'A IA não trouxe nenhum produto com prova verificável.' });
   } catch (error) {
     const slow = error instanceof DOMException && error.name === 'TimeoutError';
     console.error('radar: run failed', run, error);

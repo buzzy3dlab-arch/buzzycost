@@ -25,7 +25,7 @@ test('o radar descarta link inventado, favorito desconhecido e produto repetido'
   assert.deepEqual(result.favorites.map(entry => [entry.id, entry.price]), [['m1', 25.56]]);
   assert.equal(result.stores.length, 0);
   assert.ok(row(1, result), 'o app lê o que o servidor grava');
-  assert.throws(() => readRadar(response({ trends: [] }), [], day), /prova verificável/);
+  assert.deepEqual(readRadar(response({ trends: [] }), [], day).trends, []);
   assert.throws(() => readRadar({ status: 'incomplete' }, [], day), /não terminou/);
 });
 
@@ -69,6 +69,7 @@ test('só fica o que tem prova, na época certa e sem uma loja dominar', () => {
   const result = readRadar(response({ favorites: [], stores: [], trends: [shop('A'), shop('B', { evidence: 'popularity' }), shop('C'),
     trend('Só catálogo', { evidence: 'none' }), trend('Presépio', { season: 'christmas' }), trend('Porta-lápis', { season: 'back-to-school' }), trend('D'), trend('E')] }), [], day);
   assert.deepEqual(result.trends.map(entry => entry.name), ['A', 'B', 'Porta-lápis', 'D', 'E']);
+  assert.deepEqual(result.discarded.map(entry => [entry.name, entry.why]), [['C', 'site'], ['Só catálogo', 'evidence'], ['Presépio', 'season']]);
 });
 
 test('custo soma buscas e texto, inclusive de pesquisa que falhou', () => {

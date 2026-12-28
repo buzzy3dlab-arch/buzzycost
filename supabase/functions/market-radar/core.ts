@@ -94,7 +94,7 @@ const amount = (value: unknown) => typeof value === 'number' && value > 0 && val
 /**
  * Reads the answer and keeps only what has a page the search really returned: a link the AI made up is dropped,
  * and a product without any real page goes with it. The same for a product that is only on offer, out of season,
- * or the third one proved by the same shop.
+ * or the third one proved by the same shop. What was left out is kept with the rule that did it, to tune the search.
  */
 export function readRadar(response: unknown, favorites: Favorite[], day: string) {
   if (!isObject(response) || response.status !== 'completed') throw new Error('A IA não terminou a pesquisa.');
@@ -120,15 +120,23 @@ export function readRadar(response: unknown, favorites: Favorite[], day: string)
   const names = new Set<string>();
   const perSite = new Map<string, number>();
   const near = nextSeasons(day, SEASON_DAYS).map(entry => entry.season as string);
+  const discarded: { name: string; why: string; reason: string; links: string[] }[] = [];
   const trends = objects(parsed.trends).flatMap(entry => {
     const name = clean(entry.name, 160);
     const links = (Array.isArray(entry.links) ? entry.links : []).filter(real).slice(0, 3) as string[];
-    if (!name || !links.length || names.has(name.toLowerCase())) return [];
+    const discard = (why: string) => {
+      if (discarded.length < 15) discarded.push({ name, why, reason: clean(entry.reason, 300),
+        links: (Array.isArray(entry.links) ? entry.links : []).slice(0, 3).map(link => clean(link, 500)) });
+      return [];
+    };
+    if (!name || names.has(name.toLowerCase())) return [];
+    if (!links.length) return discard('link');
     const evidence = among(entry.evidence, ['sales', 'popularity']);
-    if (!evidence || (typeof entry.season === 'string' && !near.includes(entry.season))) return [];
+    if (!evidence) return discard('evidence');
+    if (typeof entry.season === 'string' && !near.includes(entry.season)) return discard('season');
     const site = new URL(links[0]).hostname.replace(/^www\./, '');
     const used = perSite.get(site) ?? 0;
-    if (used >= MAX_PER_SITE && !openSites.test(site)) return [];
+    if (used >= MAX_PER_SITE && !openSites.test(site)) return discard('site');
     perSite.set(site, used + 1);
     names.add(name.toLowerCase());
     return [{ name, evidence, reason: clean(entry.reason, 300), links, demand: among(entry.demand, demands) ?? 'medium',
@@ -142,6 +150,5 @@ export function readRadar(response: unknown, favorites: Favorite[], day: string)
   });
   const stores = objects(parsed.stores).filter(entry => clean(entry.name, 160) && real(entry.link)).slice(0, 5)
     .map(entry => ({ name: clean(entry.name, 160), reason: clean(entry.reason, 300), link: entry.link as string }));
-  if (!trends.length) throw new Error('A IA não trouxe nenhum produto com prova verificável.');
-  return { trends, favorites: found, stores };
+  return { trends, favorites: found, stores, discarded };
 }
