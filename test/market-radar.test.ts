@@ -86,10 +86,17 @@ test('foto só entra quando veio da busca: a escolhida pela IA ou a que a legend
   const image = (url: string, caption: string | null, thumbnail: string | null = null) => ({ type: 'image_result', image_url: url, thumbnail_url: thumbnail,
     source_website_url: 'https://loja.com.br/p', caption });
   const answer = response({ favorites: [], stores: [], trends: [trend('Vaso canelado', { photo: 'https://img.com/a.jpg' }), trend('Suporte para tablet'),
-    trend('Porta-lápis', { photo: 'https://inventada.com/x.jpg' })] }) as { output: object[] };
+    trend('Porta-lápis', { photo: 'https://inventada.com/x.jpg' }), trend('Lápis', { links: ['https://makerworld.com/en/models/582403-pencil'] }),
+    trend('Copo', { links: ['https://www.mercadolivre.com.br/copo/up/MLBU2963145655'] }), trend('Lixo', { links: ['https://shopee.com.br/list/Lixo'] })] }) as { output: object[] };
   answer.output.push({ type: 'web_search_call', action: { type: 'search' }, results: [image('https://img.com/a.jpg', null, 'https://img.com/a-min.jpg'),
-    image('http://img.com/sem-https.jpg', 'Porta-lápis'), image('https://img.com/b.jpg', 'Suporte de Tablet impresso em 3D')] });
+    image('http://img.com/sem-https.jpg', 'Porta-lápis'), image('https://img.com/b.jpg', 'Suporte de Tablet impresso em 3D'),
+    { ...image('https://img.com/c.jpg', 'Pencil holder'), source_website_url: 'https://makerworld.com/pt/models/582403' },
+    { ...image('https://img.com/d.jpg', null), source_website_url: 'https://www.mercadolivre.com.br/x/up/MLBU2963145655?a=1' },
+    { ...image('https://img.com/e.jpg', null), source_website_url: 'https://shopee.com.br/list/Lixo' }],
+    });
+  answer.output.push({ type: 'web_search_call', action: { type: 'search', sources: ['https://makerworld.com/en/models/582403-pencil',
+    'https://www.mercadolivre.com.br/copo/up/MLBU2963145655', 'https://shopee.com.br/list/Lixo'].map(url => ({ url })) } });
   const { trends } = readRadar(answer, [], day);
-  assert.deepEqual(trends.map(entry => entry.photo?.url), ['https://img.com/a-min.jpg', 'https://img.com/b.jpg', undefined]);
+  assert.deepEqual(trends.map(entry => entry.photo?.url), ['https://img.com/a-min.jpg', 'https://img.com/b.jpg', undefined, 'https://img.com/c.jpg', 'https://img.com/d.jpg', undefined]);
   assert.equal('search_content_types' in radarRequest('m', [], [], day, false).tools[0], false);
 });

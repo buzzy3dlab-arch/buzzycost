@@ -40,7 +40,7 @@ export function radarRequest(model: string, favorites: Favorite[], previous: str
   return {
     model, store: false, max_tool_calls: MAX_SEARCHES, max_output_tokens: 16_000, reasoning: { effort: 'low' },
     tools: [{ type: 'web_search', search_context_size: 'low',
-      ...(photos ? { search_content_types: ['text', 'image'], image_settings: { max_results: 5, caption: true } } : {}), user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' } }],
+      ...(photos ? { search_content_types: ['text', 'image'], image_settings: { max_results: 10, caption: true } } : {}), user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' } }],
     include: ['web_search_call.action.sources', ...(photos ? ['web_search_call.results'] : [])],
     text: { format: { type: 'json_schema', name: 'radar', strict: true, schema: answerSchema(dates.map(entry => entry.season)) } },
     input: [
@@ -56,7 +56,7 @@ Descubra na web o que está vendendo mais ou ganhando procura agora em produtos 
 - demand: "very-high" e "high" só com evidence "sales".
 - links: de 1 a 3 páginas que você abriu ou que apareceram na busca e comprovam o indício, a mais forte primeiro. No máximo ${MAX_PER_SITE} produtos com a mesma loja ou blog como prova.
 - Prefira o link direto do anúncio ou do modelo ao de uma lista de busca.
-- photo: a imagem do próprio produto entre os resultados de imagem da busca, de preferência a do anúncio citado. Se nenhuma mostrar esse produto, use null.
+- photo: a imagem do próprio produto entre os resultados de imagem da busca, de preferência a do anúncio citado. Se nenhuma mostrar esse produto, use null. Depois de escolher os produtos, faça uma única busca final de imagens, com uma consulta para cada um que ainda não tem foto.
 - Repita o nome da rodada anterior quando for o mesmo produto, mas só se ainda houver prova atual.
 - favorites: para cada favorito, um anúncio atual da peça impressa em 3D com preço, vendedor e link, a procura e uma observação curta. Se não achar, use null.
 - stores: até 5 lojas brasileiras que vendem peças impressas em 3D, em destaque, com link.
@@ -101,6 +101,13 @@ const plainWords = (text: string) => new Set(text.normalize('NFD').replace(/[\u0
 /** Words nearly every result has, which say nothing about which product is in the picture. */
 const commonWords = new Set(['impresso', 'impressa', 'impressao', 'para', 'personalizado', 'personalizada', 'suporte', 'organizador', 'printed', 'print', 'modelo', 'produto']);
 
+/** Which product a page is about, whatever its language or address: null for a list with many products. */
+function productKey(link: unknown) {
+  const key = pageKey(link);
+  const id = key?.match(/\b(MLB[A-Z]?-?\d{6,})|(?:makerworld\.com|printables\.com)\/.*?models?\/(\d+)|-i\.(\d+\.\d+)|elo7\.com\.br\/.*?\/dp\/(\w+)/i);
+  return id ? (id[1]?.replace('-', '') ?? id[2] ?? id[3] ?? id[4]).toUpperCase() : null;
+}
+
 /** The pictures the search returned, by address. */
 function searchPhotos(output: unknown) {
   const photos = new Map<string, Photo & { caption: string }>();
@@ -114,10 +121,15 @@ function searchPhotos(output: unknown) {
   return photos;
 }
 
-/** The picture the AI chose, when the search really returned it; without one, the picture whose caption has every word of the name that matters. */
-function photoOf(name: string, chosen: unknown, photos: ReturnType<typeof searchPhotos>): Photo | undefined {
+/**
+ * The picture the AI chose, when the search really returned it; without one, a picture from the product's own page,
+ * or the one whose caption has every word of the name that matters.
+ */
+function photoOf(name: string, links: string[], chosen: unknown, photos: ReturnType<typeof searchPhotos>): Photo | undefined {
   const wanted = [...plainWords(name)].filter(word => !commonWords.has(word));
-  const photo = (typeof chosen === 'string' ? photos.get(chosen) : undefined) ?? (wanted.length ? [...photos.values()].find(entry => {
+  const products: unknown[] = links.map(productKey).filter(key => key !== null);
+  const photo = (typeof chosen === 'string' ? photos.get(chosen) : undefined)
+    ?? [...photos.values()].find(entry => products.includes(productKey(entry.source))) ?? (wanted.length ? [...photos.values()].find(entry => {
     const caption = plainWords(entry.caption);
     return wanted.every(word => caption.has(word));
   }) : undefined);
@@ -176,7 +188,7 @@ export function readRadar(response: unknown, favorites: Favorite[], day: string)
     names.add(name.toLowerCase());
     return [{ name, evidence, reason: clean(entry.reason, 300), links, demand: among(entry.demand, demands) ?? 'medium',
       direction: among(entry.direction, directions) ?? 'stable', ease: among(entry.ease, eases), season: among(entry.season, near), price: amount(entry.price),
-      photo: photoOf(name, entry.photo, photos) }];
+      photo: photoOf(name, links, entry.photo, photos) }];
   }).slice(0, 15);
   const known = new Set(favorites.map(favorite => favorite.id));
   const found = objects(parsed.favorites).flatMap(entry => {
@@ -186,5 +198,7 @@ export function readRadar(response: unknown, favorites: Favorite[], day: string)
   });
   const stores = objects(parsed.stores).filter(entry => clean(entry.name, 160) && real(entry.link)).slice(0, 5)
     .map(entry => ({ name: clean(entry.name, 160), reason: clean(entry.reason, 300), link: entry.link as string }));
-  return { trends, favorites: found, stores, discarded };
+  // What the picture search brought, to see why a product has no photo without paying for another search.
+  const images = [...new Set(photos.values())].slice(0, 15).map(({ url, source, caption }) => ({ url, source, caption: caption.slice(0, 120) }));
+  return { trends, favorites: found, stores, discarded, images };
 }
