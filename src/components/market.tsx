@@ -9,7 +9,7 @@ import { analyzeMarketItem, importMarketPrices, MINIMUM_COVERAGE, marketCompetit
   marketResults, marketSearches, marketWeights, newMarketItem, OPPORTUNITY_SCORE, PRICE_WINDOW_DAYS, upcomingSeasons, type MarketAnalysis } from '../market';
 import { marketDemandNames, marketDemands, marketEaseNames, marketEases, marketLicenseNames, marketLicenses, marketSeasonNames, marketSeasons,
   marketSourceNames, marketSources, marketStageNames, marketStages } from '../market-options';
-import { favoriteTrend, isRadarPrice, withRadar } from '../market-radar';
+import { favoriteTrend, isRadarPrice, modelName, withRadar } from '../market-radar';
 import type { MarketRadar } from '../use-market-radar';
 import type { Save } from '../use-workspace';
 import { CatalogDialog } from './catalog-dialog';
@@ -111,7 +111,7 @@ export function Market({ data, busy, save, day, reload, links, radar, onCalculat
       </details>
     </section>
     <SeasonCalendar items={items} day={day} />
-    {viewed && !editing && <MarketDetail {...context} entry={viewed} links={links} onCalculate={onCalculate}
+    {viewed && !editing && <MarketDetail {...context} entry={viewed} searchName={modelName(viewed.item.name, radar.runs)} links={links} onCalculate={onCalculate}
       onEdit={() => setEditing(viewed.item.id)} onClose={() => setViewing(null)} />}
     {editing && <MarketForm key={editing} {...context} item={items.find(item => item.id === editing)}
       onSaved={id => setViewing(id)} onClose={() => setEditing(null)} />}
@@ -158,8 +158,8 @@ function SeasonCalendar({ items, day }: { items: MarketItem[]; day: string }) {
   </section>;
 }
 
-function MarketDetail({ entry, data, busy, save, day, reload, links, onCalculate, onEdit, onClose }: Context & {
-  entry: MarketAnalysis; links: Links; onCalculate: () => void; onEdit: () => void; onClose: () => void;
+function MarketDetail({ entry, data, busy, save, day, reload, links, searchName, onCalculate, onEdit, onClose }: Context & {
+  entry: MarketAnalysis; searchName: string; links: Links; onCalculate: () => void; onEdit: () => void; onClose: () => void;
 }) {
   const { item, reference, production, sale, perHour, scores, score, coverage } = entry;
   const product = data.products.find(other => other.id === item.productId);
@@ -211,7 +211,7 @@ function MarketDetail({ entry, data, busy, save, day, reload, links, onCalculate
         <dd>{money(results.profit / (results.units * production.minutes / 60))}</dd></div>}
     </dl> : <p>Nenhuma venda desta peça até agora.</p>}</>}
     <h3 className="market-heading">Pesquisar</h3>
-    <div className="row">{[...marketSearches(item.name), ...(item.modelLink ? [{ name: 'Modelo 3D', url: item.modelLink }] : [])].map(site =>
+    <div className="row">{[...marketSearches(item.name, searchName), ...(item.modelLink ? [{ name: 'Modelo 3D', url: item.modelLink }] : [])].map(site =>
       <a key={site.name} className="button small" href={site.url} target="_blank" rel="noopener noreferrer">{site.name} <ExternalLink aria-hidden="true" /></a>)}</div>
     <h3 className="market-heading">Registrar preço</h3>
     <form key={formVersion} onSubmit={submitData(async values => {

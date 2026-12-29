@@ -9,7 +9,7 @@ const note = z.string().check(z.maxLength(300));
 const link = z.string().check(z.maxLength(500), z.regex(/^https?:\/\/\S+$/i));
 const price = z.optional(z.number().check(z.positive(), z.lte(1e6)));
 const resultSchema = z.object({
-  trends: z.array(z.object({ name: short, evidence: z.optional(z.enum(['sales', 'popularity'])), reason: note, links: z.array(link), demand: z.enum(marketDemands),
+  trends: z.array(z.object({ name: short, search: z.optional(short), evidence: z.optional(z.enum(['sales', 'popularity'])), reason: note, links: z.array(link), demand: z.enum(marketDemands),
     direction: z.enum(['rising', 'stable', 'falling']), ease: z.optional(z.enum(marketEases)), season: z.optional(z.enum(marketSeasons)), price,
     photo: z.optional(z.object({ url: z.string().check(z.maxLength(1000), z.regex(/^https:\/\/\S+$/)), source: link })) })),
   favorites: z.array(z.object({ id: short, link, price, seller: z.optional(short), demand: z.optional(z.enum(marketDemands)), note })),
@@ -85,9 +85,18 @@ export function radarSummary(runs: readonly RadarRun[]) {
     fresh: new Set(before ? latest.result!.trends.map(trend => trend.name).filter(name => !old.has(searchKey(name))) : []) };
 }
 
-/** Follows a product the radar found. The license stays to be checked, and the price seen goes in as a first price. */
+/** The product's name in English, for the sites of 3D models, when the radar found it. */
+export function modelName(name: string, runs: readonly RadarRun[]) {
+  return [...runs].sort((a, b) => b.id - a.id).flatMap(run => run.result?.trends ?? [])
+    .find(trend => trend.search && searchKey(trend.name) === searchKey(name))?.search ?? name;
+}
+
+const modelPage = /^https:\/\/(www\.)?(makerworld\.com|printables\.com)\/(\S*\/)?models?\/\d+/i;
+
+/** Follows a product the radar found. The license stays to be checked, a page of a 3D model is kept as the model, and the price seen goes in as a first price. */
 export function favoriteTrend(trend: RadarTrend, run: RadarRun, id: string, priceId: string): MarketItem {
-  return { ...newMarketItem(id, trend.name, run.date), demand: trend.demand, checkedOn: run.date,
+  const modelLink = trend.links.find(entry => modelPage.test(entry));
+  return { ...newMarketItem(id, trend.name, run.date), ...(modelLink ? { modelLink } : {}), demand: trend.demand, checkedOn: run.date,
     ...(trend.ease ? { ease: trend.ease } : {}), ...(trend.season ? { season: trend.season } : {}),
     ...(trend.reason ? { notes: `Radar: ${trend.reason}` } : {}),
     prices: trend.price ? [{ id: priceId, date: run.date, source: linkSource(trend.links[0]), price: trend.price, link: trend.links[0] }] : [] };

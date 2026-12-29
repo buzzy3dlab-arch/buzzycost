@@ -192,16 +192,24 @@ export function marketNotices(data: Data, day: string) {
   return notices;
 }
 
+/** Searches for the 3D model. The sites are in English, so an English name finds much more. */
+export function modelSearches(name: string) {
+  const query = encodeURIComponent(name.trim());
+  return [
+    { name: 'MakerWorld', url: `https://makerworld.com/en/search/models?keyword=${query}` },
+    { name: 'Printables', url: `https://www.printables.com/search/models?q=${query}` }
+  ];
+}
+
 /** Searches that open ready on each site, to check the product by hand. */
-export function marketSearches(name: string) {
+export function marketSearches(name: string, modelName = name) {
   const query = encodeURIComponent(name.trim());
   const slug = encodeURIComponent(searchKey(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
   return [
     { name: 'Mercado Livre', url: `https://lista.mercadolivre.com.br/${slug}` },
     { name: 'Shopee', url: `https://shopee.com.br/search?keyword=${query}` },
     { name: 'Google Trends', url: `https://trends.google.com.br/trends/explore?geo=BR&q=${query}` },
-    { name: 'MakerWorld', url: `https://makerworld.com/en/search/models?keyword=${query}` },
-    { name: 'Printables', url: `https://www.printables.com/search/models?q=${query}` }
+    ...modelSearches(modelName)
   ];
 }
 

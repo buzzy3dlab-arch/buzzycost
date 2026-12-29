@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { initial, parseData } from '../src/data.ts';
-import { analyzeMarketItem, newMarketItem } from '../src/market.ts';
+import { analyzeMarketItem, modelSearches, newMarketItem } from '../src/market.ts';
 import { marketDemands, marketEases, marketSeasons } from '../src/market-options.ts';
-import { favoriteTrend, linkSource, parseRadarRun, radarSummary, withRadar } from '../src/market-radar.ts';
+import { favoriteTrend, linkSource, modelName, parseRadarRun, radarSummary, withRadar } from '../src/market-radar.ts';
 import { radarRequest, radarUsage, readRadar } from '../supabase/functions/market-radar/core.ts';
 import { nextSeasons, seasons } from '../supabase/functions/market-radar/seasons.ts';
 
@@ -99,4 +99,18 @@ test('foto só entra quando veio da busca: a escolhida pela IA ou a que a legend
   const { trends } = readRadar(answer, [], day);
   assert.deepEqual(trends.map(entry => entry.photo?.url), ['https://img.com/a-min.jpg', 'https://img.com/b.jpg', undefined, 'https://img.com/c.jpg', 'https://img.com/d.jpg', undefined]);
   assert.equal('search_content_types' in radarRequest('m', [], [], day, false).tools[0], false);
+});
+
+test('modelo 3D: busca em inglês e guarda a página do modelo no favorito', () => {
+  const page = 'https://makerworld.com/en/models/582403-pencil';
+  const answer = response({ favorites: [], stores: [], trends: [trend('Porta-lápis', { search: 'pencil holder', links: [page] }), trend('Vaso', { links: ['https://shopee.com.br/item?id=1'] })] }) as { output: object[] };
+  answer.output.push({ type: 'web_search_call', action: { type: 'open_page', url: page } });
+  const run = parseRadarRun({ id: 1, created_at: '2026-12-28T12:00:00Z', status: 'done', result: JSON.parse(JSON.stringify(readRadar(answer, [], day))) })!;
+  assert.equal(modelName('porta-lápis', [run]), 'pencil holder');
+  assert.equal(modelName('Vaso', [run]), 'Vaso');
+  assert.deepEqual(modelSearches('pencil holder').map(site => site.url), ['https://makerworld.com/en/search/models?keyword=pencil%20holder',
+    'https://www.printables.com/search/models?q=pencil%20holder']);
+  const [pencil, vase] = run.result!.trends.map(entry => favoriteTrend(entry, run, 'a', 'b'));
+  assert.equal(pencil.modelLink, page);
+  assert.equal(vase.modelLink, undefined);
 });

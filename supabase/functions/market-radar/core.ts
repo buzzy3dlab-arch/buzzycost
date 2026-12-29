@@ -27,7 +27,7 @@ const object = (properties: Json) => ({ type: 'object', properties, required: Ob
 const list = (properties: Json) => ({ type: 'array', items: object(properties) });
 
 const answerSchema = (seasons: string[]) => object({
-  trends: list({ name: string, printed: { type: 'boolean' }, evidence: pick(evidences), reason: string, demand: pick(demands), direction: pick(directions), ease: pick(eases), season: maybe(seasons),
+  trends: list({ name: string, search: { type: 'string', description: 'O produto em inglês, de 2 a 4 palavras, como se procura num site de modelos 3D.' }, printed: { type: 'boolean' }, evidence: pick(evidences), reason: string, demand: pick(demands), direction: pick(directions), ease: pick(eases), season: maybe(seasons),
     price, photo: { type: ['string', 'null'], description: 'image_url de um resultado de imagem da busca, ou null.' }, links: { type: 'array', items: string } }),
   favorites: list({ id: string, price, seller: { type: ['string', 'null'] }, link: { type: ['string', 'null'] }, demand: maybe(demands), note: string }),
   stores: list({ name: string, reason: string, link: string })
@@ -186,7 +186,7 @@ export function readRadar(response: unknown, favorites: Favorite[], day: string)
     if (used >= MAX_PER_SITE && !openSites.test(site)) return discard('site');
     perSite.set(site, used + 1);
     names.add(name.toLowerCase());
-    return [{ name, evidence, reason: clean(entry.reason, 300), links, demand: among(entry.demand, demands) ?? 'medium',
+    return [{ name, search: clean(entry.search, 80) || undefined, evidence, reason: clean(entry.reason, 300), links, demand: among(entry.demand, demands) ?? 'medium',
       direction: among(entry.direction, directions) ?? 'stable', ease: among(entry.ease, eases), season: among(entry.season, near), price: amount(entry.price),
       photo: photoOf(name, links, entry.photo, photos) }];
   }).slice(0, 15);

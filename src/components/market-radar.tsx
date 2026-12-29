@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ExternalLink, Radar, RefreshCw, Star } from 'lucide-react';
+import { Box, ExternalLink, Radar, RefreshCw, Star } from 'lucide-react';
 import type { MarketItem } from '../data';
 import { displayDate, money, searchKey } from '../format';
+import { modelSearches } from '../market';
 import { marketDemandNames, marketSeasonNames } from '../market-options';
 import { radarSummary, type RadarRun, type RadarTrend } from '../market-radar';
 import type { MarketRadar } from '../use-market-radar';
@@ -22,6 +23,16 @@ function TrendPhoto({ name, photo }: { name: string; photo: NonNullable<RadarTre
   if (broken) return null;
   return <a className="market-photo" href={photo.source} target="_blank" rel="noopener noreferrer" aria-label={`Foto de ${name}, em ${siteName(photo.source)}`}>
     <img src={photo.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} /></a>;
+}
+
+function ModelSearch({ trend }: { trend: RadarTrend }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button size="small" aria-expanded={open} aria-label={`Buscar modelo 3D de ${trend.name}`} onClick={() => setOpen(!open)}><Box aria-hidden="true" /> Buscar modelo 3D</Button>
+    {open && <div className="market-models"><span className="row">{modelSearches(trend.search ?? trend.name).map(site =>
+      <a key={site.name} className="button small" href={site.url} target="_blank" rel="noopener noreferrer">{site.name} <ExternalLink aria-hidden="true" /></a>)}</span>
+      <small>Antes de vender, confira se a licença do modelo permite uso comercial.</small></div>}
+  </>;
 }
 
 export function MarketRadarPanel({ radar, items, busy, onFavorite, onOpen }: {
@@ -70,8 +81,9 @@ export function MarketRadarPanel({ radar, items, busy, onFavorite, onOpen }: {
           <p>{trend.reason}</p>
           <small>{trend.price ? `Preço visto: ${money(trend.price)} · ` : ''}{trend.links.map((link, index) => <span key={link}>{index > 0 && ' · '}
             <a href={link} target="_blank" rel="noopener noreferrer">{siteName(link)} <ExternalLink aria-hidden="true" /></a></span>)}</small>
-          {id ? <Button size="small" onClick={() => onOpen(id)}><Star aria-hidden="true" fill="currentColor" /> Nos favoritos</Button>
+          <div className="row market-actions">{id ? <Button size="small" onClick={() => onOpen(id)}><Star aria-hidden="true" fill="currentColor" /> Nos favoritos</Button>
             : <Button size="small" disabled={busy} aria-label={`Favoritar ${trend.name}`} onClick={() => onFavorite(trend, latest)}><Star aria-hidden="true" /> Favoritar</Button>}
+            <ModelSearch trend={trend} /></div>
         </li>;
       })}</ul>
       {trends.length > preview && <Button size="small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
